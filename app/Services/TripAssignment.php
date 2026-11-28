@@ -414,6 +414,7 @@ class TripAssignment
 
             $tripinvoice->delete();
         });
+        \App\Support\Connectors\Hooks::returned((int) $tripinvoice->invoice_id, 'warehouse');
     }
 
     /**
@@ -430,6 +431,7 @@ class TripAssignment
             $this->removeFromHubTrip($tripinvoice);
             Invoice::whereKey($tripinvoice->invoice_id)->update(['is_returned' => true]);
         });
+        \App\Support\Connectors\Hooks::returned((int) $tripinvoice->invoice_id, 'hub');
     }
 
     /** Free the truck and close the trip. */

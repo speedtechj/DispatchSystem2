@@ -44,7 +44,7 @@ class Codes
      */
     public const STANDARD = [
         'ds.unloaded' => 'Arrived at Philippine Warehouse',
-        'ds.transfer' => 'In transit to provincial hub',
+        'ds.transfer' => 'Arrived at provincial hub',
         'ds.return_to_warehouse' => 'Returned to warehouse',
         'ds.to_port' => 'Preparing for inter-island shipment',
         'ds.sailing' => 'Shipped to island (in transit by sea)',

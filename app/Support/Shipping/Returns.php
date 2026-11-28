@@ -107,6 +107,7 @@ class Returns
             $inv->forceFill(['warehouse_id' => $warehouseId ?? $inv->warehouse_id, 'wh_section_id' => $section?->id, 'sectioned_at' => $section ? now() : null, 'is_verified' => true])->save();
             $w->update(['status' => 'back', 'tripinvoice_id' => null, 'received_by' => Auth::id(), 'received_at' => now()]);
         });
+        \App\Support\Connectors\Hooks::returned((int) $w->invoice_id, 'warehouse');
 
         return ['status' => 'success', 'message' => "{$code} is back at the warehouse.", 'box' => $w->fresh('invoice.whSection')];
     }

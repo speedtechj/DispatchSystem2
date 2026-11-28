@@ -9,6 +9,7 @@ use App\Models\Deliverylog;
 use App\Models\Invoice;
 use App\Models\Logistichub;
 use App\Models\Shipping\SeaShipment;
+use App\Models\Shipping\SeaShipmentScan;
 use App\Models\Shipping\TruckReceiptScan;
 use App\Models\Tripinvoice;
 use App\Models\Warehouse;
@@ -41,6 +42,10 @@ class Hooks
         }
         if (class_exists(TruckReceiptScan::class)) {
             TruckReceiptScan::created(fn (TruckReceiptScan $s) => static::safe(fn () => static::hubReceived($s)));
+        }
+        if (class_exists(SeaShipmentScan::class)) {
+            // Receive container (sea shipment arriving at a partner hub): each box scanned in
+            SeaShipmentScan::created(fn (SeaShipmentScan $s) => static::safe(fn () => static::seaReceived($s)));
         }
     }
 
@@ -196,6 +201,48 @@ class Hooks
             'user' => $s->user_id ? (int) $s->user_id : null, 'source' => 'hub:'.$s->id,
             'trip' => $trip?->trip_number, 'location' => $hub->hub_name,
         ]);
+    }
+
+    protected static function seaReceived(SeaShipmentScan $s): void
+    {
+        if ($s->step !== 'received') {
+            return;
+        }
+        $i = Invoice::query()->find($s->invoice_id);
+        if (! $i || ! Recorder::linkIdFor($i->location_code)) {
+            return;
+        }
+        $ship = SeaShipment::query()->find($s->sea_shipment_id);
+        $by = $s->user_id ? \App\Models\User::query()->find($s->user_id) : null;
+        $hubId = Tripinvoice::query()->where('invoice_id', $i->id)->latest('id')->value('logistichub_id')
+            ?: ($by?->logistichub_id ?: $ship?->logistichub_id);
+        $hub = $hubId ? Logistichub::query()->find($hubId) : null;
+        Recorder::record($i, 'ds.partner_hub', $hub?->hub_name, [
+            'user' => $by, 'source' => 'seahub:'.$s->sea_shipment_id.':'.$i->id, 'trip' => $ship?->code, 'location' => $hub?->hub_name,
+        ]);
+    }
+
+    /**
+     * A box came back from a trip (called by TripAssignment and Returns): to the
+     * warehouse = Returned to warehouse; to the partner hub's list = Waiting for the next try.
+     */
+    public static function returned(int $invoiceId, string $where, ?string $placeName = null): void
+    {
+        static::safe(function () use ($invoiceId, $where, $placeName) {
+            $i = Invoice::query()->find($invoiceId);
+            if (! $i || ! Recorder::linkIdFor($i->location_code)) {
+                return;
+            }
+            $user = \Illuminate\Support\Facades\Auth::user();
+            if ($where === 'hub') {
+                $hub = $placeName ?? ($user?->logistichub_id ? Logistichub::query()->whereKey($user->logistichub_id)->value('hub_name') : null);
+                Recorder::record($i, 'ds.waiting_next_try', null, ['source' => 'hubback:'.$i->id.':'.now()->format('YmdHi'), 'location' => $hub]);
+
+                return;
+            }
+            $wh = $placeName ?? ($i->warehouse_id ? Warehouse::query()->whereKey($i->warehouse_id)->value('name') : null);
+            Recorder::record($i, 'ds.return_to_warehouse', $wh, ['source' => 'whback:'.$i->id.':'.now()->format('YmdHi'), 'location' => $wh]);
+        });
     }
 
     /** Delivered with a "damaged" signature: sent as Delivered · damaged. */

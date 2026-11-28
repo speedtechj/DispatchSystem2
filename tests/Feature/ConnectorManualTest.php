@@ -134,3 +134,24 @@ it('previews and starts a backfill from the Outbox tab', function () {
         ->call('cancelBackfill');
     expect(ConnectorEvent::where('priority', Backfill::PRIORITY)->where('state', 'cancelled')->count())->toBeGreaterThan(0);
 });
+
+it('sends Returned to warehouse, Waiting for the next try, and Arrived at local hub for a sea box received', function () {
+    Rules::save(['hold' => false] + Rules::all());
+    $svc = app(\App\Services\TripAssignment::class);
+    $this->actingAs($this->admin);
+
+    $svc->returnToInventory($this->box);
+    expect(ConnectorEvent::where('invoice_id', $this->inv->id)->where('code', 'ds.return_to_warehouse')->count())->toBe(1);
+
+    $other = Tripinvoice::where('deliverylog_id', $this->trip->id)->where('id', '!=', $this->box->id)->firstOrFail();
+    $otherInv = Invoice::find($other->invoice_id);
+    $svc->returnToHubInventory($other);
+    expect(ConnectorEvent::where('invoice_id', $otherInv->id)->where('code', 'ds.waiting_next_try')->count())->toBe(1);
+
+    $ship = \App\Models\Shipping\SeaShipment::query()->create(['code' => 'SEA-T1', 'deliverylog_id' => $this->trip->id, 'logistichub_id' => \App\Models\Logistichub::where('is_company', true)->value('id'), 'status' => 'arrived']);
+    \App\Models\Shipping\SeaShipmentScan::query()->create(['sea_shipment_id' => $ship->id, 'invoice_id' => $otherInv->id, 'step' => 'port', 'user_id' => $this->admin->id, 'created_at' => now()]);
+    \App\Models\Shipping\SeaShipmentScan::query()->create(['sea_shipment_id' => $ship->id, 'invoice_id' => $otherInv->id, 'step' => 'received', 'user_id' => $this->admin->id, 'created_at' => now()]);
+    $hub = ConnectorEvent::where('invoice_id', $otherInv->id)->where('code', 'ds.partner_hub')->sole();
+    expect($hub->payload['trip'])->toBe('SEA-T1')->and($hub->state)->toBe('ready');
+    expect(\App\Support\Connectors\Codes::STANDARD['ds.transfer'])->toBe('Arrived at provincial hub');
+});
