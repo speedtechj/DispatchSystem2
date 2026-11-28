@@ -308,3 +308,18 @@ it('hides the place rows until asked, and says which address failed', function (
     expect(\App\Support\Connectors\Client::short('cURL error 6: Could not resolve host: x.test (see https://curl.se)', 'https://x.test/api/v1/pair'))
         ->toContain('x.test was not found (DNS)')->toContain('[cURL 6: Could not resolve host: x.test');
 });
+
+it('lists only active consolidators, keeps a paired inactive one, and shows the rest on request', function () {
+    $make = fn (string $name, string $code, bool $on) => Consolidator::query()->forceCreate(['company_name' => $name, 'code' => $code, 'address' => 'Calgary',
+        'mobile_no' => '1', 'email' => $code.'@test.test', 'user_id' => $this->admin->id, 'is_active' => $on]);
+    $make('Zeta Sleeping Cargo', 'Z9', false);
+    $active = $make('Alpha Awake Cargo', 'A9', true);
+    $this->con->forceFill(['is_active' => false])->save();
+    pairLink();
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    $this->actingAs($this->admin);
+
+    Livewire::test(ConsolidatorConnections::class, ['con' => $active->id])
+        ->assertDontSee('Zeta Sleeping Cargo')->assertSee($this->con->company_name)->assertSee('Inactive')
+        ->assertSee('Show inactive (1)')->call('toggleInactive')->assertSee('Zeta Sleeping Cargo');
+});

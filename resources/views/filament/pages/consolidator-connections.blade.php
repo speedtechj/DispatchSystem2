@@ -28,7 +28,8 @@
                 <span class="flex items-center gap-3">
                     <span @class(['grid size-10 shrink-0 place-items-center rounded-xl text-[14px] font-black', 'bg-[#0e2433] text-white' => $c['link']?->isPaired(), 'bg-slate-100 text-slate-500' => ! $c['link']?->isPaired()])>{{ $c['code'] }}</span>
                     <span class="flex min-w-0 flex-1 flex-col"><b class="truncate text-[15px] dark:text-white">{{ $c['name'] }}</b><small class="truncate text-[12.5px] text-slate-500">{{ $c['sub'] }}</small></span>
-                    <span class="shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold {{ $stCls($c['state']) }}">{{ $c['state'] }}</span>
+                    <span class="flex shrink-0 flex-col items-end gap-1"><span class="rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold {{ $stCls($c['state']) }}">{{ $c['state'] }}</span>
+                        @unless ($c['active'])<span class="rounded-full bg-slate-200 px-2 py-0.5 text-[10.5px] font-extrabold text-slate-600">Inactive</span>@endunless</span>
                 </span>
                 @if ($c['link']?->isPaired())
                     <span class="grid grid-cols-4 gap-2 text-center">
@@ -39,6 +40,9 @@
                 @endif
             </button>
         @endforeach
+        @if ($hiddenInactive || $showInactive)
+            <button type="button" wire:click="toggleInactive" class="w-fit text-[13px] font-bold text-slate-500 underline">{{ $showInactive ? '▾ Hide inactive' : '▸ Show inactive ('.$hiddenInactive.')' }}</button>
+        @endif
         @if ($cards->isEmpty())
             <p class="rounded-2xl bg-white p-4 text-[13.5px] text-slate-500 ring-1 ring-slate-200">No consolidators yet. Add them in Consolidators first.</p>
         @endif

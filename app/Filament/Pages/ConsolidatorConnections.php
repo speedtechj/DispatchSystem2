@@ -98,6 +98,9 @@ class ConsolidatorConnections extends Page
 
     public ?array $bfPreview = null;
 
+    /** Consolidators switched off in Consolidators (Active) are hidden until asked. */
+    public bool $showInactive = false;
+
     /** Outbox "Why?" answers: event id => text */
     public array $why = [];
 
@@ -121,7 +124,8 @@ class ConsolidatorConnections extends Page
 
     public function mount(): void
     {
-        $this->con ??= Consolidator::query()->orderBy('company_name')->value('id');
+        $this->con ??= Consolidator::query()->where('is_active', true)->orderBy('company_name')->value('id')
+            ?? Consolidator::query()->orderBy('company_name')->value('id');
         $this->rules = Rules::all();
         $this->tab = in_array($this->tab, ['conn', 'map', 'rules', 'outbox'], true) ? $this->tab : 'conn';
         $this->loadCon();
@@ -150,6 +154,11 @@ class ConsolidatorConnections extends Page
         }
         $this->con = $id;
         $this->loadCon();
+    }
+
+    public function toggleInactive(): void
+    {
+        $this->showInactive = ! $this->showInactive;
     }
 
     public function setTab(string $tab): void
@@ -769,8 +778,12 @@ class ConsolidatorConnections extends Page
 
     protected function getViewData(): array
     {
-        $cons = Consolidator::query()->orderBy('company_name')->get(['id', 'company_name', 'code']);
+        $all = Consolidator::query()->orderBy('company_name')->get(['id', 'company_name', 'code', 'is_active']);
         $links = ConnectorLink::query()->get()->keyBy('consolidator_id');
+        // Active ones; an inactive one still paired stays in view (so it can be revoked); the picked one too
+        $shown = fn ($c) => $c->is_active || $links->get($c->id)?->isPaired() || $c->id === $this->con;
+        $hidden = $all->reject($shown)->count();
+        $cons = $this->showInactive ? $all : $all->filter($shown)->values();
         $counts = ConnectorEvent::query()->selectRaw("connector_link_id as l,
                 sum(case when state = 'saved' and updated_at >= ? then 1 else 0 end) as today,
                 sum(case when state = 'hold' then 1 else 0 end) as hold,
@@ -786,7 +799,7 @@ class ConsolidatorConnections extends Page
                 $l = $links->get($c->id);
                 $n = $l ? $counts->get($l->id) : null;
 
-                return ['id' => $c->id, 'code' => $c->code, 'name' => $c->company_name, 'link' => $l,
+                return ['id' => $c->id, 'code' => $c->code, 'name' => $c->company_name, 'link' => $l, 'active' => (bool) $c->is_active,
                     'state' => $l ? ($l->isPaired() ? $l->stateLabel() : 'Setup') : 'No connector',
                     'sub' => $l ? ($l->isPaired() ? trim(($l->version ? 'Connector '.$l->version.' · ' : '').$l->mode.($l->url ? ' · '.parse_url($l->url, PHP_URL_HOST) : '')) : 'Not paired yet') : 'not connected yet',
                     'nums' => [
@@ -796,7 +809,8 @@ class ConsolidatorConnections extends Page
                         [(int) ($n->map ?? 0), 'need map', ($n->map ?? 0) > 0 ? 'is-bad' : ''],
                     ]];
             }),
-            'cur' => $con,
+            'cur' => $con ?? $all->firstWhere('id', $this->con),
+            'hiddenInactive' => $hidden,
             'link' => $link,
             'needs' => $link ? (int) ($counts->get($link->id)->map ?? 0) : 0,
             'aiMap' => Ai::switchedOn('conn_map'),
