@@ -47,6 +47,22 @@ class DbRefresh
 
     // ------------------------------------------------------------------ where
 
+    /** Why it cannot run here, in plain words, or null when it can. */
+    public static function whyNot(): ?string
+    {
+        if (! in_array(config('database.connections.'.config('database.default').'.driver'), ['mysql', 'mariadb'], true)) {
+            return 'Sa server lang ito gumagana (MySQL o MariaDB). Sa Mac na naka-SQLite, walang lumang database na makokopya.';
+        }
+        if (! function_exists('proc_open') || in_array('proc_open', array_map('trim', explode(',', (string) ini_get('disable_functions'))), true)) {
+            return 'Hindi pinapayagan ng PHP ng website na magpatakbo ng command (proc_open). Gamitin sa SSH: bash refresh-db.sh';
+        }
+        if (! static::bin('dump')) {
+            return 'Walang mysqldump na makita sa server. Sa SSH, tingnan: command -v mysqldump';
+        }
+
+        return null;
+    }
+
     public static function supported(): bool
     {
         return in_array(config('database.connections.'.config('database.default').'.driver'), ['mysql', 'mariadb'], true) && (bool) static::bin('dump');
@@ -155,7 +171,7 @@ class DbRefresh
     /** Run the refresh in the background (from the page). Returns false when the server does not allow it. */
     public static function launch(DevEvent $e): bool
     {
-        $php = is_file(PHP_BINDIR.'/php') ? PHP_BINDIR.'/php' : 'php';
+        $php = static::php();
         try {
             Process::fromShellCommandline('nohup '.escapeshellarg($php).' artisan dev:refresh --event='.$e->id.' >> '.escapeshellarg(storage_path('logs/dev-refresh.log')).' 2>&1 &', base_path())->run();
 
@@ -355,15 +371,45 @@ class DbRefresh
     public static function bin(string $what): ?string
     {
         $names = $what === 'dump' ? ['mysqldump', 'mariadb-dump'] : ['mysql', 'mariadb'];
-        foreach ($names as $n) {
-            foreach (['/usr/bin/', '/usr/local/bin/', '/opt/plesk/mysql/bin/'] as $dir) {
-                if (is_executable($dir.$n)) {
-                    return $dir.$n;
+
+        return Cache::remember('dev.refresh.bin.'.$what, 3600, function () use ($names) {
+            foreach ($names as $n) {
+                foreach (['/usr/bin/', '/usr/local/bin/', '/opt/plesk/mysql/bin/', ''] as $dir) {
+                    if ($found = static::runnable($dir.$n)) {
+                        return $found;
+                    }
                 }
             }
+
+            return null;
+        }) ?: null;
+    }
+
+    /**
+     * The full path of a program that can be run, or null. Asked through the shell, because Plesk's open_basedir
+     * does not let PHP itself look at /usr/bin or /opt/plesk (is_file would fail there).
+     */
+    protected static function runnable(string $path): ?string
+    {
+        try {
+            $p = new Process(['bash', '-c', str_contains($path, '/') ? 'test -x '.escapeshellarg($path).' && echo '.escapeshellarg($path) : 'command -v '.escapeshellarg($path)]);
+            $p->run();
+            $out = trim($p->getOutput());
+
+            return $p->isSuccessful() && $out !== '' ? $out : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /** The command-line PHP (the web runs PHP-FPM, so PHP_BINARY is not it there). */
+    public static function php(): string
+    {
+        if (PHP_SAPI === 'cli') {
+            return PHP_BINARY;
         }
 
-        return null;
+        return Cache::remember('dev.refresh.php', 3600, fn () => static::runnable(PHP_BINDIR.'/php') ?? static::runnable('php') ?? 'php');
     }
 
     /** A file with the login for the mysql tools, readable only by this user, so no password is on a command line. */
@@ -418,7 +464,7 @@ class DbRefresh
 
     protected static function artisan(array $args): void
     {
-        $php = is_file(PHP_BINDIR.'/php') ? PHP_BINDIR.'/php' : PHP_BINARY;
+        $php = static::php();
         $p = new Process(array_merge([$php, 'artisan'], $args), base_path(), null, null, 1800);
         $p->run();
         if (! $p->isSuccessful()) {

@@ -90,7 +90,8 @@ class DatabaseRefresh extends Page
 
     protected function getViewData(): array
     {
-        $supported = DbRefresh::supported();
+        $whyNot = DbRefresh::whyNot();
+        $supported = $whyNot === null;
         $src = $supported ? rescue(fn () => DbRefresh::source(), null, false) : null;
         $p = $this->run ? DbRefresh::progress($this->run) : null;
         $running = $p && $p['status'] === 'running';
@@ -100,7 +101,7 @@ class DatabaseRefresh extends Page
         }
 
         return [
-            'supported' => $supported, 'src' => $src, 'dst' => DbRefresh::target(), 'cmp' => $cmp,
+            'supported' => $supported, 'whyNot' => $whyNot, 'src' => $src, 'dst' => DbRefresh::target(), 'cmp' => $cmp,
             'locked' => DbRefresh::locked(), 'testMode' => DbRefresh::testMode(), 'ready' => SetupGuide::readyToGoLive(),
             'blockers' => SetupGuide::problems()->take(6), 'testrun' => (SetupGuide::results()['testrun']['st'] ?? '') === 'ok',
             'p' => $p, 'running' => $running, 'steps' => DbRefresh::STEPS,

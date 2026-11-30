@@ -8,7 +8,7 @@
 @endphp
 <div class="flex flex-col gap-5 text-[#0e2433] dark:text-white" @if ($running) wire:poll.2s @endif>
     @if (! $supported)
-        <div class="rounded-2xl bg-[#f6f8fa] px-5 py-4 text-[14px] ring-1 ring-slate-200 dark:bg-white/5">Sa server lang ito gumagana (MySQL o MariaDB, may <code>mysqldump</code>). Sa Mac na naka-SQLite, walang lumang database na makokopya.</div>
+        <div class="rounded-2xl bg-[#f6f8fa] px-5 py-4 text-[14px] ring-1 ring-slate-200 dark:bg-white/5">{{ $whyNot }}</div>
     @else
     <div class="flex flex-wrap items-center gap-2">
         <small class="text-[13.5px] text-slate-500">Buong kopya ng luma papunta sa bago. Hindi binabago ang luma. May backup muna, at ibinabalik ang dati kapag may error.</small>
