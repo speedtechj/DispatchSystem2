@@ -83,7 +83,14 @@ class SectionCountStation extends Page
 
         $c = $s ? SectionCount::current($s) : null;
 
-        return $c ? SectionCount::result($c) + ['code' => $s->code] : null;
+        if (! $c) {
+            return null;
+        }
+        // part 48 (board 88): what was saved for the office while counting
+        $needs = \App\Support\Boxes\CountFlags::ready() ? \App\Models\Boxes\CountFlag::where('count_type', 'section')->where('count_id', $c->id)->where('kind', '!=', 'missing')->get()
+            ->map(fn ($f) => ['code' => $f->code, 'kind' => \App\Support\Boxes\CountFlags::label($f->kind)])->all() : [];
+
+        return SectionCount::result($c) + ['code' => $s->code, 'needs' => $needs];
     }
 
     public function closeCount(): ?array

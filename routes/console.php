@@ -37,3 +37,4 @@ Schedule::command('sms:work')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('track:summary')->dailyAt('18:00');
 Schedule::command('photos:shrink')->everyTenMinutes()->withoutOverlapping();
 Schedule::command('connectors:send')->everyMinute()->withoutOverlapping(10);
+Schedule::command('hubcounts:check')->dailyAt('09:15');

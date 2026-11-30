@@ -46,6 +46,7 @@ class Menu
             'Resources\\Searchinvs\\SearchinvResource' => ['Boxes', 'Find a box', 5],
             'Resources\\Invoiceissues\\InvoiceissueResource' => ['Boxes', 'Box issues', 6],
             'Pages\\BoxPhotos' => ['Boxes', 'Box photos', 7],
+            'Pages\\SectionCounts' => ['Boxes', 'Section counts', 8],
 
             'Resources\\Deliverylogs\\DeliverylogResource' => ['Trips & delivery', 'Delivery trips', 1],
             'Resources\\Deliveryinvs\\DeliveryinvResource' => ['Trips & delivery', 'Delivery invoices', 2],
@@ -62,6 +63,7 @@ class Menu
 
             'Pages\\SeaShipments' => ['Sea & partner hubs', null, 1],
             'Pages\\WrongHub' => ['Sea & partner hubs', null, 2],
+            'Pages\\HubCounts' => ['Sea & partner hubs', 'Hub counts', 3],
 
             'Pages\\CostPerBox' => ['Money', null, 1],
             'Pages\\Fuel' => ['Money', null, 2],
@@ -84,6 +86,7 @@ class Menu
             'Pages\\HubAreas' => ['Settings · places & routes', null, 2],
             'Resources\\Logistichubs\\LogistichubResource' => ['Settings · places & routes', 'Logistic hubs', 3],
             'Pages\\HubIslands' => ['Settings · places & routes', null, 4],
+            'Pages\\HubCountSettings' => ['Settings · places & routes', 'Hub counts', 5],
             'Pages\\Forwarders' => ['Settings · places & routes', 'Forwarders', 4],
             'Pages\\Ports' => ['Settings · places & routes', 'Ports', 4],
             'Resources\\RouteareaResource' => ['Settings · places & routes', 'Route areas', 5],
@@ -119,6 +122,7 @@ class Menu
             'Resources\\Deliveryinvs\\DeliveryinvResource' => ['Boxes', 'Delivery invoices', 5],
             'Resources\\Invoiceissues\\InvoiceissueResource' => ['Boxes', 'Box issues', 6],
             'Pages\\BoxPhotos' => ['Boxes', 'Box photos', 7],
+            'Pages\\SectionCounts' => ['Boxes', 'Section counts', 8],
 
             'Resources\\Deliverylogs\\DeliverylogResource' => ['Trips', 'Delivery trips', 1],
             'Resources\\Whdeliverylogs\\WhdeliverylogResource' => ['Trips', 'Transfers to other warehouses', 2],
@@ -166,6 +170,7 @@ class Menu
             'Pages\\MyArea' => ['Settings & help', 'My area', 0],
 
             'Pages\\WrongHub' => ['Returns', null, 1],
+            'Pages\\BoxCounts' => ['Coming in', 'Box counts', 9],
 
             'Pages\\LoadTruck' => ['Scan on this computer', 'Load truck', 1],
             'Pages\\ReturnBoxes' => ['Scan on this computer', 'Return boxes', 2],

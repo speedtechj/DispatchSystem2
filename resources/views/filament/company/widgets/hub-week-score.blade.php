@@ -30,6 +30,14 @@
                     <span class="ds-board__muted">{{ $sub }}</span>
                 </div>
             @endforeach
+            {{-- part 48b (board 89): box-count badge, only for hubs that count on a schedule --}}
+            @if (\App\Support\Hubs\HubCounts::ready() && ($hubRow = \App\Models\Logistichub::find(auth()->user()?->logistichub_id)) && $hubRow->count_mode === 'scheduled')
+                @php($badge = \App\Support\Hubs\HubCounts::badge($hubRow))
+                <div class="ds-board__reason">
+                    <span class="ds-board__reason-row"><span>Box counts</span><strong>{{ $badge['text'] }}</strong></span>
+                    <span class="ds-board__muted">{{ $badge['good'] ? 'Tapos sa oras, walang missing. Patunay ninyo ito.' : 'Ang huling 4 na bilangan: sa oras at walang missing para sa ★.' }}</span>
+                </div>
+            @endif
         </section>
     </div>
 </x-filament-widgets::widget>

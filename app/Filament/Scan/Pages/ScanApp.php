@@ -177,6 +177,10 @@ class ScanApp extends Page
         if ($mode === 'pick' && ($mine = $this->station()?->appChoices()->where('mine', true)) && $mine->count() === 1) {
             $this->pick($mine->first()['id']);
         }
+        // Count our boxes (part 48b): there is only the hub itself to pick.
+        if ($mode === 'hub_count' && ($one = $this->station()?->appChoices()) && $one->count() === 1) {
+            $this->pick($one->first()['id']);
+        }
     }
 
     /** Pick boxes: take a trip that has no picker yet. */
@@ -553,7 +557,8 @@ class ScanApp extends Page
     public function closeCount(): void
     {
         $station = $this->station();
-        if ($this->mode === 'count' && $station && method_exists($station, 'closeCount') && ($r = $station->closeCount())) {
+        if (in_array($this->mode, ['count', 'hub_count'], true) && $station && method_exists($station, 'closeCount') && ($r = $station->closeCount())) {
+            cache()->forget('scan-app.waiting.'.Auth::id());
             Notification::make()->title('Count closed: '.$r['found'].' found, '.count($r['missing']).' missing'.($r['moved'] ? ', '.$r['moved'].' moved in' : ''))->success()->send();
             $this->home();
         }

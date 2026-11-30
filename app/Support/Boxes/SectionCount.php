@@ -18,6 +18,11 @@ use Illuminate\Support\Facades\Schema;
  */
 class SectionCount
 {
+    protected static function saved(): string
+    {
+        return CountFlags::ready() ? ' Saved for the office.' : '';
+    }
+
     public static function ready(): bool
     {
         return Schema::hasTable('wh_counts');
@@ -65,15 +70,35 @@ class SectionCount
         }
         $box = ($pin ? $all->firstWhere('id', $pin) : null) ?? $open->first() ?? $all->first();
         if (! $box) {
-            return ['status' => 'danger', 'message' => "{$code} is not in this warehouse.", 'invoice' => null];
+            CountFlags::flag('section', $count->id, null, $code, 'unknown', 'Walang ganitong box sa bodegang ito.', ['warehouse_id' => $s->warehouse_id]);
+
+            return ['status' => 'danger', 'message' => "{$code} is not in this warehouse. Keep it aside.".static::saved(), 'invoice' => null];
         }
+        $place = ['warehouse_id' => $s->warehouse_id];
         if ($box->is_delivered) {
-            return ['status' => 'warning', 'message' => "{$code} was already delivered. Take it out and tell the office.", 'invoice' => $box];
+            // part 48 (board 88): every orange is saved for the office, no one has to write it down
+            $d = Tripinvoice::with('deliverer:id,first_name,last_name')->where('invoice_id', $box->id)->where('is_delivered', true)->latest('id')->first();
+            $when = $d?->delivered_at?->format('M j, g:i A');
+            CountFlags::flag('section', $count->id, $box, $code, 'delivered', 'Na-deliver'.($when ? ' noong '.$when : '').($d?->deliverer ? ' ni '.trim($d->deliverer->first_name.' '.$d->deliverer->last_name) : '').'. Baka maling pindot o ibang box ang naiabot.', $place);
+
+            return ['status' => 'warning', 'message' => "{$code} was already delivered. Take it out and tell the office.".static::saved(), 'invoice' => $box];
         }
         if (Tripinvoice::where('invoice_id', $box->id)->where('is_loaded', true)->exists()) {
-            $trip = Tripinvoice::with('deliverylog:id,trip_number')->where('invoice_id', $box->id)->where('is_loaded', true)->latest('id')->first();
+            $trip = Tripinvoice::with('deliverylog:id,trip_number,taken_at')->where('invoice_id', $box->id)->where('is_loaded', true)->latest('id')->first();
+            $no = $trip?->deliverylog?->trip_number;
+            $left = $trip?->deliverylog?->taken_at;
+            CountFlags::flag('section', $count->id, $box, $code, 'trip', 'Naka-load sa '.$no.($left ? ' · umalis '.$left->format('M j, g:i A') : ' · hindi pa umaalis').'. Naiwan ang box sa bodega.', $place);
 
-            return ['status' => 'warning', 'message' => "{$code} is loaded on trip {$trip?->deliverylog?->trip_number}. It should be on the truck.", 'invoice' => $box];
+            return ['status' => 'warning', 'message' => "{$code} is loaded on trip {$no}. It should be on the truck.".static::saved(), 'invoice' => $box];
+        }
+        $wt = Whtripinvoice::with('whdeliverylog.warehouse')->where('invoice_id', $box->id)->where('is_loaded', true)->where('is_unloaded', false)->latest('id')->first();
+        if ($wt) {
+            // part 48: a box loaded on a transfer truck to another warehouse, but still here
+            $no = $wt->whdeliverylog?->trip_number;
+            $to = $wt->whdeliverylog?->warehouse?->name;
+            CountFlags::flag('section', $count->id, $box, $code, 'transfer', 'Naka-load sa transfer '.$no.($to ? ' papuntang '.$to : '').' · hindi pa na-receive doon.', $place);
+
+            return ['status' => 'warning', 'message' => "{$code} is loaded on transfer {$no}".($to ? " to {$to}" : '').'. It should be on that truck.'.static::saved(), 'invoice' => $box];
         }
         $prev = WhCountScan::where('wh_count_id', $count->id)->where('invoice_id', $box->id)->first();
         if ($prev) {
@@ -103,6 +128,14 @@ class SectionCount
     public static function finish(WhCount $count): array
     {
         $r = static::result($count);
+        // part 48: the missing boxes go to the office list too (Missing tab, Excel)
+        if (CountFlags::ready() && $r['missing']) {
+            $s = $count->section;
+            $boxes = static::expected($s)->whereIn('invoice', $r['missing'])->get(['id', 'invoice', 'container_id']);
+            foreach ($boxes as $b) {
+                CountFlags::flag('section', $count->id, $b, $b->invoice, 'missing', 'Nasa system bilang Section '.$s->code.', pero hindi na-scan sa count na ito.', ['warehouse_id' => $s->warehouse_id]);
+            }
+        }
         $count->update(['expected' => $r['expected'], 'found' => $r['found'], 'missing' => count($r['missing']), 'moved_in' => $r['moved'], 'finished_at' => now()]);
 
         return $r;

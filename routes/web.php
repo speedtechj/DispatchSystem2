@@ -87,6 +87,8 @@ Route::middleware(['throttle:240,1'])->prefix('api/connector/v1')->controller(Ap
 
 // Fuel › VAT: the month's fuel receipts for the accountant (signed-in staff, their own hub).
 Route::get('/fuel/vat-export', [FuelController::class, 'vatExport'])->middleware(['web', 'auth'])->name('fuel.vat-export');
+// Part 48 · Excel of section counts and hub counts
+Route::get('/counts/export/{what}', [\App\Http\Controllers\CountExportController::class, 'download'])->middleware(['web', 'auth'])->whereIn('what', ['day', 'count', 'nowhere', 'hub', 'hubs'])->name('counts.export');
 
 // Printable QR labels for the warehouse sections.
 Route::get('/sections/labels', App\Http\Controllers\SectionLabelsController::class)->middleware(['web', 'auth'])->name('sections.labels');

@@ -49,7 +49,7 @@ class ScanModes
             'co' => $pick + [
                 'hub_load' => ['label' => 'Hub load', 'sub' => "Onto your hub's own trucks", 'icon' => 'truck', 'field' => 'deliverylog_id', 'kind' => 'hub trip', 'ok' => 'Loaded on the hub truck', 'done' => 'Hub truck loaded', 'class' => HubLoadTruck::class],
                 'return' => $return + ['class' => HubReturnBoxesCompany::class, 'ok' => 'Back at your hub'],
-            ] + static::hubReceive($user, $sea, $receive),
+            ] + static::hubReceive($user, $sea, $receive) + static::hubCount($user),
             'adm' => [
                 'unload' => $unload + ['class' => AdminUnload::class],
                 'load' => $load + ['class' => AdminLoad::class],
@@ -70,6 +70,7 @@ class ScanModes
             'wh_load', 'wh_unload' => 'Between warehouses',
             'port', 'ret_receive' => 'Port and hubs',
             'count' => 'In the warehouse',
+            'hub_count' => 'At the hub',
             default => 'Daily work',
         };
         $color = match ($key) {
@@ -80,7 +81,7 @@ class ScanModes
             'wh_load', 'wh_unload' => '#a78bfa',
             'port', 'truck_receive' => '#38bdf8',
             'ret_receive' => '#fb7185',
-            'count' => '#34c38f',
+            'count', 'hub_count' => '#34c38f',
             default => '#9fb0bc',
         };
 
@@ -128,5 +129,13 @@ class ScanModes
             'adm' => $user->logistichub?->hub_name ?? 'Main office',
             default => '',
         };
+    }
+
+    /** Part 48b (board 89): Count our boxes, when the hub's setting is Optional or Scheduled (or the count at moving time is due). */
+    protected static function hubCount(?User $user): array
+    {
+        $tile = \App\Support\Hubs\HubCounts::tile($user);
+
+        return $tile ? ['hub_count' => ['label' => 'Count our boxes', 'sub' => $tile['sub'], 'icon' => 'container', 'field' => 'logistichub_id', 'kind' => 'count', 'ok' => 'Counted', 'done' => 'Boxes counted', 'class' => \App\Filament\Shared\HubCountStation::class]] : [];
     }
 }
