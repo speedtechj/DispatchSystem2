@@ -28,13 +28,16 @@ Artisan::command('connectors:send {--seconds=50}', function () {
     ($r['sent'] || $r['released']) && $this->info("{$r['sent']} statuses sent ({$r['saved']} saved), {$r['released']} out of the hold.");
 })->purpose('Settings → Consolidator connections: send the Outbox to the connectors (the scheduler runs it every minute)');
 
-Schedule::command('photos:prune')->dailyAt('02:30');
-Schedule::command('photos:work')->everyMinute()->withoutOverlapping(10);
-Schedule::command('ai:work')->everyFifteenMinutes()->withoutOverlapping();
-Schedule::command('aging:summary')->hourly()->withoutOverlapping();
-Schedule::command('track:check')->everyFiveMinutes()->withoutOverlapping();
-Schedule::command('sms:work')->everyFiveMinutes()->withoutOverlapping();
-Schedule::command('track:summary')->dailyAt('18:00');
-Schedule::command('photos:shrink')->everyTenMinutes()->withoutOverlapping();
-Schedule::command('connectors:send')->everyMinute()->withoutOverlapping(10);
-Schedule::command('hubcounts:check')->dailyAt('09:15');
+Schedule::command('photos:prune')->dailyAt('02:30')->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+Schedule::command('photos:work')->everyMinute()->withoutOverlapping(10)->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+Schedule::command('ai:work')->everyFifteenMinutes()->withoutOverlapping()->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+Schedule::command('aging:summary')->hourly()->withoutOverlapping()->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+Schedule::command('track:check')->everyFiveMinutes()->withoutOverlapping()->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+Schedule::command('sms:work')->everyFiveMinutes()->withoutOverlapping()->skip(fn () => \App\Support\Dev\SystemSwitch::isOff() || \App\Support\Dev\DbRefresh::testMode());
+Schedule::command('track:summary')->dailyAt('18:00')->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+Schedule::command('photos:shrink')->everyTenMinutes()->withoutOverlapping()->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+Schedule::command('connectors:send')->everyMinute()->withoutOverlapping(10)->skip(fn () => \App\Support\Dev\SystemSwitch::isOff() || \App\Support\Dev\DbRefresh::testMode());
+Schedule::command('hubcounts:check')->dailyAt('09:15')->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+
+// Part 49: the Developer panel's Health sees that the scheduler runs
+Schedule::call(fn () => \Illuminate\Support\Facades\Cache::put('schedule.seen', time(), 7200))->everyMinute()->name('schedule-seen');

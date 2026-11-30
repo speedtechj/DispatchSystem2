@@ -32,6 +32,9 @@ class AppServiceProvider extends ServiceProvider
     {
         // Speed: Schema::hasTable / hasColumn answers are remembered (App\Support\SchemaMemo); forgotten when migrations run.
         $this->app->extend('db.schema', fn ($schema) => $schema instanceof Builder ? new SchemaMemo($schema) : $schema);
+
+        // Part 49: the whole system off (Developer panel): every panel checks it, on Livewire calls too.
+        \Filament\Panel::configureUsing(fn (\Filament\Panel $panel) => $panel->authMiddleware([\App\Http\Middleware\SystemOffGate::class], isPersistent: true));
     }
 
     public function boot(): void

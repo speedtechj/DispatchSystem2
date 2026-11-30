@@ -157,6 +157,14 @@ class UserResource extends Resource
             });
     }
 
+    /** Part 49: developer accounts are not shown, edited or counted here (only in the Developer panel). */
+    public static function getEloquentQuery(): Builder
+    {
+        $q = parent::getEloquentQuery();
+
+        return \App\Support\Dev\Dev::ready() ? $q->where(fn (Builder $w) => $w->where('is_developer', false)->orWhereNull('is_developer')) : $q;
+    }
+
     public static function table(Table $table): Table
     {
         return $table

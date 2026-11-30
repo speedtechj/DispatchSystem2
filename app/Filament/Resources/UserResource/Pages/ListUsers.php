@@ -24,9 +24,9 @@ class ListUsers extends ListRecords
 
     public function getSubheading(): string|Htmlable|null
     {
-        $all = User::count();
+        $all = \App\Filament\Resources\UserResource::getEloquentQuery()->count();
 
-        return $all.' '.str('person')->plural($all).' · '.User::where('is_active', true)->count().' active';
+        return $all.' '.str('person')->plural($all).' · '.\App\Filament\Resources\UserResource::getEloquentQuery()->where('is_active', true)->count().' active';
     }
 
     protected function getHeaderActions(): array
@@ -41,7 +41,7 @@ class ListUsers extends ListRecords
 
     public function getTabs(): array
     {
-        $count = fn (callable $q) => $q(User::query())->count();
+        $count = fn (callable $q) => $q(\App\Filament\Resources\UserResource::getEloquentQuery())->count();
         $tabs = ['all' => Tab::make('All')->badge($count(fn ($q) => $q))];
         foreach (People::panels() as $p) {
             $n = $count(fn ($q) => $q->where('is_active', true)->where('panelcategory_id', $p->id));

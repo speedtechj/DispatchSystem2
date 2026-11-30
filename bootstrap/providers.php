@@ -1,6 +1,7 @@
 <?php
 
 return [
+    App\Providers\Filament\DevPanelProvider::class,
     App\Providers\AppServiceProvider::class,
     App\Providers\Filament\AdminPanelProvider::class,
     App\Providers\Filament\CompanyPanelProvider::class,

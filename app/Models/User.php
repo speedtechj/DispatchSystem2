@@ -55,6 +55,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
             'password' => 'hashed',
             'is_admin' => 'boolean',
             'is_active' => 'boolean',
+            'is_developer' => 'boolean',
             //    'profile_picture' => 'array'
         ];
     }
@@ -70,9 +71,12 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
         }
 
         $code = $this->panelcategory?->code;
+        // Part 49: a developer opens the Developer panel and the Admin panel
+        $dev = \App\Support\Dev\Dev::is($this);
 
         return match ($panel->getId()) {
-            'admin' => $this->is_admin && $code === 'adm',
+            'dev' => $dev,
+            'admin' => ($this->is_admin && $code === 'adm') || $dev,
             'company' => $code === 'co',
             'warehouse' => $code === 'whse',
             'delivery' => ! $this->is_admin && $code === 'drv',
