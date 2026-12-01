@@ -33,7 +33,7 @@
                     <strong>{{ $greeting }}, {{ $user?->first_name }}</strong>
                 </span>
                 <button type="button" class="ds-sa__help" x-on:click="$dispatch('open-help')" aria-label="Help">?</button>
-                <span class="ds-sa__avatar is-green">{{ $initials }}</span>
+                @include('filament.partials.app-me', ['initials' => $initials, 'name' => trim(($user?->first_name ?? '').' '.($user?->last_name ?? '')), 'place' => $trip ? 'Trip '.$trip->trip_number : 'Driver app', 'avatarClass' => 'is-green'])
             </header>
 
             @if ($seaCard)

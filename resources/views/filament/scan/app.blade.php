@@ -11,7 +11,7 @@
             <header class="ds-sa__hello">
                 <span><small>{{ $place }}</small><strong>{{ $greeting }}, {{ $firstName }}</strong></span>
                 <button type="button" class="ds-sa__help" x-on:click="$dispatch('open-help', { slug: 'scan-tips' })" aria-label="Help">?</button>
-                <span class="ds-sa__avatar">{{ $initials }}</span>
+                @include('filament.partials.app-me', ['initials' => $initials, 'name' => trim(auth()->user()?->first_name.' '.auth()->user()?->last_name), 'place' => $place, 'help' => 'scan-tips'])
             </header>
 
             @if (! $homeReady)
