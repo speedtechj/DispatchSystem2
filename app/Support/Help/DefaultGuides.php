@@ -22,6 +22,9 @@ class DefaultGuides
         'settings' => ['⚙️', 'Settings & AI', 'Settings at AI'],
     ];
 
+    /** Guides changed after they were first installed: slug => revision. A guide the office has not edited is updated to it. */
+    public const REVISIONS = ['section-count' => 2];
+
     public static function all(): array
     {
         $s = fn (string $te, string $xe, string $tt, string $xt, ?string $img = null) => ['title_en' => $te, 'text_en' => $xe, 'title_tl' => $tt, 'text_tl' => $xt, 'image' => $img];
@@ -713,22 +716,29 @@ class DefaultGuides
                 'related' => ['warehouse-sections', 'load-truck'], 'sort' => 45,
             ],
             [
-                'slug' => 'section-count', 'topic' => 'boxes', 'icon' => '🔢', 'apps' => ['warehouse', 'scan'],
-                'title_en' => 'Count a section and move boxes', 'title_tl' => 'Bilangin ang seksyon at ilipat ang box',
-                'summary_en' => 'Scan every box on a section. A box in the wrong place is moved to this section; boxes not found are listed.',
-                'summary_tl' => 'I-scan ang bawat box sa seksyon. Ang box na nasa maling lugar ay ililipat dito; ililista ang hindi nakita.',
-                'when_en' => 'Once a week, or when a box cannot be found.',
-                'when_tl' => 'Minsan sa isang linggo, o kapag may box na hindi makita.',
+                'slug' => 'section-count', 'topic' => 'boxes', 'icon' => '🔢', 'apps' => ['admin', 'warehouse', 'scan'],
+                'title_en' => 'Count a section, and what the office fixes', 'title_tl' => 'Bilangin ang seksyon, at ang aayusin ng office',
+                'summary_en' => 'Scan every box on a section. A box in the wrong place is moved to this section. What the phone warns about is saved for the office, and the boxes not found are listed as missing.',
+                'summary_tl' => 'I-scan ang bawat box sa seksyon. Ang box na nasa maling lugar ay ililipat dito. Ang babala sa phone ay naka-save para sa office, at nakalista ang hindi nakita bilang missing.',
+                'when_en' => 'Once a week, when a box cannot be found, and on the day you move from the old system (count every section).',
+                'when_tl' => 'Minsan sa isang linggo, kapag may box na hindi makita, at sa araw ng paglipat mula sa lumang system (bilangin ang lahat ng seksyon).',
                 'steps' => [
-                    $s('Pick the section', 'Scan app → Count a section → pick it. Several phones can count the same section.', 'Piliin ang seksyon', 'Scan app → Count a section → piliin. Puwedeng sabay-sabay ang ilang phone.'),
-                    $s('Scan every box', 'Scan each box on the section. "Moved to section D" means it was somewhere else in the system: now it is here.', 'I-scan ang bawat box', 'I-scan ang bawat box sa seksyon. Ang "Moved to section D" ay nasa ibang lugar sa system: dito na ngayon.'),
-                    $s('Close the count', 'Press Done: the boxes not found are listed. Look for them, then press Close the count.', 'Isara ang bilang', 'Pindutin ang Done: nakalista ang hindi nakita. Hanapin, tapos pindutin ang Close the count.'),
+                    $s('Pick the section', 'Scan app → Count a section → pick it. Several phones can count the same section at the same time.', 'Piliin ang seksyon', 'Scan app → Count a section → piliin. Puwedeng sabay-sabay ang ilang phone.'),
+                    $s('Scan every box', 'Green: counted. “Moved to section D”: it was somewhere else in the system, now it is here. A box from the old system with no section gets this section.', 'I-scan ang bawat box', 'Green: bilang na. “Moved to section D”: nasa ibang lugar sa system, dito na ngayon. Ang box galing sa lumang system na walang seksyon ay mapupunta sa seksyong ito.'),
+                    $s('Orange or red? Keep it aside', 'Delivered but still here, on a trip, on a transfer, or not known: the phone says “Saved for the office”. Put the box aside and go on.', 'Orange o red? Itabi', 'Delivered pero nandito, nasa trip, nasa transfer, o hindi kilala: sasabihin ng phone ang “Saved for the office”. Itabi ang box at magpatuloy.'),
+                    $s('Close the count', 'Press Done: you see what was counted, moved and saved for the office. Press Close the count. The boxes not scanned become Missing.', 'Isara ang bilang', 'Pindutin ang Done: makikita ang nabilang, nailipat at naka-save para sa office. Pindutin ang Close the count. Ang hindi na-scan ay magiging Missing.'),
+                    $s('The office fixes it', 'Admin or Warehouse → Boxes → Section counts → pick the count → Needs office. Each box has its button (Undo delivery, Back to inventory, Box issue…). Who fixed it and when is kept.', 'Aayusin ng office', 'Admin o Warehouse → Boxes → Section counts → piliin ang bilang → Needs office. May sariling button ang bawat box (Undo delivery, Balik sa inventory, Box issue…). Naka-record kung sino at kailan.'),
+                    $s('Counted nowhere', 'The tab “Hindi nabilang kahit saan” lists boxes in the inventory that no count has scanned. When every section is counted, what is left is the real missing. Found one outside a section? Pick the section and press Nakita.', 'Hindi nabilang kahit saan', 'Ang tab na “Hindi nabilang kahit saan” ay mga box sa inventory na hindi na-scan sa kahit anong bilang. Kapag nabilang na ang lahat ng seksyon, ang matitira ang tunay na missing. Nakita sa labas ng seksyon? Piliin ang seksyon at pindutin ang Nakita.'),
+                    $s('Excel', 'Section counts has Excel for the whole day, one count, or the counted-nowhere list.', 'Excel', 'May Excel ang Section counts: buong araw, isang bilang, o ang listahan ng hindi nabilang kahit saan.'),
                 ],
-                'result_en' => 'The system knows where every box is. Warehouse → Sections → Find a box shows it.',
-                'result_tl' => 'Alam ng system kung nasaan ang bawat box. Warehouse → Sections → Find a box ang magpapakita.',
-                'problems' => [],
-                'pages' => ['pages.sections'], 'links' => ['warehouse' => 'pages.sections'],
-                'related' => ['warehouse-sections'], 'sort' => 26,
+                'result_en' => 'The system knows where every box is, and the office has fixed each box that did not match. Nothing is deleted.',
+                'result_tl' => 'Alam ng system kung nasaan ang bawat box, at naayos ng office ang bawat box na hindi tugma. Walang binubura.',
+                'problems' => [
+                    $p('A section has not been counted yet', 'The counted-nowhere list shows ⏳ until every section is counted. Do not make Box issues before that: the box may be on the section not counted yet.', 'May seksyon na hindi pa nabibilang', 'May ⏳ ang listahan hanggang mabilang ang lahat ng seksyon. Huwag munang gumawa ng Box issue: baka nasa seksyong hindi pa nabibilang ang box.'),
+                    $p('The button did nothing', 'The box changed since the count (for example, it was already delivered again). Open Find a box to see where it is now.', 'Walang nangyari sa button', 'Nagbago na ang box mula sa bilang (halimbawa, na-deliver na ulit). Buksan ang Find a box para makita kung nasaan na.'),
+                ],
+                'pages' => ['pages.sections', 'pages.section-counts'], 'links' => ['admin' => 'pages.section-counts', 'warehouse' => 'pages.section-counts'],
+                'related' => ['warehouse-sections', 'hub-counts'], 'sort' => 26,
             ],
             [
                 'slug' => 'pick-boxes', 'topic' => 'trips', 'icon' => '📦', 'apps' => ['warehouse', 'company', 'scan'],
@@ -841,6 +851,67 @@ class DefaultGuides
                 'problems' => [],
                 'pages' => [], 'links' => [],
                 'related' => [], 'sort' => 1,
+            ],
+            [
+                'slug' => 'hub-counts', 'topic' => 'boxes', 'icon' => '🏬', 'apps' => ['admin', 'company', 'scan'],
+                'title_en' => 'Count the boxes at a partner hub', 'title_tl' => 'Bilangin ang mga box sa partner hub',
+                'summary_en' => 'The hub scans every box it holds. It shows that the system and the floor match. It is optional per hub and never stops a delivery.',
+                'summary_tl' => 'Ini-scan ng hub ang bawat box na hawak nito. Patunay ito na tugma ang system at ang sahig. Optional ito sa bawat hub at hindi kailanman humaharang sa delivery.',
+                'when_en' => 'When the office set your hub to Optional (any time) or Scheduled (on its day), and once on the day you move from the old system.',
+                'when_tl' => 'Kapag naka-Optional (kahit kailan) o Scheduled (sa araw nito) ang hub ninyo, at isang beses sa araw ng paglipat mula sa lumang system.',
+                'steps' => [
+                    $s('Open Count our boxes', 'Scan app → Count our boxes. It only shows when the office switched it on for your hub.', 'Buksan ang Count our boxes', 'Scan app → Count our boxes. Lumalabas lang kapag in-on ng office para sa hub ninyo.'),
+                    $s('Scan every box', 'Green: counted. Orange or red (another hub, delivered, on a hub trip, not known): keep it aside, it is saved for the office.', 'I-scan ang bawat box', 'Green: bilang na. Orange o red (ibang hub, delivered, nasa hub trip, hindi kilala): itabi, naka-save ito para sa office.'),
+                    $s('Done, then Close the count', 'You see what was counted and what was missing. Close the count: the office gets a bell.', 'Done, tapos Close the count', 'Makikita ang nabilang at ang kulang. Close the count: may bell ang office.'),
+                    $s('See it in the hub panel', 'Company → Box counts: every count, what to fix, and Excel. Your hub score shows “★ Laging tugma” after four counts on time with nothing missing.', 'Tingnan sa hub panel', 'Company → Box counts: bawat bilang, ang aayusin, at Excel. Lalabas sa score ng hub ang “★ Laging tugma” pagkatapos ng apat na bilang na nasa oras at walang missing.'),
+                    $s('For the office', 'Admin → Settings · places & routes → Hub counts: Off, Optional or Scheduled per hub (how often, which day, which boxes, grace days, spot check). Admin → Sea & partner hubs → Hub counts shows every hub, what is overdue, and Excel.', 'Para sa office', 'Admin → Settings · places & routes → Hub counts: Off, Optional o Scheduled bawat hub (gaano kadalas, anong araw, aling box, palugit, spot check). Admin → Sea & partner hubs → Hub counts: lahat ng hub, ang overdue, at Excel.'),
+                ],
+                'result_en' => 'The hub and the office see the same number of boxes, with proof of the day it was counted.',
+                'result_tl' => 'Pareho ang bilang ng box na nakikita ng hub at ng office, at may patunay kung kailan binilang.',
+                'problems' => [
+                    $p('Count our boxes is not there', 'Your hub is set to Off. Ask the office to set it to Optional or Scheduled.', 'Wala ang Count our boxes', 'Naka-Off ang hub ninyo. Hilingin sa office na gawing Optional o Scheduled.'),
+                    $p('It says overdue', 'A scheduled count was not done after the grace days. Deliveries go on as usual; count as soon as you can.', 'Sabi ay overdue', 'Hindi nagawa ang naka-schedule na bilang pagkatapos ng palugit. Tuloy ang delivery; magbilang agad.'),
+                ],
+                'pages' => ['pages.box-counts', 'pages.hub-counts', 'pages.hub-count-settings'],
+                'links' => ['admin' => 'pages.hub-counts', 'company' => 'pages.box-counts'],
+                'related' => ['section-count', 'hub-boxes'], 'sort' => 27,
+            ],
+            [
+                'slug' => 'app-theme', 'topic' => 'apps', 'icon' => '🌓', 'apps' => ['scan', 'driver'],
+                'title_en' => 'Light or Dark, and the menu behind your initials', 'title_tl' => 'Light o Dark, at ang menu ng avatar',
+                'summary_en' => 'Tap your initials at the top right: choose Auto, Light or Dark, open Help, install the app, or sign out.',
+                'summary_tl' => 'Pindutin ang initials mo sa kanang itaas: piliin ang Auto, Light o Dark, buksan ang Help, i-install ang app, o mag-sign out.',
+                'when_en' => 'The screen is hard to read in the sun or too bright at night.',
+                'when_tl' => 'Mahirap basahin ang screen sa araw, o masyadong maliwanag sa gabi.',
+                'steps' => [
+                    $s('Tap your initials', 'At the top right of the Scan app or the Driver app.', 'Pindutin ang initials mo', 'Sa kanang itaas ng Scan app o ng Driver app.'),
+                    $s('Choose how it looks', 'Auto follows the phone (light by day, dark at night when the phone does). Light is easier to read in the sun. Dark is easier on the eyes at night.', 'Piliin ang itsura', 'Sinusundan ng Auto ang phone (light sa araw, dark sa gabi kapag ganoon ang phone). Mas madaling basahin ang Light sa araw. Mas magaan sa mata ang Dark sa gabi.'),
+                ],
+                'result_en' => 'The choice stays on this phone. The colours keep their meaning: yellow to do, green good, orange look, red problem. The camera is always dark.',
+                'result_tl' => 'Naka-save ang pinili sa phone na ito. Pareho ang kahulugan ng kulay: dilaw = gawin, green = ayos, orange = tingnan, red = problema. Laging madilim ang camera.',
+                'problems' => [
+                    $p('Another phone looks different', 'The choice is kept per phone, not per account. Choose it on each phone.', 'Iba ang itsura sa ibang phone', 'Naka-save ang pinili bawat phone, hindi bawat account. Piliin sa bawat phone.'),
+                ],
+                'pages' => [], 'links' => [],
+                'related' => ['scan-tips', 'install-apps'], 'sort' => 6,
+            ],
+            [
+                'slug' => 'system-off', 'topic' => 'apps', 'icon' => '🔧', 'apps' => ['admin', 'warehouse', 'company', 'scan', 'driver'],
+                'title_en' => '“The system is under maintenance”', 'title_tl' => '“Naka-maintenance ang system”',
+                'summary_en' => 'The developer switched the whole system off for a short time (an update). No data is lost.',
+                'summary_tl' => 'Pansamantalang pinatay ng developer ang buong system (may update). Walang nawawalang data.',
+                'when_en' => 'Every page shows “Naka-maintenance ang system”, or the bell says the system will turn off.',
+                'when_tl' => 'Lumalabas sa bawat page ang “Naka-maintenance ang system”, o sinasabi ng bell na mag-o-off ang system.',
+                'steps' => [
+                    $s('Stop scanning and delivering', 'Nothing can be saved while it is off. Keep the boxes as they are.', 'Huminto muna sa pag-scan at pag-deliver', 'Walang maise-save habang naka-off. Iwan muna ang mga box gaya ng dati.'),
+                    $s('Wait for the time shown', 'The page says when it comes back. Refresh the page after that time.', 'Hintayin ang oras na nakasulat', 'Nakasulat sa page kung kailan babalik. I-refresh ang page pagkatapos ng oras na iyon.'),
+                    $s('Driver on the road', 'Call the office. Usually the developer turns it off only after the trips of the day are back.', 'Driver na nasa daan', 'Tawagan ang office. Kadalasan, pinapatay lang ito pagkatapos makabalik ang mga trip ngayong araw.'),
+                ],
+                'result_en' => 'When it is on again, everything works as before. The office bell says when it was turned off and on.',
+                'result_tl' => 'Pagbukas ulit, gagana ang lahat gaya ng dati. Sinasabi ng bell ng office kung kailan pinatay at binuksan.',
+                'problems' => [],
+                'pages' => [], 'links' => [],
+                'related' => [], 'sort' => 2,
             ],
         ];
     }

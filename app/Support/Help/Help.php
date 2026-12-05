@@ -51,24 +51,92 @@ class Help
         Cache::forget('help.version');
     }
 
-    /** Copy the built-in guides into the table (only the ones not there yet). */
+    /**
+     * Copy the built-in guides into the table: the ones not there yet, and the newer version of a guide
+     * (DefaultGuides::REVISIONS) when the office has not edited it. An edited guide is left as it is and listed in newer().
+     */
     public static function installDefaults(): int
     {
         if (! Schema::hasTable('help_guides')) {
             return 0;
         }
-        $have = HelpGuide::pluck('slug')->all();
+        $have = HelpGuide::get()->keyBy('slug');
         $added = 0;
+        $newer = [];
         foreach (DefaultGuides::all() as $g) {
-            if (in_array($g['slug'], $have, true)) {
+            $row = $have[$g['slug']] ?? null;
+            if (! $row) {
+                HelpGuide::create($g + ['is_published' => true]);
+                static::setRev($g['slug']);
+                $added++;
+
                 continue;
             }
-            HelpGuide::create($g + ['is_published' => true]);
+            $rev = DefaultGuides::REVISIONS[$g['slug']] ?? 1;
+            if ($rev <= static::rev($g['slug'])) {
+                continue;
+            }
+            if (static::edited($row)) {
+                $newer[] = $g['slug'];
+
+                continue;
+            }
+            static::replace($row, $g);
             $added++;
+        }
+        if (Schema::hasTable('app_settings')) {
+            \App\Models\AppSetting::put('help.newer', json_encode($newer));
         }
         static::forget();
 
         return $added;
+    }
+
+    /** Built-in guides that have a newer version, which was not put in because the office edited the guide. @return list<string> */
+    public static function newer(): array
+    {
+        return Schema::hasTable('app_settings') ? array_values(array_filter((array) json_decode((string) \App\Models\AppSetting::get('help.newer', '[]'), true))) : [];
+    }
+
+    /** Put the newer built-in version in place of an edited guide (Admin → Help guides asks first). */
+    public static function useNewer(string $slug): bool
+    {
+        $g = collect(DefaultGuides::all())->firstWhere('slug', $slug);
+        $row = HelpGuide::where('slug', $slug)->first();
+        if (! $g || ! $row) {
+            return false;
+        }
+        static::replace($row, $g);
+        \App\Models\AppSetting::put('help.newer', json_encode(array_values(array_diff(static::newer(), [$slug]))));
+        static::forget();
+
+        return true;
+    }
+
+    protected static function replace(HelpGuide $row, array $g): void
+    {
+        $row->forceFill($g)->save();
+        // the guide counts as not edited again: a later built-in version can replace it
+        HelpGuide::whereKey($row->id)->update(['created_at' => $row->updated_at]);
+        static::setRev($g['slug']);
+    }
+
+    /** Changed in Admin → Help guides after it was installed. */
+    protected static function edited(HelpGuide $row): bool
+    {
+        return $row->created_at && $row->updated_at && $row->updated_at->gt($row->created_at->copy()->addSeconds(5));
+    }
+
+    protected static function rev(string $slug): int
+    {
+        return Schema::hasTable('app_settings') ? (int) \App\Models\AppSetting::get('help.rev.'.$slug, 1) : 1;
+    }
+
+    protected static function setRev(string $slug): void
+    {
+        if (isset(DefaultGuides::REVISIONS[$slug]) && Schema::hasTable('app_settings')) {
+            \App\Models\AppSetting::put('help.rev.'.$slug, DefaultGuides::REVISIONS[$slug]);
+        }
     }
 
     /** The help app for the panel you are in. */
