@@ -685,6 +685,7 @@ class Dashboard extends BaseDashboard
         $prog = $has ? $trip->progress() : null; // once per tap
 
         return [
+            'chat' => $has ? \App\Support\Chat\Chats::driverBadge(Auth::user()) : null,
             'which' => $which,
             'seaCard' => ($ps = \App\Support\Shipping\Shipments::forDriverPort($trip->trip)) ? (function () use ($ps, $trip) {
                 $ids = \App\Support\Shipping\SeaTrucks::carriedBy((int) $trip->trip->id);

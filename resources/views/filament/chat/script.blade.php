@@ -1,0 +1,64 @@
+{{-- Part 51: chat helpers. Photos are made small on the phone first (about 1600 px, JPEG), then uploaded.
+     Live (Reverb): when it is on, the page listens to its chat and refreshes at once; otherwise it polls. --}}
+@once
+<script>
+    window.dsShrinkPhoto = window.dsShrinkPhoto || function (file, max = 1600, q = 0.8) {
+        return new Promise((done) => {
+            if (! file.type.startsWith('image/') || typeof createImageBitmap !== 'function') { done(file); return; }
+            createImageBitmap(file, { imageOrientation: 'from-image' }).then((img) => {
+                const k = Math.min(1, max / Math.max(img.width, img.height));
+                const c = document.createElement('canvas');
+                c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+                c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                c.toBlob((b) => done(b ? new File([b], (file.name || 'photo').replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file), 'image/jpeg', q);
+            }).catch(() => done(file));
+        });
+    };
+    window.dsLive = window.dsLive || function (cfg) {
+        if (! cfg) return Promise.resolve(null);
+        if (window.dsEcho) return Promise.resolve(window.dsEcho);
+        const load = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+        return load('https://cdn.jsdelivr.net/npm/pusher-js@8.4.0/dist/web/pusher.min.js')
+            .then(() => load('https://cdn.jsdelivr.net/npm/laravel-echo@2.1.6/dist/echo.iife.js'))
+            .then(() => {
+                const E = window.Echo && window.Echo.default ? window.Echo.default : window.Echo;
+                window.dsEcho = new E({ broadcaster: 'reverb', key: cfg.key, wsHost: cfg.host, wsPort: cfg.port, wssPort: cfg.port, forceTLS: cfg.tls,
+                    enabledTransports: ['ws', 'wss'], authEndpoint: '/broadcasting/auth',
+                    auth: { headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || '' } } });
+                return window.dsEcho;
+            }).catch(() => null);
+    };
+    document.addEventListener('alpine:init', () => {
+        Alpine.data('dsChat', (live, threadId) => ({
+            busy: false,
+            channel: null,
+            init() {
+                this.scrollDown();
+                const list = () => this.$el.querySelector('[x-ref=list]');
+                new MutationObserver(() => { const l = list(); if (l && l.scrollHeight - l.scrollTop - l.clientHeight < 240) this.scrollDown(); })
+                    .observe(this.$el, { childList: true, subtree: true });
+                this.listen(threadId);
+                this.$wire.$watch('t', (id) => { this.listen(id); setTimeout(() => this.scrollDown(), 60); });
+            },
+            listen(id) {
+                if (! live) return;
+                window.dsLive(live).then((echo) => {
+                    if (! echo) return;
+                    if (this.channel) echo.leave(this.channel);
+                    this.channel = id ? 'chat.' + id : null;
+                    if (id) echo.private(this.channel).listen('.message', () => this.$wire.tick());
+                });
+            },
+            scrollDown() { const l = this.$el.querySelector('[x-ref=list]'); if (l) l.scrollTop = l.scrollHeight; },
+            async pick(e) {
+                const files = Array.from(e.target.files || []);
+                e.target.value = '';
+                if (! files.length) return;
+                this.busy = true;
+                const small = await Promise.all(files.map((f) => window.dsShrinkPhoto(f)));
+                this.$wire.uploadMultiple('incoming', small, () => { this.busy = false; }, () => { this.busy = false; });
+            },
+        }));
+    });
+</script>
+@endonce

@@ -39,6 +39,12 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Part 51: Live (Reverb) channels, only when the package is installed
+        if (\App\Support\Live\Live::installed()) {
+            \Illuminate\Support\Facades\Broadcast::routes(['middleware' => ['web', 'auth']]);
+            require base_path('routes/channels.php');
+        }
+
         // Side menus: groups in the order of the work, clear names, numbers on what waits (App\Support\Navigation\Menu).
         $this->app->scoped(NavigationManager::class, fn () => new DispatchNavigationManager);
 

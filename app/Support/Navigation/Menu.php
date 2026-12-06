@@ -109,6 +109,8 @@ class Menu
             'Pages\\SmsSettings' => ['Settings · messages & AI', null, 1],
             'Pages\\SmsLog' => ['Settings · messages & AI', null, 2],
             'Pages\\AiSettings' => ['Settings · messages & AI', 'AI settings', 3],
+            'Pages\\ChatSettings' => ['Settings · messages & AI', 'Chat', 5],
+            'Pages\\Chats' => ['Trips & delivery', 'Chats', 9],
             'Pages\\AddressAi' => ['Settings · messages & AI', null, 4],
             'Resources\\HelpGuides\\HelpGuideResource' => ['Settings · messages & AI', 'Help guides (edit)', 4],
 
@@ -147,6 +149,7 @@ class Menu
             'Pages\\Whloaded' => ['Scan on this computer', 'Load transfer truck', 4],
             'Pages\\Whunloaded' => ['Scan on this computer', 'Receive transfer truck', 5],
 
+            'Pages\\Chats' => ['Boxes', 'Chats', 9],
             'Pages\\Fleet' => ['Trucks', 'Trucks', 1],
             'Pages\\RentalTrucks' => ['Trucks', null, 2],
             'Pages\\Crew' => ['Trucks', 'Crew', 2],
@@ -167,6 +170,7 @@ class Menu
             'Pages\\NotDelivered' => ['Delivery', null, 3],
             'Pages\\AddressesToCheck' => ['Delivery', null, 3],
             'Pages\\TrackBox' => ['Delivery', null, 4],
+            'Pages\\Chats' => ['Delivery', 'Chats', 9],
             'Pages\\MyArea' => ['Settings & help', 'My area', 0],
 
             'Pages\\WrongHub' => ['Returns', null, 1],
@@ -193,9 +197,9 @@ class Menu
 
     /** Pages with a number of what waits: panel => [short class => counter]. */
     public const BADGES = [
-        'admin' => ['Pages\\SeaShipments' => 'sea', 'Pages\\WrongHub' => 'wrongHub', 'Pages\\NewBoxes' => 'newBoxes'],
-        'warehouse' => ['Pages\\SeaShipments' => 'sea', 'Pages\\ComingBack' => 'comingBack', 'Pages\\NewBoxes' => 'newBoxes'],
-        'company' => ['Pages\\IncomingShipments' => 'sea', 'Pages\\WrongHub' => 'wrongHub'],
+        'admin' => ['Pages\\Chats' => 'chat', 'Pages\\SeaShipments' => 'sea', 'Pages\\WrongHub' => 'wrongHub', 'Pages\\NewBoxes' => 'newBoxes'],
+        'warehouse' => ['Pages\\Chats' => 'chat', 'Pages\\SeaShipments' => 'sea', 'Pages\\ComingBack' => 'comingBack', 'Pages\\NewBoxes' => 'newBoxes'],
+        'company' => ['Pages\\Chats' => 'chat', 'Pages\\IncomingShipments' => 'sea', 'Pages\\WrongHub' => 'wrongHub'],
     ];
 
     protected const BASE = ['admin' => 'App\\Filament\\', 'warehouse' => 'App\\Filament\\Warehouse\\', 'company' => 'App\\Filament\\Company\\'];
@@ -238,6 +242,12 @@ class Menu
             return null;
         }
         try {
+            if ($counter === 'chat') {
+                // Part 51: unread chat messages (kept 15 seconds: a chat moves faster than boxes)
+                $n = Cache::remember("menu:chat:{$user->getKey()}", 15, fn (): int => \App\Support\Chat\Chats::ready() ? array_sum(\App\Support\Chat\Chats::unread($user)) : 0);
+
+                return $n > 0 ? (string) $n : null;
+            }
             $n = Cache::remember("menu:{$panel}:{$user->getKey()}:{$counter}", 60, function () use ($panel, $user, $counter): int {
                 if ($counter === 'newBoxes') {
                     // new boxes of cities that already have a trip (board 45b)

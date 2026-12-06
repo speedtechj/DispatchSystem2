@@ -32,6 +32,9 @@
                     <small>{{ $trip ? 'Trip '.$trip->trip_number.($trip->truck?->plate_no ? ' · Truck '.$trip->truck->plate_no : '') : now()->format('l, F j') }}</small>
                     <strong>{{ $greeting }}, {{ $user?->first_name }}</strong>
                 </span>
+                @if ($chat)
+                    <a href="{{ \App\Filament\Delivery\Pages\Chat::getUrl() }}" class="ds-dr__chat" aria-label="Chat">💬@if ($chat['unread'])<em>{{ $chat['unread'] }}</em>@endif</a>
+                @endif
                 <button type="button" class="ds-sa__help" x-on:click="$dispatch('open-help')" aria-label="Help">?</button>
                 @include('filament.partials.app-me', ['initials' => $initials, 'name' => trim(($user?->first_name ?? '').' '.($user?->last_name ?? '')), 'place' => $trip ? 'Trip '.$trip->trip_number : 'Driver app', 'avatarClass' => 'is-green'])
             </header>
@@ -225,6 +228,9 @@
                             <span class="ds-dr__name">{{ \Illuminate\Support\Str::title($inv?->receiver_name) }}</span>
                             <small>{{ collect([$inv?->receiver_address, $inv?->receiver_barangay, $inv?->receiver_city])->filter()->map(fn ($x) => \Illuminate\Support\Str::title($x))->join(', ') }}</small>
                         </button>
+                        @if ($chat)
+                            <a class="ds-dr__chat" href="{{ \App\Filament\Delivery\Pages\Chat::getUrl(['stop' => $r->id]) }}" aria-label="Chat tungkol sa {{ $r->invoice }}">💬@if ($chat['stops'][$r->id] ?? 0)<em>{{ $chat['stops'][$r->id] }}</em>@endif</a>
+                        @endif
                         @if ($inv?->receiver_mobile_no)
                             <a class="ds-dr__call" href="tel:{{ preg_replace('/[^0-9+]/', '', $inv->receiver_mobile_no) }}" aria-label="Call {{ $inv->receiver_name }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></a>
                         @endif

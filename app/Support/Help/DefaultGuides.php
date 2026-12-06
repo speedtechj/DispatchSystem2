@@ -913,6 +913,29 @@ class DefaultGuides
                 'pages' => [], 'links' => [],
                 'related' => [], 'sort' => 2,
             ],
+            [
+                'slug' => 'chat', 'topic' => 'apps', 'icon' => '💬', 'apps' => ['admin', 'warehouse', 'company', 'driver'],
+                'title_en' => 'Chat about a stop, a box or a trip', 'title_tl' => 'Chat tungkol sa stop, box o trip',
+                'summary_en' => 'Each chat is tied to the work: a stop, a box, a trip or a hub. Only the people of that work see it.',
+                'summary_tl' => 'Bawat chat ay nakakabit sa trabaho: stop, box, trip o hub. Ang mga tao lang ng trabahong iyon ang nakakakita.',
+                'when_en' => 'You need to ask or tell something about a delivery, a box or a trip, with photos.',
+                'when_tl' => 'May kailangang itanong o sabihin tungkol sa delivery, box o trip, may kasamang larawan.',
+                'steps' => [
+                    $s('Driver: tap 💬 on the box', 'In the Driver app, every box has 💬. It opens the chat of that stop with the office and the hub of the trip. 💬 at the top shows all your chats.', 'Driver: pindutin ang 💬 sa box', 'Sa Driver app, may 💬 ang bawat box. Bubukas ang chat ng stop na iyon kasama ang office at ang hub ng trip. Ang 💬 sa itaas ay lahat ng chat mo.'),
+                    $s('Office, hub, warehouse: open Chats', 'Menu › Chats. Red numbers are messages you have not read. Start a chat with a box by its invoice number, or (office) with a hub.', 'Office, hub, warehouse: buksan ang Chats', 'Menu › Chats. Ang pulang numero ay mensaheng hindi pa nababasa. Magsimula ng chat sa isang box gamit ang invoice, o (office) sa isang hub.'),
+                    $s('Add photos', 'Tap 📷: camera or gallery, up to the number set by the office. The phone makes them small before sending; they are kept with the box photos (R2).', 'Maglagay ng larawan', 'Pindutin ang 📷: camera o gallery, hanggang sa bilang na itinakda ng office. Pinapaliit ng phone bago ipadala; nakatago kasama ng box photos (R2).'),
+                    $s('One tap for box photos or a box issue', 'In a box chat, “+ Box photos” puts the chat photos on the Box photos page of that box. “+ Box issue” makes a Box issue with the chat as remarks.', 'Isang pindot para sa box photos o box issue', 'Sa chat ng box, ang “+ Box photos” ay naglalagay ng mga larawan ng chat sa Box photos ng box. Ang “+ Box issue” ay gumagawa ng Box issue, ang chat ang remarks.'),
+                ],
+                'result_en' => 'The others get a bell. “✓ Nabasa ni …” shows who read your last message. Chats are kept for the days set in Settings › Chat (90 by default).',
+                'result_tl' => 'May bell ang iba. Ang “✓ Nabasa ni …” ay nagsasabi kung sino ang nakabasa ng huli mong mensahe. Itinatago ang chat nang ilang araw na nakatakda sa Settings › Chat (90 kung hindi binago).',
+                'problems' => [
+                    $p('A hub cannot see another hub’s chat. Is that right?', 'Yes. A partner hub sees only the chats of its own hub. The office sees all.', 'Hindi nakikita ng hub ang chat ng ibang hub. Tama ba?', 'Oo. Ang partner hub ay nakakakita lang ng chat ng sarili niyang hub. Ang office ang nakakakita ng lahat.'),
+                    $p('Messages come late', 'Without Live (Reverb) the page checks every few seconds. The developer can turn on Live in Developer › Live (Reverb).', 'Matagal dumating ang mensahe', 'Kapag walang Live (Reverb), tumitingin ang page bawat ilang segundo. Ang developer ang nag-o-on ng Live sa Developer › Live (Reverb).'),
+                    $p('There is no 💬 in the Driver app', 'The office switched chat off for drivers, or for your hub, in Settings › Chat.', 'Walang 💬 sa Driver app', 'Pinatay ng office ang chat para sa driver, o para sa hub ninyo, sa Settings › Chat.'),
+                ],
+                'pages' => ['pages.chats', 'pages.chat', 'pages.chat-settings'], 'links' => ['admin' => 'pages.chats', 'warehouse' => 'pages.chats', 'company' => 'pages.chats'],
+                'related' => [], 'sort' => 3,
+            ],
         ];
     }
 }

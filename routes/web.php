@@ -132,3 +132,13 @@ Route::get('/r/{token}', function (string $token) {
 
     return response(\App\Support\Deliveries\SignedReceipt::html($s))->header('X-Robots-Tag', 'noindex');
 })->where('token', '[A-Za-z0-9]{10}')->middleware('throttle:30,1')->name('signed-receipt');
+
+// Part 51: a chat photo, only for the people who may see that chat (the file is on the photo disk: R2 when set up).
+Route::middleware(['auth'])->get('/chat/photo/{message}/{n}', function (int $message, int $n) {
+    $m = \App\Models\Chat\ChatMessage::with('thread')->findOrFail($message);
+    abort_unless($m->thread && \App\Support\Chat\Chats::canSee(auth()->user(), $m->thread), 403);
+    $path = ((array) $m->photos)[$n] ?? null;
+    abort_unless($path && \Illuminate\Support\Facades\Storage::disk('box')->exists($path), 404);
+
+    return response(\Illuminate\Support\Facades\Storage::disk('box')->get($path), 200, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, max-age=86400']);
+})->whereNumber(['message', 'n'])->name('chat.photo');

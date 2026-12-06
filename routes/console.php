@@ -41,3 +41,7 @@ Schedule::command('hubcounts:check')->dailyAt('09:15')->skip(fn () => \App\Suppo
 
 // Part 49: the Developer panel's Health sees that the scheduler runs
 Schedule::call(fn () => \Illuminate\Support\Facades\Cache::put('schedule.seen', time(), 7200))->everyMinute()->name('schedule-seen');
+
+// Part 51: keep Reverb running when Live is set up (does nothing otherwise), and keep chats for the days set
+Schedule::command('reverb:keep')->everyMinute()->withoutOverlapping(5)->runInBackground();
+Schedule::command('chat:prune')->dailyAt('03:10')->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());

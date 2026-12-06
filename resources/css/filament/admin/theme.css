@@ -5635,6 +5635,45 @@ button.ds-fu__tr:hover { background: rgb(0 0 0 / .025); }
 .ds-me__list > button:first-child { border-top: 0; }
 .ds-me__list button i { font-style: normal; color: #7f93a1; }
 
+/* ===== Part 51: Driver app › Chat (board 94 A). Colours come from the app's variables, so light and dark both work. ===== */
+.ds-cht .ds-fd__top strong { font-size: 1.2rem; line-height: 1.25; }
+.ds-cht .ds-sa__screen { display: flex; flex-direction: column; gap: 0.75rem; min-height: calc(100dvh - 2rem); }
+.ds-cht__live { font-style: normal; font-size: 0.72rem; font-weight: 700; padding: 0.25rem 0.55rem; border-radius: 999px; background: rgb(240 169 59 / 0.18); color: var(--sa-warn); }
+.ds-cht__live.is-on { background: rgb(52 195 143 / 0.18); color: var(--sa-ok); }
+.ds-cht__row { display: flex; align-items: center; gap: 0.75rem; width: 100%; text-align: left; padding: 0.8rem 0.9rem; border-radius: 1rem; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); color: var(--sa-text); }
+.ds-cht__row > i { font-style: normal; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 0.75rem; background: rgb(246 190 0 / 0.14); font-size: 1.1rem; flex: none; }
+.ds-cht__row > span { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ds-cht__row b { font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-cht__row small { color: var(--sa-muted); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-cht__row > em { font-style: normal; min-width: 1.4rem; padding: 0 0.35rem; border-radius: 999px; background: var(--sa-bad); color: #fff; font-size: 0.75rem; font-weight: 900; text-align: center; }
+.ds-cht__row.is-new { box-shadow: inset 0 0 0 1px rgb(246 190 0 / 0.45); }
+.ds-cht__list { flex: 1; display: flex; flex-direction: column; gap: 0.6rem; overflow-y: auto; max-height: calc(100dvh - 15rem); padding: 0.25rem 0.1rem; }
+.ds-cht__msg { display: flex; flex-direction: column; gap: 0.2rem; max-width: 86%; align-self: flex-start; align-items: flex-start; }
+.ds-cht__msg.is-me { align-self: flex-end; align-items: flex-end; }
+.ds-cht__msg > small { color: var(--sa-muted); font-size: 0.7rem; }
+.ds-cht__msg > span:not(.ds-cht__pics) { white-space: pre-line; overflow-wrap: anywhere; padding: 0.5rem 0.8rem; border-radius: 1rem; font-size: 0.9rem; line-height: 1.35; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); color: var(--sa-text); }
+.ds-cht__msg.is-me > span:not(.ds-cht__pics) { background: var(--sa-gold); color: #0e2433; box-shadow: none; }
+.ds-cht__pics { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.ds-cht__pics img { width: 7.5rem; height: 6rem; object-fit: cover; border-radius: 0.75rem; }
+.ds-cht__empty { margin: auto; text-align: center; color: var(--sa-muted); font-size: 0.85rem; }
+.ds-cht__seen { align-self: flex-end; color: var(--sa-ok); font-size: 0.7rem; }
+.ds-cht__quick { display: flex; gap: 0.4rem; overflow-x: auto; padding-bottom: 0.1rem; }
+.ds-cht__quick button { flex: none; height: 2.25rem; padding: 0 0.85rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); color: var(--sa-text); }
+.ds-cht__drafts { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.ds-cht__drafts span { position: relative; }
+.ds-cht__drafts img, .ds-cht__drafts i { display: grid; place-items: center; width: 4.5rem; height: 3.6rem; object-fit: cover; border-radius: 0.6rem; background: var(--sa-glass); font-style: normal; }
+.ds-cht__drafts button { position: absolute; top: -0.4rem; right: -0.4rem; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: #0e2433; color: #fff; font-size: 0.75rem; }
+.ds-cht__err { color: var(--sa-bad); font-size: 0.78rem; }
+.ds-cht__busy { color: var(--sa-muted); font-size: 0.78rem; }
+.ds-cht__bar { display: flex; align-items: center; gap: 0.5rem; }
+.ds-cht__bar label { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; flex: none; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); font-size: 1.1rem; cursor: pointer; }
+.ds-cht__bar input { flex: 1; min-width: 0; height: 2.75rem; border: 0; border-radius: 999px; padding: 0 1rem; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); color: var(--sa-text); font-size: 0.9rem; }
+.ds-cht__bar button { flex: none; height: 2.75rem; padding: 0 1.1rem; border-radius: 999px; background: var(--sa-gold); color: #0e2433; font-weight: 900; font-size: 0.9rem; }
+.ds-dr__chat { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; flex: none; background: rgb(246 190 0 / 0.14); color: var(--sa-gold); font-size: 1rem; position: relative; }
+.ds-dr__chat em { position: absolute; top: -0.2rem; right: -0.2rem; font-style: normal; min-width: 1.1rem; height: 1.1rem; padding: 0 0.25rem; border-radius: 999px; background: var(--sa-bad); color: #fff; font-size: 0.65rem; font-weight: 900; line-height: 1.1rem; text-align: center; }
+.ds-sa__hello .ds-dr__chat { margin-left: auto; }
+.ds-sa__hello .ds-dr__chat + .ds-sa__help { margin-left: 0.5rem; }
+
 /* ===== Part 50: light theme of the Scan app and Driver app (generated by tools/lighttheme.py, do not edit by hand) ===== */
 html[data-app-theme="light"] .ds-sa { background: radial-gradient(120% 70% at 0% 0%, #ffffff 0%, #eef2f5 60%); color-scheme: light; --sa-ok: #17a673; --sa-bad: #c8372b; --sa-wet: #2f6fb0; --sa-warn: #b26b00; }
 html[data-app-theme="light"] .ds-result { background: #ffffff; box-shadow: 0 1px 2px rgb(14 36 51 / 0.06), 0 0 0 1px rgb(14 36 51 / 0.05); }
