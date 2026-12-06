@@ -16,7 +16,10 @@ class MakeSignedReceipt implements ShouldQueue
 
     public int $tries = 3;
 
-    public function __construct(public int $signatureId) {}
+    public function __construct(public int $signatureId)
+    {
+        $this->onQueue(\App\Support\Queues::for(\App\Support\Queues::EXPORTS)); // Part 53: the receiver waits for it
+    }
 
     public function handle(): void
     {

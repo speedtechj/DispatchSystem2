@@ -11,7 +11,10 @@ class CheckPhotoWithAi implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public int $checkId) {}
+    public function __construct(public int $checkId)
+    {
+        $this->onQueue(\App\Support\Queues::for(\App\Support\Queues::PHOTOS)); // Part 53: heavy, after exports and chat
+    }
 
     public function handle(): void
     {

@@ -54,4 +54,10 @@ class WhtripinvoiceExporter extends Exporter
 
         return $body;
     }
+
+    /** Part 53: exports have their own queue, before photos. */
+    public function getJobQueue(): ?string
+    {
+        return \App\Support\Queues::for(\App\Support\Queues::EXPORTS);
+    }
 }

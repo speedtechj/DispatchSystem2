@@ -25,7 +25,7 @@ class Health
 
         return [
             ['t' => 'Scheduler', 'v' => $mins === null ? 'hindi pa nakikita' : ($mins <= 2 ? '✓ '.max(1, $mins).' min ang nakaraan' : $mins.' min ang nakaraan'), 'd' => 'schedule:run bawat minuto (Plesk › Scheduled Tasks)', 'warn' => $mins === null || $mins > 5],
-            ['t' => 'Queue', 'v' => $jobs.' naghihintay · '.$failed.' bumagsak', 'd' => $worker ? 'huling worker: '.(int) floor((time() - $worker) / 60).' min ang nakaraan' : 'queue:work', 'warn' => $failed > 0 || $jobs > 50],
+            ['t' => 'Queue', 'v' => $jobs.' naghihintay · '.$failed.' bumagsak', 'd' => (config('queue.split') ? collect(\App\Support\Queues::waiting())->map(fn ($n, $q) => $q.': '.$n)->join(' · ') : 'iisang pila (patakbuhin ang setup-worker.sh para hiwalay)').' · '.($worker ? 'huling worker: '.(int) floor((time() - $worker) / 60).' min ang nakaraan' : 'queue:work'), 'warn' => $failed > 0 || $jobs > 50],
             ['t' => 'Migrations', 'v' => $pending ? $pending.' hindi pa tapos' : '✓ lahat na', 'd' => $pending ? 'php artisan migrate --force' : 'huli: '.$last, 'warn' => $pending > 0],
             ['t' => 'SSL', 'v' => $ssl === null ? '—' : ($ssl.' araw na lang'), 'd' => $ssl === null ? 'hindi masilip mula rito' : 'mag-e-expire '.now()->addDays($ssl)->format('M j, Y'), 'warn' => $ssl !== null && $ssl <= 21],
             ['t' => 'Disk', 'v' => $total ? round(100 - $free / $total * 100).'% gamit' : '—', 'd' => 'log: '.($log ? static::size(filesize($log)) : '0 B'), 'warn' => $total && $free / $total < 0.1],

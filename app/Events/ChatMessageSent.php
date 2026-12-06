@@ -15,6 +15,12 @@ class ChatMessageSent implements ShouldBroadcast
 
     public function __construct(public int $threadId, public int $messageId) {}
 
+    /** Part 53: its own queue, taken first. */
+    public function broadcastQueue(): string
+    {
+        return \App\Support\Queues::for(\App\Support\Queues::LIVE);
+    }
+
     public function broadcastOn(): array
     {
         return [new PrivateChannel('chat.'.$this->threadId)];

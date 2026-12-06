@@ -15,6 +15,10 @@ return [
 
     'default' => env('QUEUE_CONNECTION', 'database'),
 
+    // Part 53: separate queues (live, exports, default, photos). On only after setup-worker.sh has set the worker
+    // to take them all (it writes QUEUE_SPLIT=true); until then every job stays on “default”, as before.
+    'split' => (bool) env('QUEUE_SPLIT', false),
+
     /*
     |--------------------------------------------------------------------------
     | Queue Connections

@@ -20,6 +20,11 @@ class RunPhotoTasks implements ShouldQueue, ShouldBeUnique
 
     public int $uniqueFor = 120;
 
+    public function __construct()
+    {
+        $this->onQueue(\App\Support\Queues::for(\App\Support\Queues::PHOTOS)); // Part 53: heavy, after exports and chat
+    }
+
     public function handle(): void
     {
         Cache::put('photos.queue.seen', time(), 3600);

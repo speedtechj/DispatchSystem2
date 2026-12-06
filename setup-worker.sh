@@ -71,7 +71,7 @@ mkdir -p "$(dirname "$CONF")"
 
 # 5 · The worker
 NEW_CONF="[program:${NAME}]
-command=${PHP_BIN} ${APP_DIR}/artisan queue:work --sleep=3 --tries=3 --timeout=600 --max-time=3600
+command=${PHP_BIN} ${APP_DIR}/artisan queue:work --queue=live,exports,default,photos --sleep=3 --tries=3 --timeout=600 --max-time=3600
 directory=${APP_DIR}
 user=${RUN_AS}
 numprocs=2
@@ -93,6 +93,17 @@ else
   ok "Worker config written ($CONF)"
 fi
 touch "$APP_DIR/storage/logs/worker.log" && chown "$RUN_AS" "$APP_DIR/storage/logs/worker.log" || true
+
+# Part 53: the worker now takes the queues in order (live, exports, default, photos): turn the separate queues on
+ENV_OWNER="$(stat -c '%U:%G' "$APP_DIR/.env")"
+if grep -q '^QUEUE_SPLIT=' "$APP_DIR/.env"; then
+  sed -i 's/^QUEUE_SPLIT=.*/QUEUE_SPLIT=true/' "$APP_DIR/.env"
+else
+  printf '\nQUEUE_SPLIT=true\n' >> "$APP_DIR/.env"
+fi
+chown "$ENV_OWNER" "$APP_DIR/.env"
+if [ -f "$APP_DIR/bootstrap/cache/config.php" ]; then sudo -u "$RUN_AS" "$PHP_BIN" "$APP_DIR/artisan" config:cache >/dev/null 2>&1 || true; fi
+ok "Separate queues on (QUEUE_SPLIT=true): chat and exports first, photos last"
 
 supervisorctl reread >/dev/null
 supervisorctl update >/dev/null
