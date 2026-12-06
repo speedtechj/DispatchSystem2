@@ -94,10 +94,10 @@ class Live
         return static::on() && ! Cache::has('live.resting') && static::up();
     }
 
-    /** Seconds between polls: slow when Live works (the open chat comes at once; the list every 30 s), the chosen interval when it does not. */
+    /** Seconds between polls: when Live works the open chat comes at once and the list is checked every 10 s, the chosen interval when it does not. */
     public static function poll(): int
     {
-        return static::live() ? 30 : max(5, (int) AppSetting::get('live.poll', 10));
+        return static::live() ? 10 : max(5, (int) AppSetting::get('live.poll', 10));
     }
 
     /** What the browser needs to connect (the public key only; never the secret). */

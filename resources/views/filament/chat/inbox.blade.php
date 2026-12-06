@@ -212,5 +212,4 @@
         @endif
     </div>
 </div>
-@include('filament.chat.script')
 </x-filament-panels::page>
