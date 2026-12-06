@@ -30,6 +30,9 @@
                 window.dsEcho = new E({ broadcaster: 'reverb', key: cfg.key, wsHost: cfg.host, wsPort: cfg.port, wssPort: cfg.port, forceTLS: cfg.tls,
                     enabledTransports: ['ws', 'wss'], authEndpoint: '/broadcasting/auth',
                     auth: { headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || '' } } });
+                // Part 53a: Livewire and Filament use window.Echo on every request (socketId) when it exists: it must be
+                // the connected Echo itself, not the library (that made every send hang after the first one with Live on)
+                window.Echo = window.dsEcho;
                 const conn = window.dsEcho.connector.pusher.connection;
                 conn.bind('state_change', (st) => set(st.current === 'connected' ? 'connected' : (['unavailable', 'failed', 'disconnected'].includes(st.current) ? 'failed' : 'connecting'), 'socket: ' + st.current));
                 conn.bind('error', (e) => set('failed', 'socket error: ' + JSON.stringify((e && e.error && e.error.data) || e?.type || e).slice(0, 160)));
