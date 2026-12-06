@@ -41,6 +41,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // Part 51: Live (Reverb) channels, only when the package is installed
         if (\App\Support\Live\Live::installed()) {
+            \App\Support\Live\Live::useLocal();
             \Illuminate\Support\Facades\Broadcast::routes(['middleware' => ['web', 'auth']]);
             require base_path('routes/channels.php');
         }

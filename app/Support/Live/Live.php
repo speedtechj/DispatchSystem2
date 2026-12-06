@@ -37,12 +37,36 @@ class Live
 
     public static function serverHost(): string
     {
-        return (string) (env('REVERB_SERVER_HOST') ?: '127.0.0.1');
+        $h = (string) (config('reverb.servers.reverb.host') ?: env('REVERB_SERVER_HOST') ?: '127.0.0.1');
+
+        return in_array($h, ['0.0.0.0', ''], true) ? '127.0.0.1' : $h;
     }
 
     public static function serverPort(): int
     {
-        return (int) (env('REVERB_SERVER_PORT') ?: 8080);
+        return (int) (config('reverb.servers.reverb.port') ?: env('REVERB_SERVER_PORT') ?: 8080);
+    }
+
+    /**
+     * Part 51a: the server sends to Reverb on this machine (127.0.0.1:8080), never through the site's own address:
+     * that way a missing nginx line or a blocked own address cannot make a send wait. The phones still use the site's address.
+     */
+    public static function useLocal(): void
+    {
+        $opts = (array) config('broadcasting.connections.reverb.options', []);
+        if (config('live.public') === null) {
+            config(['live.public' => $opts]);
+        }
+        config([
+            'broadcasting.connections.reverb.options' => ['host' => static::serverHost(), 'port' => static::serverPort(), 'scheme' => 'http', 'useTLS' => false, 'timeout' => 3],
+            'broadcasting.connections.reverb.client_options' => ['timeout' => 3, 'connect_timeout' => 2],
+        ]);
+    }
+
+    /** @return array{host?: string, port?: int, scheme?: string} the site's address, as the phones reach Reverb */
+    public static function publicOptions(): array
+    {
+        return (array) (config('live.public') ?? config('broadcasting.connections.reverb.options', []));
     }
 
     /** Is the Reverb server answering on this machine? (looked at for 15 seconds) */
@@ -66,7 +90,8 @@ class Live
 
     public static function live(): bool
     {
-        return static::on() && static::up();
+        // after a failed send, rest for a minute (the pages poll meanwhile) instead of making every send wait
+        return static::on() && ! Cache::has('live.resting') && static::up();
     }
 
     /** Seconds between polls: slow when Live works (the open chat comes at once; the list every 30 s), the chosen interval when it does not. */
@@ -81,10 +106,10 @@ class Live
         if (! static::live()) {
             return null;
         }
-        $c = config('broadcasting.connections.reverb');
+        $o = static::publicOptions();
 
-        return ['key' => $c['key'], 'host' => $c['options']['host'] ?? parse_url((string) config('app.url'), PHP_URL_HOST),
-            'port' => (int) ($c['options']['port'] ?? 443), 'tls' => ($c['options']['scheme'] ?? 'https') === 'https'];
+        return ['key' => config('broadcasting.connections.reverb.key'), 'host' => $o['host'] ?? parse_url((string) config('app.url'), PHP_URL_HOST),
+            'port' => (int) ($o['port'] ?? 443), 'tls' => ($o['scheme'] ?? 'https') === 'https'];
     }
 
     /** Send an event to the open pages; when Reverb is down nothing breaks, the pages still poll. */
@@ -93,12 +118,16 @@ class Live
         if (! static::live()) {
             return;
         }
-        try {
-            broadcast($make());
-        } catch (\Throwable $e) {
-            Cache::put('live.last_error', Str::limit($e->getMessage(), 200), 3600);
-            Cache::forget('live.up');
-        }
+        // after the answer is sent to the phone: the person never waits for Live
+        app()->terminating(function () use ($make) {
+            try {
+                broadcast($make());
+            } catch (\Throwable $e) {
+                Cache::put('live.last_error', now()->format('M j g:i A').' · '.Str::limit($e->getMessage(), 200), 86400);
+                Cache::put('live.resting', true, 60);
+                Cache::forget('live.up');
+            }
+        });
     }
 
     // ------------------------------------------------------------------ set up (Developer › Live (Reverb) › I-setup, or live:setup)
@@ -171,8 +200,9 @@ class Live
         $steps['running'] = ['ok' => static::up(true), 'note' => static::up() ? static::serverHost().':'.static::serverPort() : 'hindi tumatakbo · pinapaandar ng scheduler bawat minuto'];
         if (static::configured()) {
             $c = config('broadcasting.connections.reverb');
-            $base = ($c['options']['scheme'] ?? 'https').'://'.($c['options']['host'] ?? 'localhost')
-                .(in_array((int) ($c['options']['port'] ?? 443), [80, 443], true) ? '' : ':'.$c['options']['port']);
+            $o = static::publicOptions();
+            $base = ($o['scheme'] ?? 'https').'://'.($o['host'] ?? 'localhost')
+                .(in_array((int) ($o['port'] ?? 443), [80, 443], true) ? '' : ':'.$o['port']);
             try {
                 // Reverb's own API, signed with our keys: only Reverb answers 200 with "channels"; the site would answer 404
                 $r = Http::timeout(5)->withoutVerifying()->get($base.static::signed('/apps/'.$c['app_id'].'/channels', $c['key'], $c['secret']));

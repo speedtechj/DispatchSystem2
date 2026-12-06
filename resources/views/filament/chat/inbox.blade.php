@@ -105,6 +105,7 @@
                     @endif
                     @error('photos') <small class="text-[12px] text-[#d64236]">{{ $message }}</small> @enderror
                     @error('photos.*') <small class="text-[12px] text-[#d64236]">{{ $message }}</small> @enderror
+                    @error('incoming.*') <small class="text-[12px] text-[#d64236]">{{ $message }}</small> @enderror
                     <form wire:submit="send" class="flex items-center gap-2">
                         <label class="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-[#f6f8fa] text-[18px] ring-1 ring-slate-200 dark:bg-white/10 dark:ring-white/10" title="Larawan (hanggang {{ $maxPhotos }})">
                             📷<input type="file" accept="image/*" multiple class="hidden" x-on:change="pick($event)">

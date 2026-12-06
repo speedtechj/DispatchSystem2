@@ -240,3 +240,24 @@ it('signs the Reverb API check the way Pusher does, and sends only /app/ and /ap
         .hash_hmac('sha256', "GET\n/apps/123/channels\nauth_key=kkk&auth_timestamp=1700000000&auth_version=1.0", 'sss'))
         ->and(Live::nginx())->not->toContain('location /app {')->toContain('location ^~ /apps/ {');
 });
+
+it('51a: the server sends to Reverb on this machine with a short wait; the phones keep the site address', function () {
+    config(['live.public' => null, 'broadcasting.connections.reverb.options' => ['host' => 'wmsv2.example.net', 'port' => 443, 'scheme' => 'https']]);
+    Live::useLocal();
+    Live::useLocal(); // twice is fine: the site address is kept from the first time
+    expect(config('broadcasting.connections.reverb.options'))->toMatchArray(['host' => '127.0.0.1', 'port' => 8080, 'scheme' => 'http', 'timeout' => 3])
+        ->and(config('broadcasting.connections.reverb.client_options.connect_timeout'))->toBe(2)
+        ->and(Live::publicOptions())->toBe(['host' => 'wmsv2.example.net', 'port' => 443, 'scheme' => 'https']);
+
+    \Illuminate\Support\Facades\Cache::put('live.resting', true, 60);
+    expect(Live::live())->toBeFalse();
+});
+
+it('51a: says so when a message cannot be sent, instead of doing nothing', function () {
+    $davao = Chats::forTrip($this->otherTrip);
+    Filament::setCurrentPanel(Filament::getPanel('delivery'));
+    $this->actingAs($this->drv);
+    Livewire::test(DriverChat::class)->set('t', $davao->id)->set('body', 'hello')->call('send')
+        ->assertSet('t', null)->assertNotified();
+    expect(ChatMessage::count())->toBe(0);
+});

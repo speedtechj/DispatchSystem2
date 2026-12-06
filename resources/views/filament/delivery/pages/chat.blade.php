@@ -46,11 +46,14 @@
                 </div>
             @endif
             @error('photos') <small class="ds-cht__err">{{ $message }}</small> @enderror
+            @error('photos.*') <small class="ds-cht__err">{{ $message }}</small> @enderror
+            @error('incoming.*') <small class="ds-cht__err">{{ $message }}</small> @enderror
+            @error('body') <small class="ds-cht__err">{{ $message }}</small> @enderror
             <small x-show="busy" class="ds-cht__busy">Pinapaliit ang larawan…</small>
             <form wire:submit="send" class="ds-cht__bar">
                 <label aria-label="Larawan">📷<input type="file" accept="image/*" multiple hidden x-on:change="pick($event)"></label>
                 <input wire:model="body" placeholder="Mensahe…" autocomplete="off">
-                <button type="submit" wire:loading.attr="disabled">Ipadala</button>
+                <button type="submit" wire:loading.attr="disabled" wire:target="send,quick"><span wire:loading.remove wire:target="send,quick">Ipadala</span><span wire:loading wire:target="send,quick">…</span></button>
             </form>
         @endif
     </section>

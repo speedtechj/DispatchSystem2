@@ -109,6 +109,9 @@ abstract class ChatInbox extends Page
     {
         $t = $this->thread();
         if (! $t) {
+            Notification::make()->title('Hindi na maipadala: wala ka na sa chat na ito (ibang trip na, o pinatay ng office ang chat).')->warning()->send();
+            $this->t = null;
+
             return;
         }
         $max = Chats::maxPhotos();
@@ -117,8 +120,15 @@ abstract class ChatInbox extends Page
         if (trim($this->body) === '' && ! $this->photos) {
             return;
         }
-        $paths = array_map(fn ($f) => ChatPhotos::store($f), $this->photos);
-        Chats::send($t, Auth::user(), $this->body, $paths);
+        try {
+            $paths = array_map(fn ($f) => ChatPhotos::store($f), $this->photos);
+            Chats::send($t, Auth::user(), $this->body, $paths);
+        } catch (\Throwable $e) {
+            report($e);
+            Notification::make()->title('Hindi naipadala. Subukan ulit.')->body(Str::limit($e->getMessage(), 120))->danger()->send();
+
+            return;
+        }
         $this->body = '';
         $this->photos = [];
         $this->dispatch('chat-sent');
