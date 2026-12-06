@@ -1,4 +1,8 @@
 <x-filament-panels::page>
+{{-- Part 52b: loaded by Livewire before the page starts, also when it opens without a full reload --}}
+@assets
+@include('filament.chat.head')
+@endassets
 @php
     $when = fn ($d) => ! $d ? '' : ($d->isToday() ? $d->format('g:i A') : ($d->isYesterday() ? 'Kahapon' : ($d->gt(now()->subDays(6)) ? $d->format('D') : $d->format('M j'))));
     $field = 'border-0 bg-[#f0f2f5] ring-0 focus:ring-2 focus:ring-[#1877f2] dark:bg-white/10';
@@ -160,8 +164,8 @@
                                 @foreach ($quick as $i => $qr)<button type="button" wire:click="quick({{ $i }})" x-on:click="quickOpen = false" class="rounded-xl px-3 py-2 text-left text-[13px] hover:bg-[#f0f2f5] dark:hover:bg-white/10"><b>{{ $qr[0] }}</b> · <span class="text-slate-500">{{ $qr[1] }}</span></button>@endforeach
                             </div>
                         </span>
-                        <button type="submit" x-show="draft.trim() !== '' || {{ $photos || $scanPhotoUrl ? 'true' : 'false' }}" wire:loading.attr="disabled" class="h-11 shrink-0 rounded-full bg-[#f6be00] px-5 text-[14px] font-black text-[#0e2433]">Ipadala</button>
-                        <button type="button" x-show="draft.trim() === '' && {{ $photos || $scanPhotoUrl ? 'false' : 'true' }}" wire:click="like" class="grid size-11 shrink-0 place-items-center rounded-full text-[24px] hover:bg-[#f0f2f5] dark:hover:bg-white/10" title="Ipadala ang 👍">👍</button>
+                        <button type="submit" wire:loading.attr="disabled" wire:target="send,like" class="h-11 shrink-0 rounded-full bg-[#f6be00] px-5 text-[14px] font-black text-[#0e2433]">Ipadala</button>
+                        <button type="button" wire:click="like" wire:loading.attr="disabled" wire:target="send,like" class="grid size-11 shrink-0 place-items-center rounded-full text-[24px] hover:bg-[#f0f2f5] dark:hover:bg-white/10" title="Ipadala ang 👍">👍</button>
                     </form>
                     <small x-show="busy" class="text-[12px] text-slate-500">Pinapaliit ang larawan…</small>
                 </div>

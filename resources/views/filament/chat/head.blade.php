@@ -1,6 +1,6 @@
-{{-- Part 51: chat helpers. Photos are made small on the phone first (about 1600 px, JPEG), then uploaded.
-     Live (Reverb): when it is on, the page listens to its chat and refreshes at once; otherwise it polls. --}}
-@once
+{{-- Part 52a: the chat helpers, loaded once in the head of every panel. The panels open pages without a full reload,
+     so a script inside a page would come too late for Alpine. --}}
+<style>[x-cloak] { display: none !important; }</style>
 <script>
     window.dsShrinkPhoto = window.dsShrinkPhoto || function (file, max = 1600, q = 0.8) {
         return new Promise((done) => {
@@ -28,8 +28,8 @@
                 return window.dsEcho;
             }).catch(() => null);
     };
-    document.addEventListener('alpine:init', () => {
-        Alpine.data('dsChat', (live, threadId) => ({
+    // Part 52a: a plain function, so x-data="dsChat(...)" works also when the page is opened without a full reload (the panels are SPA).
+    window.dsChat = window.dsChat || ((live, threadId) => ({
             busy: false,
             channel: null,
             draft: '',
@@ -73,6 +73,4 @@
                 this.$wire.uploadMultiple('incoming', small, () => { this.busy = false; }, () => { this.busy = false; });
             },
         }));
-    });
 </script>
-@endonce

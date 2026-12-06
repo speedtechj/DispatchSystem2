@@ -39,8 +39,6 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // Part 52a: the chat helpers in the head of every panel (pages open without a full reload)
-        \Filament\Support\Facades\FilamentView::registerRenderHook(\Filament\View\PanelsRenderHook::HEAD_END, fn (): string => view('filament.chat.head')->render());
 
         // Part 51: Live (Reverb) channels, only when the package is installed
         if (\App\Support\Live\Live::installed()) {

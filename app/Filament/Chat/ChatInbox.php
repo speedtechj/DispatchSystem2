@@ -370,7 +370,7 @@ abstract class ChatInbox extends Page
             'seenBy' => $mineLast && $mineLast->id === $messages->last()?->id ? Chats::readers($mineLast) : collect(),
             'quick' => Chats::quick(),
             'maxPhotos' => Chats::maxPhotos(),
-            'poll' => Live::poll(),
+            'poll' => $t && ! Live::live() ? 3 : Live::poll(), // Part 52b: an open chat without Live checks every 3 s
             'live' => Live::client(),
             'tabs' => ['all' => 'Lahat', 'unread' => 'Hindi pa nababasa', 'dm' => '👤 Mga tao', 'group' => '👥 Grupo', 'work' => '📦 Box at stop'],
             'onlineDrivers' => $u->panelcategory?->code === 'drv' ? [] : $drivers->filter(fn ($p) => People::online($p->id))->take(10)->map($card)->values()->all(),

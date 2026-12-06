@@ -1,5 +1,9 @@
 {{-- Part 52 (board 96, C and D): the chat on a phone, in the Driver app and in the Scan app. Same look as the app (light or dark). --}}
 <x-filament-panels::page>
+{{-- Part 52b: loaded by Livewire before the page starts, also when it opens without a full reload --}}
+@assets
+@include('filament.chat.head')
+@endassets
 <div class="ds-sa {{ $phone['cls'] }} ds-fd ds-cht" wire:poll.{{ $poll }}s="tick" x-data="dsChat(@js($live), @js($thread?->id))" x-on:chat-sent.window="draft = ''; emoji = false; $nextTick(() => scrollDown())">
     <section class="ds-sa__screen">
         @if (! $thread)
@@ -112,8 +116,8 @@
             <form wire:submit="send" class="ds-cht__bar">
                 <label aria-label="Larawan">📷<input type="file" accept="image/*" multiple hidden x-on:change="pick($event)"></label>
                 <span class="ds-cht__field"><input x-ref="box" wire:model="body" placeholder="Aa" autocomplete="off" x-on:input="draft = $event.target.value"><button type="button" x-on:click="emoji = ! emoji" :class="emoji && 'is-on'" aria-label="Emoji">😊</button></span>
-                <button type="submit" x-show="draft.trim() !== '' || {{ $photos || $scanPhotoUrl ? 'true' : 'false' }}" wire:loading.attr="disabled" wire:target="send,like">Ipadala</button>
-                <button type="button" class="ds-cht__like" x-show="draft.trim() === '' && {{ $photos || $scanPhotoUrl ? 'false' : 'true' }}" wire:click="like" aria-label="👍">👍</button>
+                <button type="button" class="ds-cht__like" wire:click="like" wire:loading.attr="disabled" wire:target="send,like" aria-label="👍">👍</button>
+                <button type="submit" wire:loading.attr="disabled" wire:target="send,like">Ipadala</button>
             </form>
             <div class="ds-cht__emoji" x-show="emoji" x-cloak>
                 <span>@foreach (\App\Support\Chat\People::EMOJI as $k => $list)<button type="button" x-on:click="etab = @js($k)" :class="etab === @js($k) && 'is-on'">{{ $k }}</button>@endforeach</span>
