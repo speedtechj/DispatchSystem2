@@ -11,7 +11,7 @@
                 <a href="{{ $phone['back'] }}" class="ds-fd__back" aria-label="Bumalik">‹</a>
                 <span><small>{{ $phone['place'] }}</small><strong>Chats</strong></span>
                 <span class="ds-cht__head">
-                    <em @class(['ds-cht__live', 'is-on' => $live])>{{ $live ? '● Live' : '◌ '.$poll.'s' }}</em>
+                    <em class="ds-cht__live" :class="sock === 'connected' && 'is-on'" x-text="sock === 'connected' ? '● Live' : '◌ 3s'">◌ 3s</em>
                     @if ($peopleOn)<button type="button" wire:click="openNew" class="ds-cht__new" aria-label="Bagong mensahe">✏️</button>@endif
                 </span>
             </header>

@@ -97,7 +97,7 @@ class Live
     /** Seconds between polls: when Live works the open chat comes at once and the list is checked every 10 s, the chosen interval when it does not. */
     public static function poll(): int
     {
-        return static::live() ? 10 : max(5, (int) AppSetting::get('live.poll', 10));
+        return static::live() ? 10 : max(5, min(10, (int) AppSetting::get('live.poll', 10)));
     }
 
     /** What the browser needs to connect (the public key only; never the secret). */

@@ -51,6 +51,21 @@ class LiveReverb extends Page
         $this->test = Live::test();
     }
 
+    /** Browser test: send a ping through Reverb now; the page says if it came. */
+    public function ping(string $token): string
+    {
+        if (! Live::installed() || ! Live::configured()) {
+            return 'Hindi pa naka-setup ang Reverb.';
+        }
+        try {
+            broadcast(new \App\Events\LiveTestPing(preg_replace('/[^a-z0-9]/', '', strtolower($token))));
+
+            return 'ok';
+        } catch (\Throwable $e) {
+            return 'Hindi maipadala ng server sa Reverb: '.\Illuminate\Support\Str::limit($e->getMessage(), 160);
+        }
+    }
+
     public function toggleLive(): void
     {
         AppSetting::put('live.on', ! Live::enabled());
@@ -81,6 +96,8 @@ class LiveReverb extends Page
             'script' => 'sudo bash '.base_path('setup-reverb.sh'),
             'poll' => (int) AppSetting::get('live.poll', 10),
             'lastError' => Cache::get('live.last_error'),
+            'browserCfg' => Live::installed() && Live::configured() ? ['key' => config('broadcasting.connections.reverb.key'), 'host' => Live::publicOptions()['host'] ?? parse_url((string) config('app.url'), PHP_URL_HOST),
+                'port' => (int) (Live::publicOptions()['port'] ?? 443), 'tls' => (Live::publicOptions()['scheme'] ?? 'https') === 'https'] : null,
             'channels' => [
                 ['chat.{id}', 'Isang chat', 'Ang mga taong may karapatang makita ang chat (office, ang hub nito, ang crew ng trip)', true],
                 ['App.Models.User.{id}', 'Bell ng isang tao', 'Darating pa · ngayon bawat 30 seg ang bell ng Filament', false],

@@ -17,7 +17,7 @@
         <aside @class(['w-full shrink-0 flex-col border-r border-slate-200 md:flex md:w-[380px] dark:border-white/10', 'hidden' => $thread, 'flex' => ! $thread])>
             <div class="flex items-center gap-2 px-4 pt-4">
                 <b class="text-[22px] font-black">Chats</b>
-                <span @class(['ml-auto rounded-full px-2.5 py-1 text-[11.5px] font-bold', 'bg-[#17895e]/10 text-[#17895e]' => $live, 'bg-[#fff1dc] text-[#8a5a00]' => ! $live])>{{ $live ? '● Live' : '◌ Bawat '.$poll.' seg' }}</span>
+                <span class="ml-auto rounded-full px-2.5 py-1 text-[11.5px] font-bold" :class="sock === 'connected' ? 'bg-[#17895e]/10 text-[#17895e]' : 'bg-[#fff1dc] text-[#8a5a00]'" x-text="sock === 'connected' ? '● Live' : (sock === 'connecting' ? '◌ Kumokonekta…' : '◌ Bawat 3 seg')" title="Live: dumarating agad ang mensahe. Kapag wala, tumitingin bawat 3 segundo.">◌ Bawat 3 seg</span>
                 @if ($peopleOn)
                     <button type="button" wire:click="openNew" class="grid size-10 place-items-center rounded-full bg-[#f6be00] text-[17px]" title="Bagong mensahe" aria-label="Bagong mensahe">✏️</button>
                 @endif

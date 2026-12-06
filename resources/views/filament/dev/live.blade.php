@@ -1,4 +1,7 @@
 <x-filament-panels::page>
+@assets
+@include('filament.chat.head')
+@endassets
 @php
     $card = 'flex flex-col gap-3 rounded-2xl bg-white p-5 ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10';
     $dot = fn ($ok) => $ok ? 'bg-[#17895e] text-white' : 'bg-slate-200 text-slate-600 dark:bg-white/10 dark:text-slate-300';
@@ -67,6 +70,36 @@
             @endif
         </section>
     @endif
+
+
+    {{-- Part 52c: test from this browser: does the socket connect through nginx, and does a message from the server arrive? --}}
+    <section class="{{ $card }}" x-data="{ steps: [], busy: false,
+        add(ok, t) { this.steps.push({ ok, t }) },
+        async run() {
+            this.steps = []; this.busy = true;
+            const cfg = @js($browserCfg);
+            if (! cfg) { this.add(false, 'Hindi pa naka-setup ang keys (step 1).'); this.busy = false; return; }
+            const echo = await window.dsLive(cfg);
+            if (! echo) { this.add(false, 'Hindi ma-load ang Echo/Pusher: ' + (window.dsLiveWhy || '?')); this.busy = false; return; }
+            for (let i = 0; i < 16 && window.dsLiveState === 'connecting'; i++) await new Promise((r) => setTimeout(r, 500));
+            if (window.dsLiveState !== 'connected') { this.add(false, 'Hindi kumonekta ang browser sa wss://' + cfg.host + '/app/… (' + (window.dsLiveWhy || window.dsLiveState) + '). Karaniwang dahilan: kulang ang nginx “location ^~ /app/” (step 3), o patay ang Reverb.'); this.busy = false; return; }
+            this.add(true, 'Konektado ang browser sa Reverb (wss://' + cfg.host + ').');
+            const token = Math.random().toString(36).slice(2, 10);
+            let got = false;
+            echo.channel('live-test.' + token).listen('.ping', () => { got = true; });
+            await new Promise((r) => setTimeout(r, 800));
+            const sent = await $wire.ping(token);
+            if (sent !== 'ok') { this.add(false, sent); this.busy = false; return; }
+            for (let i = 0; i < 10 && ! got; i++) await new Promise((r) => setTimeout(r, 500));
+            this.add(got, got ? 'Dumating sa browser ang padala ng server: gumagana ang Live.' : 'Naipadala ng server pero hindi dumating sa browser sa loob ng 5 segundo.');
+            echo.leave('live-test.' + token);
+            this.busy = false;
+        } }">
+        <b class="text-[15px]">Subukan mula sa browser na ito</b>
+        <small class="-mt-2 text-[13px] text-slate-500">Titingnan kung kumokonekta ang browser sa Reverb sa nginx, at kung dumarating ang padala ng server. Ito ang ginagawa ng chat.</small>
+        <button type="button" x-on:click="run()" :disabled="busy" class="self-start rounded-xl bg-[#0e2433] px-4 py-2 text-[13.5px] font-bold text-white disabled:opacity-50 dark:bg-white dark:text-[#0e2433]"><span x-text="busy ? 'Sinusubukan…' : 'Subukan sa browser'"></span></button>
+        <template x-for="(s, i) in steps" :key="i"><span class="flex gap-2 text-[13px]"><b :class="s.ok ? 'text-[#17895e]' : 'text-[#d64236]'" x-text="s.ok ? '✓' : '✕'"></b><span x-text="s.t"></span></span></template>
+    </section>
 
     <div class="grid gap-4 md:grid-cols-2">
         <section class="{{ $card }}">

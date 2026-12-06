@@ -14,24 +14,34 @@
             }).catch(() => done(file));
         });
     };
+    // Live (Reverb): connect once per page; dsLiveState says how it went: off · connecting · connected · failed
+    window.dsLiveState = window.dsLiveState || 'off';
     window.dsLive = window.dsLive || function (cfg) {
         if (! cfg) return Promise.resolve(null);
         if (window.dsEcho) return Promise.resolve(window.dsEcho);
-        const load = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
-        return load('https://cdn.jsdelivr.net/npm/pusher-js@8.4.0/dist/web/pusher.min.js')
+        if (window.dsEchoLoading) return window.dsEchoLoading;
+        const set = (v, why) => { window.dsLiveState = v; if (why) window.dsLiveWhy = why; window.dispatchEvent(new CustomEvent('ds-live', { detail: v })); };
+        const load = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('hindi ma-load: ' + src)); document.head.appendChild(s); });
+        set('connecting');
+        window.dsEchoLoading = load('https://cdn.jsdelivr.net/npm/pusher-js@8.4.0/dist/web/pusher.min.js')
             .then(() => load('https://cdn.jsdelivr.net/npm/laravel-echo@2.1.6/dist/echo.iife.js'))
             .then(() => {
                 const E = window.Echo && window.Echo.default ? window.Echo.default : window.Echo;
                 window.dsEcho = new E({ broadcaster: 'reverb', key: cfg.key, wsHost: cfg.host, wsPort: cfg.port, wssPort: cfg.port, forceTLS: cfg.tls,
                     enabledTransports: ['ws', 'wss'], authEndpoint: '/broadcasting/auth',
                     auth: { headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || '' } } });
+                const conn = window.dsEcho.connector.pusher.connection;
+                conn.bind('state_change', (st) => set(st.current === 'connected' ? 'connected' : (['unavailable', 'failed', 'disconnected'].includes(st.current) ? 'failed' : 'connecting'), 'socket: ' + st.current));
+                conn.bind('error', (e) => set('failed', 'socket error: ' + JSON.stringify((e && e.error && e.error.data) || e?.type || e).slice(0, 160)));
                 return window.dsEcho;
-            }).catch(() => null);
+            }).catch((e) => { set('failed', String(e && e.message || e)); return null; });
+        return window.dsEchoLoading;
     };
     // Part 52a: a plain function, so x-data="dsChat(...)" works also when the page is opened without a full reload (the panels are SPA).
     window.dsChat = window.dsChat || ((live, threadId) => ({
             busy: false,
             channel: null,
+            sock: live ? (window.dsLiveState || 'connecting') : 'off',
             draft: '',
             emoji: false,
             etab: '🕘',
@@ -56,11 +66,13 @@
             },
             listen(id) {
                 if (! live) return;
+                if (! this.sockBound) { this.sockBound = true; window.addEventListener('ds-live', (e) => { this.sock = e.detail; }); this.sock = window.dsLiveState; }
                 window.dsLive(live).then((echo) => {
                     if (! echo) return;
                     if (this.channel) echo.leave(this.channel);
                     this.channel = id ? 'chat.' + id : null;
-                    if (id) echo.private(this.channel).listen('.message', () => this.$wire.tick());
+                    if (id) echo.private(this.channel).listen('.message', () => this.$wire.tick())
+                        .error((e) => { window.dsLiveWhy = 'channel: ' + JSON.stringify(e).slice(0, 160); console.warn('Live channel', e); });
                 });
             },
             scrollDown() { const l = this.$el.querySelector('[x-ref=list]'); if (l) l.scrollTop = l.scrollHeight; },
