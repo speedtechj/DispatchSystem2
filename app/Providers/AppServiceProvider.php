@@ -39,6 +39,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Part 54a: a developer may open every page the Setup guide points to (like the super admin), without a role
+        \Illuminate\Support\Facades\Gate::before(fn ($user) => \App\Support\Dev\Dev::is($user) ? true : null);
 
         // Part 51: Live (Reverb) channels, only when the package is installed
         if (\App\Support\Live\Live::installed()) {
