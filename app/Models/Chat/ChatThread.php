@@ -15,7 +15,7 @@ class ChatThread extends Model
 
     protected $casts = ['last_message_at' => 'datetime'];
 
-    public const ICON = ['stop' => '📍', 'trip' => '🚚', 'box' => '📦', 'hub' => '🏬'];
+    public const ICON = ['stop' => '📍', 'trip' => '🚚', 'box' => '📦', 'hub' => '🏬', 'group' => '👥', 'channel' => '#'];
 
     public function messages(): HasMany
     {

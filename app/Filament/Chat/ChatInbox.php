@@ -70,6 +70,29 @@ abstract class ChatInbox extends Page
 
     public string $groupName = '';
 
+    /** Part 54: make it a channel (#name) instead of a group */
+    public bool $chan = false;
+
+    public string $chanName = '';
+
+    public string $postMode = 'all';
+
+    /** Part 54: 📢 Bagong anunsyo */
+    public bool $annOpen = false;
+
+    /** @var list<string> */
+    public array $annAud = [];
+
+    public string $annBody = '';
+
+    public int $annPin = 7;
+
+    public bool $annAck = true;
+
+    /** the announcement shown on the right (sender view) */
+    #[Url]
+    public ?int $ann = null;
+
     /** A photo just taken in the Scan app, sent with the first message of the box chat. */
     #[\Livewire\Attributes\Locked]
     public ?int $scanPhoto = null;
@@ -141,7 +164,10 @@ abstract class ChatInbox extends Page
         if (! $ids) {
             return;
         }
-        $t = count($ids) === 1 ? People::direct($me, \App\Models\User::find($ids[0])) : People::group($me, $ids, trim($this->groupName) ?: null);
+        $t = $this->chan ? People::channel($me, $ids, $this->chanName ?: $this->groupName ?: 'channel', $this->postMode)
+            : (count($ids) === 1 ? People::direct($me, \App\Models\User::find($ids[0])) : People::group($me, $ids, trim($this->groupName) ?: null));
+        $this->chan = false;
+        $this->chanName = '';
         $this->newOpen = false;
         $this->q = '';
         $this->tab = 'all';
@@ -205,7 +231,10 @@ abstract class ChatInbox extends Page
 
     public function setTab(string $tab): void
     {
-        $this->tab = in_array($tab, ['all', 'unread', 'dm', 'group', 'work'], true) ? $tab : 'all';
+        $this->tab = in_array($tab, ['all', 'unread', 'dm', 'group', 'channel', 'work', 'ann'], true) ? $tab : 'all';
+        if ($tab !== 'ann') {
+            $this->ann = null;
+        }
     }
 
     /** Called by the poll and by Live: mark what is on screen as read. */
@@ -223,6 +252,11 @@ abstract class ChatInbox extends Page
         if (! $t) {
             Notification::make()->title('Hindi na maipadala: wala ka na sa chat na ito (ibang trip na, o pinatay ng office ang chat).')->warning()->send();
             $this->t = null;
+
+            return;
+        }
+        if (! People::canPost($t, Auth::user())) {
+            Notification::make()->title('Ang gumawa ng channel at ang office lang ang puwedeng mag-post dito.')->warning()->send();
 
             return;
         }
@@ -321,6 +355,93 @@ abstract class ChatInbox extends Page
         Notification::make()->title('Box issue #'.$issue->id.' ginawa')->success()->send();
     }
 
+    // ------------------------------------------------------------------ Part 54: 📞 Tawagan, 📢 anunsyo
+
+    /** 📞 Tawagan pressed: a note in the chat (the call itself is the phone's own). */
+    public function logCall(): void
+    {
+        $t = $this->thread();
+        $me = Auth::user();
+        if (! $t || $t->kind !== 'dm') {
+            return;
+        }
+        $other = \App\Models\User::whereIn('id', People::memberIds($t))->whereKeyNot($me->id)->first();
+        if (! $other) {
+            return;
+        }
+        $last = ChatMessage::where('chat_thread_id', $t->id)->where('kind', 'call')->where('user_id', $me->id)->where('created_at', '>=', now()->subMinute())->exists();
+        if (! $last) {
+            $m = ChatMessage::create(['chat_thread_id' => $t->id, 'user_id' => $me->id, 'kind' => 'call', 'body' => '📞 Tinawagan ni '.$me->first_name.' si '.$other->first_name]);
+            $t->forceFill(['last_message_at' => $m->created_at])->save();
+            Chats::markRead($t, $me);
+        }
+    }
+
+    public function openAnnounce(): void
+    {
+        $this->annOpen = true;
+        $this->annAud = Chats::isOffice(Auth::user()) ? ['drivers'] : array_keys(\App\Support\Chat\Announcements::audiences(Auth::user()));
+        $this->annBody = '';
+    }
+
+    public function toggleAud(string $k): void
+    {
+        if (! Chats::isOffice(Auth::user())) {
+            return;
+        }
+        if ($k === 'all') {
+            $this->annAud = in_array('all', $this->annAud, true) ? [] : ['all'];
+
+            return;
+        }
+        $a = array_values(array_diff($this->annAud, ['all']));
+        $this->annAud = in_array($k, $a, true) ? array_values(array_diff($a, [$k])) : [...$a, $k];
+    }
+
+    public function sendAnnounce(): void
+    {
+        $this->validate(['annBody' => 'required|string|max:2000'], ['annBody.required' => 'Isulat ang anunsyo.']);
+        $a = \App\Support\Chat\Announcements::send(Auth::user(), $this->annAud, $this->annBody, max(0, min(30, $this->annPin)), $this->annAck);
+        if (! $a) {
+            Notification::make()->title('Walang makakatanggap: pumili kung para kanino.')->warning()->send();
+
+            return;
+        }
+        $this->annOpen = false;
+        $this->tab = 'ann';
+        $this->ann = $a->id;
+        $this->t = null;
+        Notification::make()->title('📢 Naipadala sa '.$a->total.' tao')->success()->send();
+    }
+
+    public function readAnn(int $id): void
+    {
+        \App\Support\Chat\Announcements::markRead($id, Auth::user());
+    }
+
+    public function ackAnn(int $id): void
+    {
+        \App\Support\Chat\Announcements::ack($id, Auth::user());
+    }
+
+    public function openAnn(int $id): void
+    {
+        $a = \App\Models\Chat\Announcement::find($id);
+        if ($a && \App\Support\Chat\Announcements::canManage(Auth::user(), $a)) {
+            $this->ann = $id;
+            $this->t = null;
+        }
+    }
+
+    public function remindAnn(): void
+    {
+        $a = $this->ann ? \App\Models\Chat\Announcement::find($this->ann) : null;
+        if ($a && \App\Support\Chat\Announcements::canManage(Auth::user(), $a)) {
+            $n = \App\Support\Chat\Announcements::remind($a);
+            Notification::make()->title('🔔 Pinaalalahanan ang '.$n.' tao')->success()->send();
+        }
+    }
+
     protected function getViewData(): array
     {
         $u = Auth::user();
@@ -330,6 +451,8 @@ abstract class ChatInbox extends Page
         $list = Chats::visible($u)->orderByDesc('last_message_at')->orderByDesc('id')
             ->when($this->tab === 'dm', fn ($w) => $w->where('kind', 'dm'))
             ->when($this->tab === 'group', fn ($w) => $w->where('kind', 'group'))
+            ->when($this->tab === 'channel', fn ($w) => $w->where('kind', 'channel'))
+            ->when($this->tab === 'ann', fn ($w) => $w->whereRaw('1 = 0'))
             ->when($this->tab === 'work', fn ($w) => $w->whereIn('kind', ['stop', 'trip', 'box', 'hub']))
             ->when($q !== '', fn ($w) => $w->whereNotIn('kind', ['dm'])->where(fn ($x) => $x->where('title', 'like', '%'.$q.'%')->orWhere('context', 'like', '%'.$q.'%')))
             ->limit(60)->get();
@@ -373,7 +496,19 @@ abstract class ChatInbox extends Page
             // Part 52c: an open chat always checks every 3 s, also with Live (Live only makes it sooner); the list every 10 s
             'poll' => $t ? 3 : Live::poll(),
             'live' => Live::client(),
-            'tabs' => ['all' => 'Lahat', 'unread' => 'Hindi pa nababasa', 'dm' => '👤 Mga tao', 'group' => '👥 Grupo', 'work' => '📦 Box at stop'],
+            'tabs' => ['all' => 'Lahat', 'unread' => 'Hindi pa nababasa', 'dm' => '👤 Mga tao', 'group' => '👥 Grupo', 'channel' => '📣 Channel', 'work' => '📦 Box at stop']
+                + (\App\Support\Chat\Announcements::canSend($u) ? ['ann' => '📢 Anunsyo'] : []),
+            // Part 54
+            'pinned' => \App\Support\Chat\Announcements::forUser($u),
+            'canAnnounce' => \App\Support\Chat\Announcements::canSend($u),
+            'audiences' => $this->annOpen ? \App\Support\Chat\Announcements::audiences($u) : [],
+            'annCount' => $this->annOpen ? \App\Support\Chat\Announcements::recipients($u, $this->annAud)->count() : 0,
+            'sentAnns' => $this->tab === 'ann' && \App\Support\Chat\Announcements::canSend($u) ? \App\Support\Chat\Announcements::sentBy($u)->limit(30)->get() : collect(),
+            'annSel' => ($sel = $this->ann ? \App\Models\Chat\Announcement::find($this->ann) : null) && \App\Support\Chat\Announcements::canManage($u, $sel) ? $sel : null,
+            'annStats' => $sel && \App\Support\Chat\Announcements::canManage($u, $sel) ? \App\Support\Chat\Announcements::stats($sel) : null,
+            'canPost' => $t ? People::canPost($t, $u) : true,
+            'callTo' => $t && $t->kind === 'dm' && ($o = \App\Models\User::whereIn('id', People::memberIds($t))->whereKeyNot($u->id)->first()) && ($n = People::phone($o)) ? ['n' => $n, 'shown' => People::phoneShown($n), 'name' => $o->first_name] : null,
+            'chanCan' => count($this->picked) >= 1,
             'onlineDrivers' => $u->panelcategory?->code === 'drv' ? [] : $drivers->filter(fn ($p) => People::online($p->id))->take(10)->map($card)->values()->all(),
             'top' => $contacts->map($card)->sortByDesc('on')->take(8)->values()->all(),
             'found' => $q !== '' ? $contacts->filter(fn ($p) => $match($p, $q))->take(8)->map($card)->values()->all() : [],

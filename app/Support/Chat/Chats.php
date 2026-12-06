@@ -216,7 +216,7 @@ class Chats
     /** Who gets a bell for a new message: the office, or the hub and the crew of the trip. */
     public static function recipients(ChatThread $t, User $by): Collection
     {
-        if (in_array($t->kind, ['dm', 'group'], true)) {
+        if (in_array($t->kind, ['dm', 'group', 'channel'], true)) {
             return User::whereIn('id', People::memberIds($t))->where('is_active', true)->whereKeyNot($by->id)->get();
         }
         $people = collect();

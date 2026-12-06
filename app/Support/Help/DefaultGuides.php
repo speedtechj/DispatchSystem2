@@ -23,7 +23,7 @@ class DefaultGuides
     ];
 
     /** Guides changed after they were first installed: slug => revision. A guide the office has not edited is updated to it. */
-    public const REVISIONS = ['section-count' => 2, 'chat' => 2];
+    public const REVISIONS = ['section-count' => 2, 'chat' => 3];
 
     public static function all(): array
     {
@@ -925,6 +925,7 @@ class DefaultGuides
                     $s('Pick a person', 'Tap a face under “Online ngayon” (green dot = online), or ✏️ Bagong mensahe. Pick one person, or two or more for a group. 🚚 Drivers shows the drivers online first, with their trip.', 'Pumili ng kausap', 'Pindutin ang mukha sa “Online ngayon” (berdeng tuldok = online), o ✏️ Bagong mensahe. Pumili ng isang kausap, o dalawa pataas para sa grupo. Sa 🚚 Drivers, online muna ang mga driver, kasama ang trip nila.'),
                     $s('One search', 'Type a name to find a person, or an invoice to open the chat of that box.', 'Isang search lang', 'I-type ang pangalan para sa kausap, o ang invoice para sa chat ng box.'),
                     $s('Emoji, 👍 and reactions', '😊 opens the emoji. With nothing typed, 👍 sends a like. Tap a message to react ❤️ 😂 😮 😢 😡 👍.', 'Emoji, 👍 at react', 'Ang 😊 ay para sa emoji. Kapag blangko ang kahon, 👍 ang ipapadala. Pindutin ang mensahe para mag-react ❤️ 😂 😮 😢 😡 👍.'),
+                    $s('📢 Announcements, 📣 channels, 📞 call', 'The office (to everyone or chosen groups) or a hub (to its own people) sends with 📢; it stays pinned on top and may ask for “Nabasa ko”; the sender sees who read it. ✏️ › “Gawing channel” makes a #channel. 📞 at the top of a chat with a person calls their mobile number (a normal call).', '📢 Anunsyo, 📣 channel, 📞 tawag', 'Ang office (sa lahat o sa piniling grupo) o ang hub (sa sariling tao) ay nagpapadala gamit ang 📢; naka-pin ito sa itaas at puwedeng humingi ng “Nabasa ko”; nakikita ng nagpadala kung sino ang nakabasa. ✏️ › “Gawing channel” para sa #channel. Ang 📞 sa itaas ng chat ng isang tao ay tumatawag sa mobile number niya (normal na tawag).'),
                     $s('Scan app: chat about a box', 'After scanning a box, tap “💬 Chat tungkol sa box na ito”: the photo you just took goes with your message. While scanning, a new message only buzzes and shows the number; nothing covers the camera.', 'Scan app: chat tungkol sa box', 'Pagkatapos i-scan ang box, pindutin ang “💬 Chat tungkol sa box na ito”: kasama na sa mensahe ang larawang kinuha mo. Habang nag-i-scan, buzz at numero lang ang bagong mensahe; walang tumatakip sa camera.'),
                 ],
                 'result_en' => 'The others get a bell. “✓✓ Nakita ni …” shows who read your last message. Chats are kept for the days set in Settings › Chat (90 by default).',

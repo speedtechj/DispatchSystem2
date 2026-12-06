@@ -26,6 +26,16 @@
                 @endif
                 @if (! $found && ! $foundBox && $rows->isEmpty())<p class="ds-sa__note">Walang tao o box na “{{ $q }}”.</p>@endif
             @else
+                @foreach ($pinned as $a)
+                    <div wire:key="pa-{{ $a->id }}" class="ds-cht__ann" x-init="$wire.readAnn({{ $a->id }})">
+                        <span><b>📢 ANUNSYO · {{ $a->user?->first_name }}</b>@if ($a->pinned_until)<small>📌 naka-pin</small>@endif</span>
+                        <p>{{ $a->body }}</p>
+                        @if ($a->need_ack)
+                            @if ($a->acked_at)<small class="is-ok">✓ Nabasa mo na</small>
+                            @else<button type="button" wire:click="ackAnn({{ $a->id }})">✅ Nabasa ko</button>@endif
+                        @endif
+                    </div>
+                @endforeach
                 @if ($top)
                     <small class="ds-cht__label">🟢 ONLINE NGAYON{{ $phone['topNote'] }}</small>
                     <div class="ds-cht__top">
@@ -77,12 +87,17 @@
                 <button type="button" wire:click="back" class="ds-fd__back" aria-label="Bumalik">‹</button>
                 @include('filament.chat.avatar', ['a' => $look, 'size' => 'size-10 text-[14px]'])
                 <span><b>{{ $look['name'] }}</b><small>{{ $look['sub'] }}</small></span>
+                @if ($callTo)<a href="tel:{{ $callTo['n'] }}" x-on:click="$wire.logCall()" class="ds-cht__call" aria-label="Tawagan si {{ $callTo['name'] }}">📞</a>@endif
             </header>
 
             <div x-ref="list" class="ds-cht__list">
                 @forelse ($messages as $m)
                     @php($mine = $m->user_id === $me->id)
                     @php($big = \App\Support\Chat\People::onlyEmoji($m->body) && ! $m->photos)
+                    @if ($m->kind === 'call')
+                        <small wire:key="m-{{ $m->id }}" class="ds-cht__callnote">{{ $m->body }} · {{ $m->created_at->format('g:i A') }}</small>
+                        @continue
+                    @endif
                     <div wire:key="m-{{ $m->id }}" @class(['ds-cht__msg', 'is-me' => $mine, 'is-big' => $big])>
                         @if (! $mine && $thread->kind !== 'dm' && ($loop->first || $messages[$loop->index - 1]->user_id !== $m->user_id))<small>{{ $m->user?->first_name ?: '?' }}</small>@endif
                         @if ($m->body)<span x-on:click="pickFor = pickFor === {{ $m->id }} ? null : {{ $m->id }}">{{ $m->body }}</span>@endif
@@ -98,6 +113,9 @@
                 @if ($seenBy->isNotEmpty())<small class="ds-cht__seen">✓✓ Nakita ni {{ $seenBy->pluck('first_name')->join(', ') }}</small>@endif
             </div>
 
+            @if (! $canPost)
+                <p class="ds-sa__note">📣 Ang gumawa ng channel at ang office lang ang nagpo-post dito.</p>
+            @else
             @if ($scanPhotoUrl)
                 <span class="ds-cht__scanpic"><img src="{{ $scanPhotoUrl }}" alt="">Kasama ang larawang kinuha sa scan<button type="button" wire:click="dropScanPhoto" aria-label="Alisin">✕</button></span>
             @endif
@@ -125,6 +143,7 @@
                     <div x-show="etab === @js($k)">@foreach ($list as $e)<button type="button" x-on:click="put(@js($e))">{{ $e }}</button>@endforeach</div>
                 @endforeach
             </div>
+            @endif
         @endif
     </section>
 </div>

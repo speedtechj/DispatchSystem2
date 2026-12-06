@@ -179,6 +179,40 @@ class People
         return $t;
     }
 
+    /**
+     * Part 54: a channel (#name): a group with a name, made by the office (anyone) or a partner hub (its own people and drivers).
+     * post_mode “admin”: only the maker and the office post. @param list<int> $ids
+     */
+    public static function channel(User $by, array $ids, string $name, string $postMode = 'all'): ChatThread
+    {
+        $name = '#'.trim(preg_replace('/[^a-z0-9\-]+/', '-', mb_strtolower(ltrim(trim($name), '#'))), '-');
+        $t = ChatThread::create(['kind' => 'channel', 'ref_id' => (int) (microtime(true) * 1000) * 100 + random_int(0, 99), 'title' => $name !== '#' ? $name : '#channel',
+            'context' => count(array_unique($ids)) + 1 .' kasali', 'created_by' => $by->id, 'post_mode' => $postMode === 'admin' ? 'admin' : 'all',
+            'logistichub_id' => Chats::isOffice($by) ? null : $by->logistichub_id]);
+        static::addMembers($t, array_merge([$by->id], $ids));
+
+        return $t;
+    }
+
+    /** May this person write in this chat? (a channel can be for the maker and the office only) */
+    public static function canPost(ChatThread $t, User $u): bool
+    {
+        return $t->kind !== 'channel' || $t->post_mode !== 'admin' || (int) $t->created_by === $u->id || Chats::isOffice($u);
+    }
+
+    /** Part 54: the mobile number of a person, for 📞 Tawagan (a normal call). */
+    public static function phone(?User $u): ?string
+    {
+        $n = preg_replace('/[^0-9+]/', '', (string) $u?->mobile_number);
+
+        return strlen($n) >= 7 ? $n : null;
+    }
+
+    public static function phoneShown(string $n): string
+    {
+        return preg_match('/^(09\d{2})(\d{3})(\d{4})$/', $n, $m) ? $m[1].' '.$m[2].' '.$m[3] : $n;
+    }
+
     /** @param list<int> $ids */
     public static function addMembers(ChatThread $t, array $ids): void
     {
@@ -245,6 +279,9 @@ class People
 
                 return ['name' => $c['name'], 'sub' => $c['role'].' · '.$c['seen'], 'ini' => $c['ini'], 'cls' => $c['cls'], 'on' => $c['on'], 'other' => $other->id];
             }
+        }
+        if ($t->kind === 'channel') {
+            return ['name' => $t->title, 'sub' => $t->context.($t->post_mode === 'admin' ? ' · admin lang ang nagpo-post' : ''), 'ini' => '#', 'cls' => 'bg-[#e7f0ff] text-[#1d5bbf]', 'on' => false, 'other' => null];
         }
         if ($t->kind === 'group') {
             $names = User::whereIn('id', static::memberIds($t))->whereKeyNot($viewer->id)->orderBy('first_name')->pluck('first_name')->join(', ');

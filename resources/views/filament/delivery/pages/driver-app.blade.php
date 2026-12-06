@@ -39,6 +39,11 @@
                 @include('filament.partials.app-me', ['initials' => $initials, 'name' => trim(($user?->first_name ?? '').' '.($user?->last_name ?? '')), 'place' => $trip ? 'Trip '.$trip->trip_number : 'Driver app', 'avatarClass' => 'is-green'])
             </header>
 
+            {{-- Part 54: an announcement not yet read: a strip at the top of the Driver app (opens Chats) --}}
+            @if ($chat && ($ann = \App\Support\Chat\Announcements::forUser($user)->first(fn ($x) => ! $x->read_at || ($x->need_ack && ! $x->acked_at))))
+                <a href="{{ \App\Filament\Delivery\Pages\Chat::getUrl() }}" class="ds-cht__ann ds-dr__annbar"><span><b>📢 ANUNSYO · {{ $ann->user?->first_name }}</b><small>Buksan ›</small></span><p>{{ \Illuminate\Support\Str::limit($ann->body, 110) }}</p></a>
+            @endif
+
             @if ($seaCard)
                 {{-- board 62: one trip for the truck, with every hub it carries --}}
                 <div class="ds-sea">
