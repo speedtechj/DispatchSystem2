@@ -115,19 +115,16 @@ class Live
     /** Send an event to the open pages; when Reverb is down nothing breaks, the pages still poll. */
     public static function broadcast(callable $make): void
     {
-        if (! static::live()) {
+        // Part 52d: only through the queue worker, never in the request of the person sending: a slow or stuck Reverb
+        // can never make a send wait. Without a worker (queue “sync”) Live is skipped; the pages check every 3 s anyway.
+        if (! static::live() || config('queue.default') === 'sync') {
             return;
         }
-        // after the answer is sent to the phone: the person never waits for Live
-        app()->terminating(function () use ($make) {
-            try {
-                broadcast($make());
-            } catch (\Throwable $e) {
-                Cache::put('live.last_error', now()->format('M j g:i A').' · '.Str::limit($e->getMessage(), 200), 86400);
-                Cache::put('live.resting', true, 60);
-                Cache::forget('live.up');
-            }
-        });
+        try {
+            broadcast($make());
+        } catch (\Throwable $e) {
+            Cache::put('live.last_error', now()->format('M j g:i A').' · '.Str::limit($e->getMessage(), 200), 86400);
+        }
     }
 
     // ------------------------------------------------------------------ set up (Developer › Live (Reverb) › I-setup, or live:setup)

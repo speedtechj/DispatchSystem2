@@ -3,11 +3,16 @@
 namespace App\Events;
 
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 
-/** Part 51: a new chat message. Only the people who may see that chat can listen (routes/channels.php). */
-class ChatMessageSent implements ShouldBroadcastNow
+/** Part 51/52d: a new chat message (sent by the queue worker). Only the people who may see that chat can listen (routes/channels.php). */
+class ChatMessageSent implements ShouldBroadcast
 {
+    /** Part 52d: sent by the queue worker, a few tries, never waiting long on Reverb. */
+    public int $tries = 2;
+
+    public int $timeout = 15;
+
     public function __construct(public int $threadId, public int $messageId) {}
 
     public function broadcastOn(): array

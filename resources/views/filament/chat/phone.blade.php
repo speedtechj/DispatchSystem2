@@ -117,7 +117,7 @@
                 <label aria-label="Larawan">📷<input type="file" accept="image/*" multiple hidden x-on:change="pick($event)"></label>
                 <span class="ds-cht__field"><input x-ref="box" wire:model="body" placeholder="Aa" autocomplete="off" x-on:input="draft = $event.target.value"><button type="button" x-on:click="emoji = ! emoji" :class="emoji && 'is-on'" aria-label="Emoji">😊</button></span>
                 <button type="button" class="ds-cht__like" wire:click="like" wire:loading.attr="disabled" wire:target="send,like" aria-label="👍">👍</button>
-                <button type="submit" wire:loading.attr="disabled" wire:target="send,like">Ipadala</button>
+                <button type="submit" wire:loading.attr="disabled" wire:target="send,like" aria-label="Ipadala" title="Ipadala"><span wire:loading.remove wire:target="send,like">➤</span><span wire:loading wire:target="send,like">…</span></button>
             </form>
             <div class="ds-cht__emoji" x-show="emoji" x-cloak>
                 <span>@foreach (\App\Support\Chat\People::EMOJI as $k => $list)<button type="button" x-on:click="etab = @js($k)" :class="etab === @js($k) && 'is-on'">{{ $k }}</button>@endforeach</span>
