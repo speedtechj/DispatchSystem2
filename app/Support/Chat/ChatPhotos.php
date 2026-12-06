@@ -4,6 +4,7 @@ namespace App\Support\Chat;
 
 use App\Support\Photos\PhotoShrinker;
 use App\Support\Photos\Storage\PhotoFolders;
+use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -21,6 +22,19 @@ class ChatPhotos
         $bytes = static::shrink((string) file_get_contents($file->getRealPath()));
         $path = PhotoFolders::dir('chat', 'msg', now()).'/'.Str::uuid().'.jpg';
         Storage::disk('box')->put($path, $bytes);
+
+        return $path;
+    }
+
+    /** Part 52: a photo this person just took in the Scan app, copied into the chat (the box photo stays as it is). */
+    public static function fromBoxPhoto(int $id, User $u): ?string
+    {
+        $p = \App\Models\BoxPhoto::find($id);
+        if (! $p || (int) $p->user_id !== $u->id || ! $p->path || ! Storage::disk('box')->exists($p->path)) {
+            return null;
+        }
+        $path = PhotoFolders::dir('chat', 'msg', now()).'/'.Str::uuid().'.jpg';
+        Storage::disk('box')->copy($p->path, $path);
 
         return $path;
     }

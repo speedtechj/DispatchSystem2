@@ -8,9 +8,9 @@ use App\Models\Chat\ChatMessage;
 use App\Models\Chat\ChatThread;
 use App\Models\Invoice;
 use App\Models\Invoiceissue;
-use App\Models\Logistichub;
 use App\Support\Chat\ChatPhotos;
 use App\Support\Chat\Chats;
+use App\Support\Chat\People;
 use App\Support\Live\Live;
 use BackedEnum;
 use Filament\Notifications\Notification;
@@ -43,10 +43,12 @@ abstract class ChatInbox extends Page
     #[Url]
     public ?int $t = null;
 
+    /** all · unread · dm · group · work (box, stop, trip, hub) */
     #[Url]
-    public string $show = 'all';
+    public string $tab = 'all';
 
-    public string $search = '';
+    /** One search: a person's name, or a box's invoice (board 96). */
+    public string $q = '';
 
     public string $body = '';
 
@@ -56,9 +58,21 @@ abstract class ChatInbox extends Page
     /** @var array<int, mixed> new photos from the phone (made small there), added to $photos */
     public array $incoming = [];
 
-    public ?int $newHub = null;
+    /** ✏️ Bagong mensahe */
+    public bool $newOpen = false;
 
-    public string $newBox = '';
+    public string $nTab = 'all';
+
+    public string $nq = '';
+
+    /** @var list<int> */
+    public array $picked = [];
+
+    public string $groupName = '';
+
+    /** A photo just taken in the Scan app, sent with the first message of the box chat. */
+    #[\Livewire\Attributes\Locked]
+    public ?int $scanPhoto = null;
 
     public static function canAccess(): bool
     {
@@ -67,6 +81,7 @@ abstract class ChatInbox extends Page
 
     public function mount(): void
     {
+        People::touch(Auth::user());
         if ($this->t && ! $this->thread()) {
             $this->t = null;
         }
@@ -97,9 +112,106 @@ abstract class ChatInbox extends Page
         $this->t = null;
     }
 
+    // ------------------------------------------------------------------ Part 52: people, like Messenger
+
+    public function openNew(): void
+    {
+        $this->newOpen = true;
+        $this->picked = [];
+        $this->nTab = 'all';
+        $this->nq = '';
+        $this->groupName = '';
+    }
+
+    public function closeNew(): void
+    {
+        $this->newOpen = false;
+    }
+
+    public function pick(int $id): void
+    {
+        $this->picked = in_array($id, $this->picked, true) ? array_values(array_diff($this->picked, [$id])) : [...$this->picked, $id];
+    }
+
+    /** Start: one person = their chat (the same one every time); two or more = a new group. */
+    public function start(): void
+    {
+        $me = Auth::user();
+        $ids = People::contacts($me)->whereIn('id', $this->picked)->pluck('id')->all();
+        if (! $ids) {
+            return;
+        }
+        $t = count($ids) === 1 ? People::direct($me, \App\Models\User::find($ids[0])) : People::group($me, $ids, trim($this->groupName) ?: null);
+        $this->newOpen = false;
+        $this->q = '';
+        $this->tab = 'all';
+        $this->open($t->id);
+    }
+
+    /** Tap a person (search result or the “online now” row). */
+    public function person(int $id): void
+    {
+        $other = People::contacts(Auth::user())->firstWhere('id', $id);
+        if (! $other) {
+            Notification::make()->title('Hindi mo puwedeng i-message ang taong ito.')->warning()->send();
+
+            return;
+        }
+        $this->q = '';
+        $this->open(People::direct(Auth::user(), $other)->id);
+    }
+
+    /** The search was an invoice: open (or start) the chat of that box. */
+    public function box(): void
+    {
+        $inv = $this->findBox($this->q);
+        if (! $inv) {
+            return;
+        }
+        $t = Chats::forBox($inv);
+        if (! Chats::canSee(Auth::user(), $t)) {
+            Notification::make()->title('Hindi sakop ng '.(Auth::user()->panelcategory?->code === 'co' ? 'hub' : 'warehouse').' mo ang box na ito.')->warning()->send();
+
+            return;
+        }
+        $this->q = '';
+        $this->open($t->id);
+    }
+
+    protected function findBox(string $q): ?Invoice
+    {
+        $q = strtoupper(trim($q));
+        if (strlen($q) < 4 || Auth::user()->panelcategory?->code === 'drv') {
+            return null;
+        }
+
+        return Invoice::where('invoice', $q)->first() ?? (ctype_digit($q) ? Invoice::where('invoice', 'like', '%'.$q)->orderBy('id')->first() : null);
+    }
+
+    public function react(int $messageId, string $emoji): void
+    {
+        $t = $this->thread();
+        if ($t && ChatMessage::where('chat_thread_id', $t->id)->whereKey($messageId)->exists()) {
+            People::react($messageId, Auth::user(), $emoji);
+        }
+    }
+
+    /** 👍 when nothing is typed. */
+    public function like(): void
+    {
+        $this->body = '👍';
+        $this->send();
+    }
+
+    public function setTab(string $tab): void
+    {
+        $this->tab = in_array($tab, ['all', 'unread', 'dm', 'group', 'work'], true) ? $tab : 'all';
+    }
+
     /** Called by the poll and by Live: mark what is on screen as read. */
     public function tick(): void
     {
+        People::touch(Auth::user());
         if ($t = $this->thread()) {
             Chats::markRead($t, Auth::user());
         }
@@ -122,6 +234,10 @@ abstract class ChatInbox extends Page
         }
         try {
             $paths = array_map(fn ($f) => ChatPhotos::store($f), $this->photos);
+            if ($this->scanPhoto && ($sp = ChatPhotos::fromBoxPhoto($this->scanPhoto, Auth::user()))) {
+                array_unshift($paths, $sp);
+            }
+            $this->scanPhoto = null;
             Chats::send($t, Auth::user(), $this->body, $paths);
         } catch (\Throwable $e) {
             report($e);
@@ -148,6 +264,11 @@ abstract class ChatInbox extends Page
         $this->validate(['incoming.*' => 'image|max:12288']);
         $this->photos = array_slice(array_merge($this->photos, $this->incoming), 0, Chats::maxPhotos());
         $this->incoming = [];
+    }
+
+    public function dropScanPhoto(): void
+    {
+        $this->scanPhoto = null;
     }
 
     public function dropPhoto(int $i): void
@@ -200,69 +321,66 @@ abstract class ChatInbox extends Page
         Notification::make()->title('Box issue #'.$issue->id.' ginawa')->success()->send();
     }
 
-    /** Office: start a chat with a hub. A hub: the chat with the office. */
-    public function startHub(): void
-    {
-        $u = Auth::user();
-        $hubId = Chats::isOffice($u) ? $this->newHub : $u->logistichub_id;
-        $hub = $hubId ? Logistichub::find($hubId) : null;
-        if (! $hub) {
-            return;
-        }
-        $this->open(Chats::forHub($hub)->id);
-        $this->newHub = null;
-    }
-
-    /** Start (or open) the chat of a box by its invoice number. */
-    public function startBox(): void
-    {
-        $inv = Invoice::where('invoice', trim($this->newBox))->first();
-        if (! $inv) {
-            Notification::make()->title('Walang box na '.trim($this->newBox))->warning()->send();
-
-            return;
-        }
-        $t = Chats::forBox($inv);
-        if (! Chats::canSee(Auth::user(), $t)) {
-            Notification::make()->title('Hindi sakop ng '.(Auth::user()->panelcategory?->code === 'co' ? 'hub' : 'warehouse').' mo ang box na ito.')->warning()->send();
-
-            return;
-        }
-        $this->newBox = '';
-        $this->open($t->id);
-    }
-
     protected function getViewData(): array
     {
         $u = Auth::user();
-        $q = Chats::visible($u)->orderByDesc('last_message_at')->orderByDesc('id')
-            ->when($this->search !== '', fn ($w) => $w->where(fn ($x) => $x->where('title', 'like', '%'.$this->search.'%')->orWhere('context', 'like', '%'.$this->search.'%')))
-            ->when(in_array($this->show, ['stop', 'trip', 'box', 'hub'], true), fn ($w) => $w->where('kind', $this->show));
-        $threads = $q->limit(80)->get();
-        $unread = Chats::unread($u, $threads->pluck('id')->all());
-        if ($this->show === 'unread') {
-            $threads = $threads->filter(fn ($t) => ($unread[$t->id] ?? 0) > 0)->values();
+        $people = People::ready();
+        $contacts = $people ? People::contacts($u) : collect();
+        $q = trim($this->q);
+        $list = Chats::visible($u)->orderByDesc('last_message_at')->orderByDesc('id')
+            ->when($this->tab === 'dm', fn ($w) => $w->where('kind', 'dm'))
+            ->when($this->tab === 'group', fn ($w) => $w->where('kind', 'group'))
+            ->when($this->tab === 'work', fn ($w) => $w->whereIn('kind', ['stop', 'trip', 'box', 'hub']))
+            ->when($q !== '', fn ($w) => $w->whereNotIn('kind', ['dm'])->where(fn ($x) => $x->where('title', 'like', '%'.$q.'%')->orWhere('context', 'like', '%'.$q.'%')))
+            ->limit(60)->get();
+        $unread = Chats::unread($u, $list->pluck('id')->all());
+        if ($this->tab === 'unread') {
+            $list = $list->filter(fn ($t) => ($unread[$t->id] ?? 0) > 0)->values();
         }
-        $last = ChatMessage::with('user:id,first_name')->whereIn('id', ChatMessage::selectRaw('max(id)')->whereIn('chat_thread_id', $threads->pluck('id'))->groupBy('chat_thread_id'))->get()->keyBy('chat_thread_id');
+        $last = ChatMessage::with('user:id,first_name')->whereIn('id', ChatMessage::selectRaw('max(id)')->whereIn('chat_thread_id', $list->pluck('id'))->groupBy('chat_thread_id'))->get()->keyBy('chat_thread_id');
+        $rows = $list->map(fn ($t) => ['t' => $t, 'look' => People::look($t, $u), 'last' => $last[$t->id] ?? null, 'n' => $unread[$t->id] ?? 0]);
+
         $t = $this->thread();
         $messages = $t ? ChatMessage::with('user:id,first_name,last_name,panelcategory_id', 'user.panelcategory:id,code')->where('chat_thread_id', $t->id)->latest('id')->limit(100)->get()->reverse()->values() : collect();
         $mineLast = $messages->where('user_id', $u->id)->last();
+        $card = fn ($p) => People::card($p) + ['trip' => $p->panelcategory?->code === 'drv' ? People::driverTrip($p) : null];
+        $drivers = $contacts->filter(fn ($p) => $p->panelcategory?->code === 'drv');
+        $match = fn ($p, string $s) => $s === '' || str_contains(mb_strtolower(trim($p->first_name.' '.$p->last_name)), mb_strtolower($s));
+        $sections = [];
+        if ($this->newOpen) {
+            $pool = $contacts->filter(fn ($p) => $match($p, trim($this->nq)));
+            if ($this->nTab === 'drv') {
+                $d = $pool->filter(fn ($p) => $p->panelcategory?->code === 'drv')->map($card);
+                $sections = array_filter(['🟢 ONLINE NGAYON' => $d->where('on', true)->values()->all(), 'IBA PA' => $d->where('on', false)->values()->all()]);
+            } else {
+                foreach ($pool->groupBy(fn ($p) => match ($p->panelcategory?->code) { 'adm' => '0Office', 'co' => '1'.($p->logistichub?->hub_name ?? 'Partner hub'), 'whse' => '2'.($p->warehouse?->name ?? 'Warehouse'), 'drv' => '3Drivers', default => '4Iba pa' })->sortKeys() as $k => $g) {
+                    $sections[mb_strtoupper(mb_substr($k, 1))] = $g->map($card)->sortByDesc('on')->values()->all();
+                }
+            }
+        }
 
         return [
             'me' => $u,
-            'office' => Chats::isOffice($u),
-            'threads' => $threads,
-            'unread' => $unread,
-            'last' => $last,
+            'peopleOn' => $people,
+            'rows' => $rows,
             'thread' => $t,
+            'look' => $t ? People::look($t, $u) : null,
             'messages' => $messages,
+            'reacts' => People::reactions($messages->pluck('id')->all()),
             'seenBy' => $mineLast && $mineLast->id === $messages->last()?->id ? Chats::readers($mineLast) : collect(),
             'quick' => Chats::quick(),
             'maxPhotos' => Chats::maxPhotos(),
-            'hubs' => Chats::isOffice($u) ? Logistichub::orderBy('hub_name')->pluck('hub_name', 'id') : collect(),
             'poll' => Live::poll(),
             'live' => Live::client(),
-            'kinds' => ['all' => 'Lahat', 'unread' => 'Hindi pa nababasa', 'stop' => 'Stops', 'trip' => 'Trips', 'box' => 'Boxes', 'hub' => 'Hubs'],
+            'tabs' => ['all' => 'Lahat', 'unread' => 'Hindi pa nababasa', 'dm' => '👤 Mga tao', 'group' => '👥 Grupo', 'work' => '📦 Box at stop'],
+            'onlineDrivers' => $u->panelcategory?->code === 'drv' ? [] : $drivers->filter(fn ($p) => People::online($p->id))->take(10)->map($card)->values()->all(),
+            'top' => $contacts->map($card)->sortByDesc('on')->take(8)->values()->all(),
+            'found' => $q !== '' ? $contacts->filter(fn ($p) => $match($p, $q))->take(8)->map($card)->values()->all() : [],
+            'foundBox' => $q !== '' ? $this->findBox($q) : null,
+            'sections' => $sections,
+            'driversTab' => $drivers->isNotEmpty(),
+            'reactions' => People::REACTIONS,
+            'scanPhotoUrl' => $this->scanPhoto ? route('box-photos.show', $this->scanPhoto) : null,
         ];
     }
 }

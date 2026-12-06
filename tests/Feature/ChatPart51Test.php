@@ -151,18 +151,13 @@ it('chats on the Chats page: send, quick reply, and one tap for box photos and a
 });
 
 it('lets each panel start the right chats', function () {
-    Filament::setCurrentPanel(Filament::getPanel('admin'));
-    $this->actingAs($this->admin);
-    Livewire::test(AdminChats::class)->set('newHub', $this->other->id)->call('startHub')->assertSet('t', Chats::forHub($this->other)->id);
-
     Filament::setCurrentPanel(Filament::getPanel('warehouse'));
     $this->actingAs($this->wh);
-    Livewire::test(WarehouseChats::class)->set('newBox', 'CH51-1')->call('startBox')->assertSet('t', Chats::forBox($this->box)->id);
+    Livewire::test(WarehouseChats::class)->set('q', 'CH51-1')->assertSee('Chat tungkol sa CH51-1')->call('box')->assertSet('t', Chats::forBox($this->box)->id);
 
     Filament::setCurrentPanel(Filament::getPanel('company'));
     $this->actingAs($this->coOther);
-    Livewire::test(CompanyChats::class)->set('newBox', 'CH51-1')->call('startBox')->assertSet('t', null);
-    Livewire::test(CompanyChats::class)->call('startHub')->assertSet('t', Chats::forHub($this->other)->id);
+    Livewire::test(CompanyChats::class)->set('q', 'CH51-1')->call('box')->assertSet('t', null)->assertNotified();
 });
 
 it('opens the chat of a stop from the 💬 in the Driver app', function () {

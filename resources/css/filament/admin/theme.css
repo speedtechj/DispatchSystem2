@@ -5674,6 +5674,57 @@ button.ds-fu__tr:hover { background: rgb(0 0 0 / .025); }
 .ds-sa__hello .ds-dr__chat { margin-left: auto; }
 .ds-sa__hello .ds-dr__chat + .ds-sa__help { margin-left: 0.5rem; }
 
+/* ===== Part 52: chat like Messenger on the phone (board 96 C, D) ===== */
+.ds-cht__row > .ds-av, .ds-cht__bar2 > .ds-av { flex: none; display: grid; min-width: 0; }
+.ds-cht__head { display: flex; align-items: center; gap: 0.5rem; }
+.ds-cht__new { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--sa-gold); font-size: 1rem; }
+.ds-cht__search { height: 2.6rem; width: 100%; border: 0; border-radius: 999px; padding: 0 1rem; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); color: var(--sa-text); font-size: 0.9rem; }
+.ds-cht__label { color: var(--sa-muted); font-size: 0.7rem; font-weight: 800; letter-spacing: 0.02em; margin-top: 0.25rem; }
+.ds-cht__top { display: flex; gap: 0.9rem; overflow-x: auto; padding-bottom: 0.25rem; }
+.ds-cht__top button { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; width: 3.9rem; flex: none; }
+.ds-cht__top small { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 0.7rem; color: var(--sa-text); }
+.ds-cht__top small + small { margin-top: -0.25rem; font-size: 0.6rem; color: var(--sa-muted); }
+.ds-cht__top small.is-on { color: var(--sa-ok); }
+.ds-cht__row small.is-unread { color: var(--sa-text); font-weight: 800; }
+.ds-cht__row.is-picked { box-shadow: inset 0 0 0 2px #1877f2; }
+.ds-cht__tick { background: transparent !important; width: 1.5rem; height: 1.5rem; min-width: 1.5rem !important; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--sa-line); color: #fff !important; display: grid; place-items: center; }
+.ds-cht__row.is-picked .ds-cht__tick { background: #1877f2 !important; box-shadow: none; }
+.ds-cht__sheet { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; gap: 0.7rem; padding: calc(env(safe-area-inset-top) + 1rem) 1rem 1rem; background: var(--sa-bg, #0b1620); overflow: hidden; }
+html[data-app-theme="light"] .ds-cht__sheet { background: #ffffff; }
+.ds-cht__pick { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 0.4rem; }
+.ds-cht__tabs { display: flex; gap: 0.4rem; }
+.ds-cht__tabs button { padding: 0.35rem 0.85rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; color: var(--sa-muted); }
+.ds-cht__tabs button.is-on { background: rgb(24 119 242 / 0.18); color: var(--sa-text); }
+.ds-cht__go { height: 3rem; border-radius: 0.9rem; background: var(--sa-gold); color: #0e2433; font-weight: 900; font-size: 0.95rem; }
+.ds-cht__go:disabled { opacity: 0.4; }
+.ds-cht__bar2 { display: flex; align-items: center; gap: 0.6rem; }
+.ds-cht__bar2 > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.ds-cht__bar2 b { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-cht__bar2 small { color: var(--sa-muted); font-size: 0.72rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-cht__msg > span:not(.ds-cht__pics):not(.ds-cht__react) { cursor: pointer; }
+.ds-cht__msg.is-big > span:not(.ds-cht__pics):not(.ds-cht__react) { background: transparent !important; box-shadow: none !important; font-size: 2.4rem; line-height: 1.1; padding: 0 0.1rem; }
+.ds-cht__react { display: flex; gap: 0.1rem; padding: 0.2rem 0.35rem; border-radius: 999px; background: var(--sa-glass); box-shadow: 0 6px 18px -8px rgb(0 0 0 / 0.5), inset 0 0 0 1px var(--sa-line); }
+.ds-cht__react button { width: 2.1rem; height: 2.1rem; font-size: 1.2rem; }
+.ds-cht__reacted { font-style: normal; margin-top: -0.45rem; padding: 0 0.35rem; border-radius: 999px; font-size: 0.8rem; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); }
+.ds-cht__field { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
+.ds-cht__bar .ds-cht__field input { padding-right: 2.6rem; width: 100%; }
+.ds-cht__field button { position: absolute; right: 0.25rem; width: 2.2rem; height: 2.2rem; border-radius: 50%; font-size: 1.15rem; background: transparent; }
+.ds-cht__field button.is-on { background: rgb(255 255 255 / 0.12); }
+.ds-cht__bar button.ds-cht__like { background: transparent; padding: 0; width: 2.75rem; font-size: 1.5rem; }
+.ds-cht__emoji { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.5rem; border-radius: 1rem; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); }
+.ds-cht__emoji > span { display: flex; gap: 0.25rem; }
+.ds-cht__emoji > span button { padding: 0.2rem 0.5rem; border-radius: 0.5rem; font-size: 1rem; opacity: 0.6; }
+.ds-cht__emoji > span button.is-on { opacity: 1; background: rgb(255 255 255 / 0.1); }
+.ds-cht__emoji > div { display: grid; grid-template-columns: repeat(8, 1fr); gap: 0.1rem; }
+.ds-cht__emoji > div button { height: 2.4rem; font-size: 1.45rem; border-radius: 0.5rem; }
+.ds-cht__scanpic { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem; border-radius: 0.8rem; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); font-size: 0.78rem; color: var(--sa-muted); }
+.ds-cht__scanpic img { width: 3rem; height: 2.4rem; object-fit: cover; border-radius: 0.5rem; }
+.ds-cht__scanpic button { margin-left: auto; padding: 0 0.4rem; }
+.ds-sa__boxchat { display: grid; place-items: center; height: 2.75rem; margin-top: 0.5rem; border-radius: 0.9rem; font-weight: 800; font-size: 0.9rem; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); color: var(--sa-text); }
+.ds-sa .ds-dr__chat { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; flex: none; background: rgb(246 190 0 / 0.14); color: var(--sa-gold); font-size: 1rem; position: relative; }
+.ds-sa .ds-dr__chat em { position: absolute; top: -0.2rem; right: -0.2rem; font-style: normal; min-width: 1.1rem; height: 1.1rem; padding: 0 0.25rem; border-radius: 999px; background: var(--sa-bad); color: #fff; font-size: 0.65rem; font-weight: 900; line-height: 1.1rem; text-align: center; }
+.ds-sa__hello .ds-dr__chat { margin-left: auto; }
+
 /* ===== Part 50: light theme of the Scan app and Driver app (generated by tools/lighttheme.py, do not edit by hand) ===== */
 html[data-app-theme="light"] .ds-sa { background: radial-gradient(120% 70% at 0% 0%, #ffffff 0%, #eef2f5 60%); color-scheme: light; --sa-ok: #17a673; --sa-bad: #c8372b; --sa-wet: #2f6fb0; --sa-warn: #b26b00; }
 html[data-app-theme="light"] .ds-result { background: #ffffff; box-shadow: 0 1px 2px rgb(14 36 51 / 0.06), 0 0 0 1px rgb(14 36 51 / 0.05); }

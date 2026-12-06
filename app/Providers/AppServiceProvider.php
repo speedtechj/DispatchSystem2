@@ -34,7 +34,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->extend('db.schema', fn ($schema) => $schema instanceof Builder ? new SchemaMemo($schema) : $schema);
 
         // Part 49: the whole system off (Developer panel): every panel checks it, on Livewire calls too.
-        \Filament\Panel::configureUsing(fn (\Filament\Panel $panel) => $panel->authMiddleware([\App\Http\Middleware\SystemOffGate::class], isPersistent: true));
+        \Filament\Panel::configureUsing(fn (\Filament\Panel $panel) => $panel->authMiddleware([\App\Http\Middleware\SystemOffGate::class, \App\Http\Middleware\ChatSeen::class], isPersistent: true));
     }
 
     public function boot(): void

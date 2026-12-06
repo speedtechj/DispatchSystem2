@@ -106,17 +106,24 @@ class Chats
     public static function visible(User $u): Builder
     {
         $q = ChatThread::query();
+        // Part 52: a chat with people (one person or a group) is seen by its members only, the office too
+        $people = ['dm', 'group'];
+        $member = fn ($w) => People::ready() ? $w->orWhereIn('id', DB::table('chat_members')->where('user_id', $u->id)->select('chat_thread_id')) : $w;
         if (static::isOffice($u)) {
-            return $q;
+            return $q->where(fn ($w) => $member($w->whereNotIn('kind', $people)));
         }
         $code = $u->panelcategory?->code;
+        $on = match ($code) { 'co' => static::on('hub', $u->logistichub_id), 'drv' => static::on('driver'), 'whse' => static::on('warehouse'), default => true };
+        if (! $on) {
+            return $q->whereRaw('1 = 0');
+        }
 
-        return match ($code) {
-            'co' => $q->where('logistichub_id', $u->logistichub_id ?: -1)->when(! static::on('hub', $u->logistichub_id), fn ($w) => $w->whereRaw('1 = 0')),
-            'drv' => $q->whereIn('kind', ['stop', 'trip'])->whereIn('deliverylog_id', static::tripIds($u) ?: [-1])->when(! static::on('driver'), fn ($w) => $w->whereRaw('1 = 0')),
-            'whse' => $q->where('kind', 'box')->where('warehouse_id', $u->warehouse_id ?: -1)->when(! static::on('warehouse'), fn ($w) => $w->whereRaw('1 = 0')),
-            default => $q->whereRaw('1 = 0'),
-        };
+        return $q->where(fn ($w) => $member(match ($code) {
+            'co' => $w->whereNotIn('kind', $people)->where('logistichub_id', $u->logistichub_id ?: -1),
+            'drv' => $w->whereIn('kind', ['stop', 'trip'])->whereIn('deliverylog_id', static::tripIds($u) ?: [-1]),
+            'whse' => $w->where('kind', 'box')->where('warehouse_id', $u->warehouse_id ?: -1),
+            default => $w->whereRaw('1 = 0'),
+        }));
     }
 
     public static function canSee(?User $u, ChatThread $t): bool
@@ -172,6 +179,7 @@ class Chats
         $body = trim((string) $body);
         $m = ChatMessage::create(['chat_thread_id' => $t->id, 'user_id' => $by->id, 'body' => $body !== '' ? Str::limit($body, 2000, '') : null, 'photos' => $paths ?: null]);
         $t->forceFill(['last_message_at' => $m->created_at])->save();
+        People::touch($by);
         static::markRead($t, $by);
         static::notify($t, $m, $by);
         Live::broadcast(fn () => new ChatMessageSent($t->id, $m->id));
@@ -208,6 +216,9 @@ class Chats
     /** Who gets a bell for a new message: the office, or the hub and the crew of the trip. */
     public static function recipients(ChatThread $t, User $by): Collection
     {
+        if (in_array($t->kind, ['dm', 'group'], true)) {
+            return User::whereIn('id', People::memberIds($t))->where('is_active', true)->whereKeyNot($by->id)->get();
+        }
         $people = collect();
         $active = fn ($code) => User::where('is_active', true)->whereHas('panelcategory', fn ($q) => $q->where('code', $code));
         if (! static::isOffice($by)) {
@@ -233,7 +244,7 @@ class Chats
     {
         try {
             foreach (static::recipients($t, $by) as $u) {
-                Notification::make()->title('💬 '.$t->title)->body(trim(($by->first_name ?: 'Office').': '.($m->body ? Str::limit($m->body, 90) : '📷 Larawan')))
+                Notification::make()->title('💬 '.($t->kind === 'dm' ? trim($by->first_name.' '.$by->last_name) : $t->title))->body(trim(($by->first_name ?: 'Office').': '.($m->body ? Str::limit($m->body, 90) : '📷 Larawan')))
                     ->actions([Action::make('open')->label('Buksan')->url(static::urlFor($u, $t))])
                     ->sendToDatabase($u);
             }

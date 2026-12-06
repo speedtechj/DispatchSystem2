@@ -142,3 +142,11 @@ Route::middleware(['auth'])->get('/chat/photo/{message}/{n}', function (int $mes
 
     return response(\Illuminate\Support\Facades\Storage::disk('box')->get($path), 200, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, max-age=86400']);
 })->whereNumber(['message', 'n'])->name('chat.photo');
+
+// Part 52: the number on 💬 (Scan app and Driver app ask every 20 seconds); also marks the person online.
+Route::middleware(['auth'])->get('/chat/unread', function () {
+    $u = auth()->user();
+    \App\Support\Chat\People::touch($u);
+
+    return response()->json(['n' => \App\Support\Chat\Chats::ready() ? array_sum(\App\Support\Chat\Chats::unread($u)) : 0]);
+})->name('chat.unread');

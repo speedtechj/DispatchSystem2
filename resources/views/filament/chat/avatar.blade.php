@@ -1,0 +1,2 @@
+{{-- Part 52: a round picture with initials (or an icon), and a green dot when the person is online. --}}
+<span class="ds-av relative grid {{ $size ?? 'size-11 text-[15px]' }} shrink-0 place-items-center rounded-full font-black {{ $a['cls'] ?? 'bg-slate-200' }}">{{ $a['ini'] ?? '?' }}@if ($a['on'] ?? false)<i class="absolute bottom-0 right-0 size-3 rounded-full bg-[#31c46c] ring-2 ring-white dark:ring-[#0e2433]"></i>@endif</span>

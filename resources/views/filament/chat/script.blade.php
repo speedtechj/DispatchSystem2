@@ -32,13 +32,27 @@
         Alpine.data('dsChat', (live, threadId) => ({
             busy: false,
             channel: null,
+            draft: '',
+            emoji: false,
+            etab: '🕘',
+            quickOpen: false,
+            pickFor: null,
+            put(e) {
+                const box = this.$refs.box || this.$el.querySelector('[data-chat-box]');
+                if (! box) return;
+                const at = box.selectionStart ?? box.value.length;
+                box.value = box.value.slice(0, at) + e + box.value.slice(box.selectionEnd ?? at);
+                box.dispatchEvent(new Event('input', { bubbles: true }));
+                this.draft = box.value;
+                try { box.focus(); box.setSelectionRange(at + e.length, at + e.length); } catch (err) {}
+            },
             init() {
                 this.scrollDown();
                 const list = () => this.$el.querySelector('[x-ref=list]');
                 new MutationObserver(() => { const l = list(); if (l && l.scrollHeight - l.scrollTop - l.clientHeight < 240) this.scrollDown(); })
                     .observe(this.$el, { childList: true, subtree: true });
                 this.listen(threadId);
-                this.$wire.$watch('t', (id) => { this.listen(id); setTimeout(() => this.scrollDown(), 60); });
+                this.$wire.$watch('t', (id) => { this.listen(id); this.draft = ''; setTimeout(() => this.scrollDown(), 60); });
             },
             listen(id) {
                 if (! live) return;

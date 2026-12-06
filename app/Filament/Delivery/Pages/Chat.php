@@ -10,12 +10,12 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Url;
 
 /**
- * Part 51 (board 94, A): Driver app › 💬 Chat. The chat of a stop (from the 💬 on a box) or of the trip,
- * with the office and the hub of the trip. Only the trips this driver is on.
+ * Part 51 (board 94, A) and Part 52 (board 96, C): Driver app › 💬 Chat. People of the office and of the driver's hub
+ * (online first), the chat of a stop (from the 💬 on a box) or of the trip. Only the trips this driver is on.
  */
 class Chat extends ChatInbox
 {
-    protected string $view = 'filament.delivery.pages.chat';
+    protected string $view = 'filament.chat.phone';
 
     protected static bool $shouldRegisterNavigation = false;
 
@@ -46,6 +46,11 @@ class Chat extends ChatInbox
         $this->stop = null;
         $this->trip = null;
         parent::mount();
+    }
+
+    protected function getViewData(): array
+    {
+        return parent::getViewData() + ['phone' => ['cls' => 'ds-dr', 'back' => Dashboard::getUrl(), 'place' => 'Office at hub mo', 'trip' => (bool) DriverTrip::for(Auth::user())->trip, 'topNote' => ' SA OFFICE AT HUB']];
     }
 
     public function back(): void

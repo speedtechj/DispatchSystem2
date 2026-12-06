@@ -23,7 +23,7 @@ class DefaultGuides
     ];
 
     /** Guides changed after they were first installed: slug => revision. A guide the office has not edited is updated to it. */
-    public const REVISIONS = ['section-count' => 2];
+    public const REVISIONS = ['section-count' => 2, 'chat' => 2];
 
     public static function all(): array
     {
@@ -914,24 +914,25 @@ class DefaultGuides
                 'related' => [], 'sort' => 2,
             ],
             [
-                'slug' => 'chat', 'topic' => 'apps', 'icon' => '💬', 'apps' => ['admin', 'warehouse', 'company', 'driver'],
-                'title_en' => 'Chat about a stop, a box or a trip', 'title_tl' => 'Chat tungkol sa stop, box o trip',
-                'summary_en' => 'Each chat is tied to the work: a stop, a box, a trip or a hub. Only the people of that work see it.',
-                'summary_tl' => 'Bawat chat ay nakakabit sa trabaho: stop, box, trip o hub. Ang mga tao lang ng trabahong iyon ang nakakakita.',
-                'when_en' => 'You need to ask or tell something about a delivery, a box or a trip, with photos.',
-                'when_tl' => 'May kailangang itanong o sabihin tungkol sa delivery, box o trip, may kasamang larawan.',
+                'slug' => 'chat', 'topic' => 'apps', 'icon' => '💬', 'apps' => ['admin', 'warehouse', 'company', 'driver', 'scan'],
+                'title_en' => 'Chat, like Messenger', 'title_tl' => 'Chat, parang Messenger',
+                'summary_en' => 'Message a person or a group, or chat about a box or a stop. Emoji, 👍, reactions and photos.',
+                'summary_tl' => 'Mag-message sa isang kausap o grupo, o mag-chat tungkol sa box o stop. May emoji, 👍, react at larawan.',
+                'when_en' => 'You need to ask or tell someone something, with a photo if needed.',
+                'when_tl' => 'May kailangang itanong o sabihin sa isang kausap, may larawan kung kailangan.',
                 'steps' => [
-                    $s('Driver: tap 💬 on the box', 'In the Driver app, every box has 💬. It opens the chat of that stop with the office and the hub of the trip. 💬 at the top shows all your chats.', 'Driver: pindutin ang 💬 sa box', 'Sa Driver app, may 💬 ang bawat box. Bubukas ang chat ng stop na iyon kasama ang office at ang hub ng trip. Ang 💬 sa itaas ay lahat ng chat mo.'),
-                    $s('Office, hub, warehouse: open Chats', 'Menu › Chats. Red numbers are messages you have not read. Start a chat with a box by its invoice number, or (office) with a hub.', 'Office, hub, warehouse: buksan ang Chats', 'Menu › Chats. Ang pulang numero ay mensaheng hindi pa nababasa. Magsimula ng chat sa isang box gamit ang invoice, o (office) sa isang hub.'),
-                    $s('Add photos', 'Tap 📷: camera or gallery, up to the number set by the office. The phone makes them small before sending; they are kept with the box photos (R2).', 'Maglagay ng larawan', 'Pindutin ang 📷: camera o gallery, hanggang sa bilang na itinakda ng office. Pinapaliit ng phone bago ipadala; nakatago kasama ng box photos (R2).'),
-                    $s('One tap for box photos or a box issue', 'In a box chat, “+ Box photos” puts the chat photos on the Box photos page of that box. “+ Box issue” makes a Box issue with the chat as remarks.', 'Isang pindot para sa box photos o box issue', 'Sa chat ng box, ang “+ Box photos” ay naglalagay ng mga larawan ng chat sa Box photos ng box. Ang “+ Box issue” ay gumagawa ng Box issue, ang chat ang remarks.'),
+                    $s('Open Chats', 'Menu › Chats on the computer; 💬 at the top of the Driver app and the Scan app. The red number is what you have not read.', 'Buksan ang Chats', 'Menu › Chats sa computer; 💬 sa itaas ng Driver app at Scan app. Ang pulang numero ay hindi pa nababasa.'),
+                    $s('Pick a person', 'Tap a face under “Online ngayon” (green dot = online), or ✏️ Bagong mensahe. Pick one person, or two or more for a group. 🚚 Drivers shows the drivers online first, with their trip.', 'Pumili ng kausap', 'Pindutin ang mukha sa “Online ngayon” (berdeng tuldok = online), o ✏️ Bagong mensahe. Pumili ng isang kausap, o dalawa pataas para sa grupo. Sa 🚚 Drivers, online muna ang mga driver, kasama ang trip nila.'),
+                    $s('One search', 'Type a name to find a person, or an invoice to open the chat of that box.', 'Isang search lang', 'I-type ang pangalan para sa kausap, o ang invoice para sa chat ng box.'),
+                    $s('Emoji, 👍 and reactions', '😊 opens the emoji. With nothing typed, 👍 sends a like. Tap a message to react ❤️ 😂 😮 😢 😡 👍.', 'Emoji, 👍 at react', 'Ang 😊 ay para sa emoji. Kapag blangko ang kahon, 👍 ang ipapadala. Pindutin ang mensahe para mag-react ❤️ 😂 😮 😢 😡 👍.'),
+                    $s('Scan app: chat about a box', 'After scanning a box, tap “💬 Chat tungkol sa box na ito”: the photo you just took goes with your message. While scanning, a new message only buzzes and shows the number; nothing covers the camera.', 'Scan app: chat tungkol sa box', 'Pagkatapos i-scan ang box, pindutin ang “💬 Chat tungkol sa box na ito”: kasama na sa mensahe ang larawang kinuha mo. Habang nag-i-scan, buzz at numero lang ang bagong mensahe; walang tumatakip sa camera.'),
                 ],
-                'result_en' => 'The others get a bell. “✓ Nabasa ni …” shows who read your last message. Chats are kept for the days set in Settings › Chat (90 by default).',
-                'result_tl' => 'May bell ang iba. Ang “✓ Nabasa ni …” ay nagsasabi kung sino ang nakabasa ng huli mong mensahe. Itinatago ang chat nang ilang araw na nakatakda sa Settings › Chat (90 kung hindi binago).',
+                'result_en' => 'The others get a bell. “✓✓ Nakita ni …” shows who read your last message. Chats are kept for the days set in Settings › Chat (90 by default).',
+                'result_tl' => 'May bell ang iba. Ang “✓✓ Nakita ni …” ay nagsasabi kung sino ang nakabasa ng huli mong mensahe. Itinatago ang chat nang ilang araw na nakatakda sa Settings › Chat (90 kung hindi binago).',
                 'problems' => [
-                    $p('A hub cannot see another hub’s chat. Is that right?', 'Yes. A partner hub sees only the chats of its own hub. The office sees all.', 'Hindi nakikita ng hub ang chat ng ibang hub. Tama ba?', 'Oo. Ang partner hub ay nakakakita lang ng chat ng sarili niyang hub. Ang office ang nakakakita ng lahat.'),
-                    $p('Messages come late', 'Without Live (Reverb) the page checks every few seconds. The developer can turn on Live in Developer › Live (Reverb).', 'Matagal dumating ang mensahe', 'Kapag walang Live (Reverb), tumitingin ang page bawat ilang segundo. Ang developer ang nag-o-on ng Live sa Developer › Live (Reverb).'),
-                    $p('There is no 💬 in the Driver app', 'The office switched chat off for drivers, or for your hub, in Settings › Chat.', 'Walang 💬 sa Driver app', 'Pinatay ng office ang chat para sa driver, o para sa hub ninyo, sa Settings › Chat.'),
+                    $p('I cannot find a person', 'You can message: office · everyone; warehouse · office, your warehouse, drivers of trips loaded there; hub · office, your hub, your drivers; driver · office and your hub. Another hub never shows.', 'Hindi ko makita ang isang kausap', 'Puwede mong i-message: office · lahat; warehouse · office, kapwa sa warehouse, driver ng trip na kinarga doon; hub · office, kapwa sa hub, mga driver ninyo; driver · office at ang hub mo. Hindi kailanman lalabas ang ibang hub.'),
+                    $p('Can the office read my chat with someone else?', 'No. A chat of people is seen only by its members. Chats about a box, stop or trip are seen by the office and the people of that work.', 'Nababasa ba ng office ang chat ko sa iba?', 'Hindi. Ang chat ng magkausap ay nakikita lang ng mga kasali. Ang chat ng box, stop o trip ay nakikita ng office at ng mga tao ng trabahong iyon.'),
+                    $p('Messages come late', 'Without Live (Reverb) the page checks every few seconds. The developer can turn on Live in Developer › Live (Reverb).', 'Matagal dumating ang mensahe', 'Kapag naka-off ang Live (Reverb), tumitingin ang page bawat ilang segundo. Ang developer ang nag-o-on ng Live sa Developer › Live (Reverb).'),
                 ],
                 'pages' => ['pages.chats', 'pages.chat', 'pages.chat-settings'], 'links' => ['admin' => 'pages.chats', 'warehouse' => 'pages.chats', 'company' => 'pages.chats'],
                 'related' => [], 'sort' => 3,
