@@ -14,6 +14,8 @@ use App\Support\Tracking\Tracker;
 use App\Support\Trips\CityTrips;
 use App\Support\Trips\TripRules;
 use App\Support\Warehouses\Coverage;
+use App\Support\Warehouses\RoutePlan;
+use App\Support\Warehouses\Routes;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -81,6 +83,16 @@ class PlanTripsPage extends Page
     /** @var array<int, string> hub id => message after Create */
     public array $hubMade = [];
 
+    /** Part 56: the Warehouse panel plans Direct by route (Delivery routes). */
+    protected static bool $routes = false;
+
+    /** Part 56: "route" (one trip per route) or "ai" (cities, as before). */
+    public string $planMode = 'ai';
+
+    public array $routeTrips = [];
+
+    public array $routeNone = ['boxes' => 0, 'cities' => []];
+
     public static function canAccess(): bool
     {
         $u = Auth::user();
@@ -109,6 +121,10 @@ class PlanTripsPage extends Page
     public function mount(): void
     {
         $this->date = today()->toDateString();
+        if ($this->routesOn()) {
+            $this->planMode = RoutePlan::byRoute(Auth::user()->warehouse_id) ? 'route' : 'ai';
+            $this->replanRoutes();
+        }
         $this->replan();
         $this->open = Str::lower((string) ($this->trips[0]['province'] ?? ''));
     }
@@ -339,6 +355,115 @@ class PlanTripsPage extends Page
         $this->made = [];
     }
 
+    // ---------------------------------------------------------------- Part 56: by route
+
+    protected function routesOn(): bool
+    {
+        return static::$routes && ! static::$atHub && Routes::has(Auth::user()?->warehouse_id);
+    }
+
+    public function setPlanMode(string $mode): void
+    {
+        if (! $this->routesOn()) {
+            return;
+        }
+        $this->planMode = $mode === 'route' ? 'route' : 'ai';
+        RoutePlan::setMode(Auth::user()->warehouse_id, $this->planMode);
+        $this->replanRoutes();
+    }
+
+    /** The day of the trips changed: a route's days decide which route trips are switched on. */
+    public function updatedDate(): void
+    {
+        if ($this->planMode === 'route') {
+            $this->replanRoutes();
+        }
+    }
+
+    public function replanRoutes(): void
+    {
+        if (! $this->routesOn()) {
+            return;
+        }
+        $plan = RoutePlan::build($this->city(), (int) Auth::user()->warehouse_id, Carbon::parse($this->date ?: today()));
+        $this->routeTrips = $plan['trips'];
+        $this->routeNone = $plan['none'];
+    }
+
+    public function toggleRouteTrip(int $i): void
+    {
+        if (isset($this->routeTrips[$i]) && empty($this->routeTrips[$i]['madeAs'])) {
+            $this->routeTrips[$i]['on'] = ! $this->routeTrips[$i]['on'];
+        }
+    }
+
+    /** Truck button of a route trip: free trucks not on another route trip, then trucks still out, then no truck. */
+    public function cycleRouteTruck(int $i): void
+    {
+        if (! isset($this->routeTrips[$i]) || ! empty($this->routeTrips[$i]['madeAs'])) {
+            return;
+        }
+        $trucks = $this->city()->trucks();
+        $used = collect($this->routeTrips)->except($i)->where('on', true)->pluck('truck_id')->filter()->all();
+        $options = $trucks->where('state', 'free')->reject(fn ($t) => in_array($t['id'], $used, true))->pluck('id')
+            ->merge($trucks->where('state', 'busy')->pluck('id'))->push(null)->values();
+        $at = $options->search($this->routeTrips[$i]['truck_id'], true);
+        $n = ($at === false ? -1 : $at) + 1;
+        $next = $options->has($n) ? $options[$n] : $options[0];
+        $this->routeTrips[$i]['truck_id'] = $next;
+        $this->routeTrips[$i]['cap'] = $next ? ($trucks->firstWhere('id', $next)['capacity'] ?? CityTrips::DEFAULT_CAPACITY) : CityTrips::DEFAULT_CAPACITY;
+        $this->routeTrips = RoutePlan::suggest($this->routeTrips);
+    }
+
+    /** "Put it on Laguna": a route that is not on today's days goes on another route's trip with room. */
+    public function mergeRouteTrip(int $i): void
+    {
+        $j = $this->routeTrips[$i]['mergeInto'] ?? null;
+        if ($j !== null) {
+            $this->routeTrips = RoutePlan::merge($this->routeTrips, $i, (int) $j);
+        }
+    }
+
+    public function createRouteTrip(int $i): void
+    {
+        $this->makeRouteTrips([$i]);
+    }
+
+    public function createRouteAll(): void
+    {
+        $this->makeRouteTrips(collect($this->routeTrips)->filter(fn ($t) => $t['on'] && empty($t['madeAs']))->keys()->all());
+    }
+
+    protected function makeRouteTrips(array $idx): void
+    {
+        if (! $this->routesOn()) {
+            return;
+        }
+        $date = Carbon::parse($this->date ?: today());
+        $n = 0;
+        foreach ($idx as $i) {
+            $t = $this->routeTrips[$i] ?? null;
+            if (! $t || ! empty($t['madeAs']) || ! $t['cities']) {
+                continue;
+            }
+            try {
+                $m = $this->city()->createRouteTrip($t, $date, (int) $t['route']);
+            } catch (\Throwable $e) {
+                report($e);
+                Notification::make()->title('Could not create '.$t['name'])->body($e->getMessage())->danger()->send();
+
+                continue;
+            }
+            $this->routeTrips[$i]['madeAs'] = $m + ['boxes' => Tripinvoice::where('deliverylog_id', $m['id'])->count()];
+            $this->routeTrips[$i]['on'] = false;
+            $n++;
+        }
+        if ($n) {
+            Notification::make()->title($n === 1 ? 'Trip '.collect($this->routeTrips)->pluck('madeAs')->filter()->last()['number'].' created with its boxes' : $n.' trips created, each with its route')->success()->send();
+        }
+        $this->cityMemo = null;
+    }
+
     /** Create every trip switched on (Create all). */
     public function create(): void
     {
@@ -463,6 +588,10 @@ class PlanTripsPage extends Page
             'hubBoxes' => collect($this->hubPlan)->sum('boxes'),
             'directBoxes' => $places->reject(fn ($p) => $p['unclear'])->sum('boxes'),
             'hubColors' => ['#1d6fb8', '#c97a00', '#17895e', '#7a4fd6', '#c2410c', '#0e7490'],
+            'routesOn' => $this->routesOn(),
+            'routeCards' => collect($this->routeTrips)->map(fn ($t, $i) => $t + ['i' => $i, 'truck' => $t['truck_id'] ? ($byId[$t['truck_id']] ?? null) : null,
+                'pct' => $t['cap'] ? min(100, (int) round($t['load'] / $t['cap'] * 100)) : 0]),
+            'routesUrl' => class_exists(\App\Filament\Warehouse\Pages\Routes::class) && Filament::getCurrentPanel()?->getId() === 'warehouse' ? \App\Filament\Warehouse\Pages\Routes::getUrl() : null,
         ];
     }
 }

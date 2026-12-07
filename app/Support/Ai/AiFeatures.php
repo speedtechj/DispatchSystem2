@@ -27,6 +27,7 @@ class AiFeatures
         'conn_map' => ['Status mapping with AI', 'In Settings → Consolidator connections → Status mapping, "✨ Suggest with AI" reads the consolidator\'s own status names and picks the best one for each of our events. You still check them and press Save.', 'Admin', true],
         'conn_why' => ['Outbox: why is it waiting?', 'In the Outbox, "Why?" on a status that waits, was refused or was not found explains in plain words what happened and what to do next.', 'Admin', true],
         'conn_explain' => ['Connector: Explain', 'On a consolidator\'s connector, ✨ Explain on its Health page and Audit log answers in plain words, with this key and this monthly limit (their staff never see the key). Connectors learn it at their next hourly hello.', 'Consolidator connectors', true],
+        'sort_ai' => ['Sort to trips helper', 'In Warehouse › Sort to trips: reads the address of a box that is on no route and says which route it most likely belongs to, and writes the end-of-sort note (what went well, what is missing, what to do tomorrow). The office approves every change; the scan itself is always decided by the routes.', 'Warehouse · Scan app', true],
         'customer_chat' => ['Customer chat', 'A public page where receivers type their box number and ask questions. Answers come from tracking; anything else goes to staff.', 'Receivers · Admin · Partner hub', true],
     ];
 

@@ -131,6 +131,7 @@ class Menu
             'Pages\\PlanTrips' => ['Trips', null, 0],
             'Pages\\NewBoxes' => ['Trips', null, 0],
             'Pages\\Routes' => ['Trips', 'Delivery routes', 0],
+            'Pages\\SortLive' => ['Trips', 'Sort to trips', 1],
             'Pages\\Picking' => ['Trips', null, 1],
             'Pages\\Redelivery' => ['Trips', null, 1],
             'Pages\\AddressesToCheck' => ['Trips', null, 2],

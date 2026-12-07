@@ -1,0 +1,211 @@
+<?php
+
+use App\Filament\Scan\Pages\ScanApp;
+use App\Filament\Scan\Pages\SortTrips;
+use App\Filament\Warehouse\Pages\PlanTrips;
+use App\Filament\Warehouse\Pages\SortLive;
+use App\Models\Deliverylog;
+use App\Models\Invoice;
+use App\Models\Tripinvoice;
+use App\Models\Truck;
+use App\Models\User;
+use App\Models\Warehouse;
+use App\Models\Warehouses\SortScan;
+use App\Models\Warehouses\WarehouseRoute;
+use App\Services\TripAssignment;
+use App\Support\Warehouses\RoutePlan;
+use App\Support\Warehouses\Routes;
+use App\Support\Warehouses\SortAi;
+use App\Support\Warehouses\Sorter;
+use Database\Seeders\DemoSeeder;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->seed(DemoSeeder::class);
+    Routes::forget();
+    Cache::flush();
+    $this->wh = Warehouse::firstOrFail();
+    $this->user = User::where('email', 'warehouse@example.com')->firstOrFail();
+    $this->user->forceFill(['warehouse_id' => $this->wh->id])->save();
+    $this->actingAs($this->user);
+    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Invoice::query()->update(['is_assigned' => true]);
+    Truck::query()->update(['is_assigned' => false, 'is_active' => true]);
+    DB::table('hub_areas')->delete();
+    $trucks = Truck::where('logistichub_id', $this->user->logistichub_id)->orderBy('id')->get();
+    $this->t1 = $trucks[0];
+    $this->t2 = $trucks[1] ?? $trucks[0];
+    $base = Invoice::firstOrFail();
+    $n = 0;
+    $this->box = function (string $prov, string $city, ?string $no = null, array $more = []) use ($base, &$n) {
+        $n++;
+        $i = $base->replicate();
+        $i->forceFill(array_merge(['invoice' => $no ?? 'S'.str_pad((string) $n, 5, '0', STR_PAD_LEFT), 'receiver_province' => $prov, 'receiver_city' => $city, 'is_verified' => true,
+            'is_assigned' => false, 'wh_is_assigned' => false, 'is_delivered' => false, 'warehouse_id' => $this->wh->id, 'boxtype' => 'Regular',
+            'receiver_name' => 'Customer '.$n, 'receiver_mobile_no' => '0917'.str_pad((string) $n, 7, '0', STR_PAD_LEFT), 'set_key' => null], $more))->save();
+
+        return $i->fresh();
+    };
+    $this->south = Routes::save($this->wh->id, null, ['name' => 'MM-South', 'color' => '#2fb36b', 'days' => [], 'truck_id' => $this->t1->id], $this->user);
+    $this->cav = Routes::save($this->wh->id, null, ['name' => 'Cavite', 'color' => '#f59e0b', 'days' => [], 'truck_id' => $this->t2->id], $this->user);
+    $off = collect(Routes::DAYS)->keys()->reject(fn ($d) => $d === strtolower(today()->format('D')))->values()->all();
+    $this->bat = Routes::save($this->wh->id, null, ['name' => 'Batangas', 'color' => '#0ea5a4', 'days' => array_slice($off, 0, 2), 'truck_id' => null], $this->user);
+    Routes::setPlace($this->wh->id, $this->south->id, 'Metro Manila', 'Parañaque', true, $this->user);
+    Routes::setPlace($this->wh->id, $this->south->id, 'Metro Manila', 'Pasay', true, $this->user);
+    Routes::setPlace($this->wh->id, $this->cav->id, 'Cavite', null, true, $this->user);
+    Routes::setPlace($this->wh->id, $this->bat->id, 'Batangas', 'Lipa', true, $this->user);
+    Routes::forget();
+});
+
+it('plans Direct by route on Plan trips: one trip per route, off-day routes switched off with a suggestion, and creates trips with their route', function () {
+    foreach (range(1, 3) as $i) {
+        ($this->box)('Metro Manila', 'Parañaque');
+    }
+    ($this->box)('Metro Manila', 'Pasay');
+    ($this->box)('Cavite', 'Bacoor');
+    ($this->box)('Cavite', 'Imus');
+    ($this->box)('Batangas', 'Lipa');
+    ($this->box)('Laguna', 'Calamba'); // no route
+
+    $page = Livewire::test(PlanTrips::class)->assertSee('By route')->assertSet('planMode', 'route')
+        ->assertSee('MM-South')->assertSee('Cavite')->assertSee('Not a day of this route')->assertSee('No route · 1 box');
+    $trips = collect($page->get('routeTrips'));
+    $south = $trips->firstWhere('route', $this->south->id);
+    $bat = $trips->firstWhere('route', $this->bat->id);
+    expect($south['boxes'])->toBe(4)->and($south['on'])->toBeTrue()->and($south['truck_id'])->toBe($this->t1->id)
+        ->and($bat['on'])->toBeFalse()->and($bat['mergeInto'])->not->toBeNull();
+
+    $page->call('mergeRouteTrip', $trips->search(fn ($t) => $t['route'] === $this->bat->id));
+    expect(collect($page->get('routeTrips'))->pluck('name')->join('|'))->toContain(' + Batangas');
+
+    $page->call('createRouteAll')->assertHasNoErrors();
+    $made = Deliverylog::whereNotNull('route_id')->get();
+    expect($made)->toHaveCount(2)->and($made->pluck('route_id')->sort()->values()->all())->toBe([$this->south->id, $this->cav->id])
+        ->and(Tripinvoice::where('deliverylog_id', $made->firstWhere('route_id', $this->south->id)->id)->count())->toBe(5) // 4 + Lipa (Batangas put on MM-South)
+        ->and(Invoice::where('receiver_city', 'Lipa')->value('is_assigned'))->toBeTruthy()
+        ->and(Invoice::where('receiver_city', 'Calamba')->value('is_assigned'))->toBeFalsy();
+
+    $page->call('setPlanMode', 'ai')->assertSet('planMode', 'ai');
+    expect(RoutePlan::byRoute($this->wh->id))->toBeFalse();
+});
+
+it('splits a route that is bigger than its truck', function () {
+    $this->t1->forceFill(['capacity' => 2, 'reserve_pct' => 0])->save();
+    ($this->box)('Metro Manila', 'Parañaque');
+    ($this->box)('Metro Manila', 'Parañaque');
+    ($this->box)('Metro Manila', 'Pasay');
+    $page = Livewire::test(PlanTrips::class);
+    $south = collect($page->get('routeTrips'))->where('route', $this->south->id)->values();
+    expect($south)->toHaveCount(2)->and($south[0]['name'])->toBe('MM-South · 1/2')->and($south[0]['split'])->toBeTrue();
+});
+
+function routeTrip(object $t, int $routeId, ?int $truckId): Deliverylog
+{
+    return Deliverylog::create(['trip_day' => 1, 'eta' => today()->addDay(), 'departure_date' => today(), 'logistichub_id' => $t->user->logistichub_id,
+        'assigned_to' => $t->user->logistichub_id, 'user_id' => $t->user->id, 'made_by' => 'manual', 'route_id' => $routeId, 'truck_id' => $truckId]);
+}
+
+it('sorts a scanned box onto the trip of its route, and refuses the rest', function () {
+    $a = routeTrip($this, $this->south->id, $this->t1->id);
+    $b = routeTrip($this, $this->cav->id, $this->t2->id);
+    $ids = Sorter::select($this->user, [$a->id, $b->id]);
+    $p = ($this->box)('NCR', 'Paranaque City', 'SRT001');
+    ($this->box)('Cavite', 'Bacoor', 'SRT002');
+    ($this->box)('Batangas', 'Lipa', 'SRT003');
+    ($this->box)('Laguna', 'Calamba', 'SRT004');
+    $other = routeTrip($this, $this->south->id, null);
+    $on = ($this->box)('Metro Manila', 'Pasay', 'SRT005');
+    app(TripAssignment::class)->addToDeliveryTrip($other, [$on]);
+
+    $r = Sorter::scan($this->user, $ids, 'srt001');
+    expect($r['kind'])->toBe('ok')->and($r['big'])->toBe('➜ DOCK 1 · MM-South')->and($r['trip'])->toBe($a->id)
+        ->and(Tripinvoice::where('deliverylog_id', $a->id)->where('invoice_id', $p->id)->exists())->toBeTrue();
+    expect(Sorter::scan($this->user, $ids, 'SRT002')['big'])->toBe('➜ DOCK 2 · Cavite')
+        ->and(Sorter::scan($this->user, $ids, 'SRT001')['kind'])->toBe('dup')
+        ->and(Sorter::scan($this->user, $ids, 'SRT003'))->toMatchArray(['kind' => 'wrong_route', 'big' => 'Not for these trips', 'btn' => 'OK, I\'ll put it back'])
+        ->and(Sorter::scan($this->user, $ids, 'SRT004')['kind'])->toBe('no_route')
+        ->and(Sorter::scan($this->user, $ids, 'SRT005')['kind'])->toBe('other_trip')
+        ->and(Sorter::scan($this->user, $ids, 'NOPE1')['kind'])->toBe('unknown');
+
+    // the truck is full: not added
+    $this->t1->forceFill(['capacity' => 1, 'reserve_pct' => 0])->save();
+    ($this->box)('Metro Manila', 'Pasay', 'SRT006');
+    expect(Sorter::scan($this->user, $ids, 'SRT006')['kind'])->toBe('full')
+        ->and(Invoice::where('invoice', 'SRT006')->value('is_assigned'))->toBeFalsy();
+
+    // undo takes the last box back off its trip
+    expect(Sorter::undo($this->user))->toBe('SRT002')
+        ->and(Invoice::where('invoice', 'SRT002')->value('is_assigned'))->toBeFalsy()
+        ->and(SortScan::where('result', 'ok')->whereNotNull('undone_at')->count())->toBe(1);
+});
+
+it('tells the picker about a combo that is not whole, and gives the load order', function () {
+    $a = routeTrip($this, $this->south->id, $this->t1->id);
+    $ids = Sorter::select($this->user, [$a->id]);
+    $same = ['receiver_name' => 'Ana Cruz', 'receiver_mobile_no' => '09170000001'];
+    ($this->box)('Metro Manila', 'Parañaque', 'CMB001', $same);
+    ($this->box)('Metro Manila', 'Parañaque', 'CMB002', $same);
+    ($this->box)('Metro Manila', 'Pasay', 'CMB003');
+    $r = Sorter::scan($this->user, $ids, 'CMB001');
+    expect($r['combo'])->toContain('1 of 2 boxes')->and($r['combo'])->toContain('Find 1 more');
+    expect(Sorter::scan($this->user, $ids, 'CMB002')['combo'])->toContain('all 2 on this truck');
+    Sorter::scan($this->user, $ids, 'CMB003');
+    $order = Sorter::loadOrder($a);
+    expect(collect($order)->pluck('city')->all())->toBe(['Parañaque', 'Pasay'])
+        ->and($order[0]['load'])->toBe(2)->and($order[1]['load'])->toBe(1);
+});
+
+it('runs Sort to trips in the Scan app: pick the trips, scan, NOT ALLOWED blocks until OK, done shows the load order', function () {
+    Filament::setCurrentPanel(Filament::getPanel('scan'));
+    $a = routeTrip($this, $this->south->id, $this->t1->id);
+    $b = routeTrip($this, $this->cav->id, $this->t2->id);
+    ($this->box)('Metro Manila', 'Pasay', 'APP001');
+    ($this->box)('Batangas', 'Lipa', 'APP002');
+    ($this->box)('Cavite', 'Imus', 'APP003');
+
+    Livewire::test(ScanApp::class)->call('loadHome')->assertSee('Sort to trips')->assertSee('Scan any box on top');
+    $page = Livewire::test(SortTrips::class)->assertSee('Which trips are you filling?')->assertSee('MM-South')->assertSee('Dock 1')
+        ->set('tick', [])->call('toggle', $b->id)->call('toggle', $a->id)->call('start')->assertSet('screen', 'scan')->assertSet('picked', [$b->id, $a->id])
+        ->call('sortScan', 'APP001')->assertSee('➜ DOCK 2 · MM-South')->assertDispatched('ds-sort-result', kind: 'ok')
+        ->call('sortScan', 'APP002')->assertSee('NOT ALLOWED')->assertSee('Not for these trips')->assertDispatched('ds-scanner', paused: true)
+        ->call('sortScan', 'APP003'); // blocked until OK
+    expect(Invoice::where('invoice', 'APP003')->value('is_assigned'))->toBeFalsy();
+    $page->call('ok')->call('sortScan', 'APP003')->assertSee('➜ DOCK 1 · Cavite');
+    $page->call('done')->assertSee('Load the trucks in this order')->assertSee('Load Pasay');
+    expect(Sorter::selection($this->user))->toBe([$b->id, $a->id]);
+});
+
+it('shows the office the live view, suggests a route for a no-route box, and writes the end-of-sort note', function () {
+    $a = routeTrip($this, $this->cav->id, $this->t2->id);
+    $ids = Sorter::select($this->user, [$a->id]);
+    ($this->box)('Cavite', 'Silang', 'LIV001');
+    Routes::setPlace($this->wh->id, $this->cav->id, 'Cavite', null, false, $this->user); // Cavite has only its cities now
+    Routes::setPlace($this->wh->id, $this->cav->id, 'Cavite', 'Bacoor', true, $this->user);
+    Routes::forget();
+    expect(Sorter::scan($this->user, $ids, 'LIV001')['kind'])->toBe('no_route');
+    $s = SortAi::routeFor($this->wh->id, 'Cavite', 'Silang');
+    expect($s['route'])->toBe($this->cav->id)->and($s['ai'])->toBeFalse();
+    expect(SortAi::routeFixes($this->wh->id, $this->user->logistichub_id)[0]['city'])->toBe('Silang');
+
+    Livewire::test(SortLive::class)->assertSee('Sort to trips')->assertSee('Trips filling up')->assertSee('Not allowed today')->assertSee('LIV001')
+        ->assertSee('Add Silang to Cavite')->call('addPlace', 'Cavite', 'Silang', $this->cav->id)
+        ->call('writeNote')->assertSee('1 not allowed (1 no route)');
+    Routes::forget();
+    expect(Routes::routeIdFor($this->wh->id, 'Cavite', 'Silang'))->toBe($this->cav->id);
+
+    $sug = SortAi::tripsToOpen($this->user, [Sorter::info($a)], ['x' => 0] + [$this->south->id => 3, $this->cav->id => 2]);
+    expect(collect($sug['missing'])->pluck('name')->all())->toContain('MM-South')->and(collect($sug['open'])->pluck('name')->all())->toContain('Cavite');
+});
+
+it('keeps Sort to trips and By route out of other panels and warehouses without routes', function () {
+    WarehouseRoute::query()->update(['is_active' => false]);
+    Routes::forget();
+    expect(Sorter::allowed($this->user))->toBeFalse();
+    Livewire::test(PlanTrips::class)->assertDontSee('By route');
+});

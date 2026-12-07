@@ -586,6 +586,37 @@ class CityTrips
         return $made;
     }
 
+    /**
+     * Part 56 (board 98 B): one trip of a route. Its cities may be of more provinces (Laguna + Batangas);
+     * the trip keeps its route, and the waiting boxes of its cities go on it now (combos whole, up to the space).
+     *
+     * @param  array{cities: list<array{key: string, province: string, city: string, boxes: int}>, truck_id: ?int, cap?: int, load?: int, why?: string}  $t
+     * @return array{id: int, number: string, truck: ?string}
+     */
+    public function createRouteTrip(array $t, Carbon $date, int $routeId): array
+    {
+        $this->plannerMemo = null; // fresh waiting boxes
+
+        return DB::transaction(function () use ($t, $date, $routeId) {
+            $truck = ! empty($t['truck_id']) ? Truck::whereKey($t['truck_id'])->where('logistichub_id', $this->user->logistichub_id)->where('is_active', true)->lockForUpdate()->first() : null;
+            $trip = Deliverylog::create([
+                'truck_id' => $truck?->id, 'trip_day' => 1, 'eta' => $date->toDateString(), 'departure_date' => $date->toDateString(),
+                'logistichub_id' => $this->user->logistichub_id, 'assigned_to' => $this->user->logistichub_id, 'user_id' => $this->user->id,
+                'plan_why' => Str::limit((string) ($t['why'] ?? ''), 295), 'plan_space' => (int) ($t['load'] ?? 0),
+            ] + (Schema::hasColumn('deliverylogs', 'route_id') ? ['route_id' => $routeId] : []) + $this->madeFields([]));
+            foreach (collect($t['cities'])->unique('key') as $c) {
+                TripCity::create(['deliverylog_id' => $trip->id, 'province' => $c['province'], 'city' => $c['city'], 'city_key' => Str::after($c['key'], '|'), 'planned_boxes' => (int) $c['boxes']]);
+            }
+            $this->fillTrip($trip, collect($t['cities'])->map(fn ($c) => TripFill::cityKey($c['province'], $c['city']))->unique()->all(),
+                (float) ($t['cap'] ?? ($truck ? TruckSpace::usable($truck, self::DEFAULT_CAPACITY) : self::DEFAULT_CAPACITY)));
+            if ($truck && ! $truck->is_assigned) {
+                $truck->update(['is_assigned' => true]);
+            }
+
+            return ['id' => $trip->id, 'number' => (string) $trip->trip_number, 'truck' => $truck?->plate_no];
+        });
+    }
+
     /** A hub's own trips: the boxes of the trip's cities that are at the hub go on it now. */
     protected function createAtHub(array $trips, Carbon $date): array
     {

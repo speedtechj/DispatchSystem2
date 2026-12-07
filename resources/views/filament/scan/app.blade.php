@@ -33,6 +33,12 @@
             @if ($modes)
                 @php
                     $tiles = collect($modes)->map(fn ($m, $key) => $m + ['key' => $key, 'n' => (int) ($waiting[$key] ?? 0)] + \App\Support\ScanModes::look($key));
+                    // Part 57: Sort to trips (warehouse with routes) opens its own screen
+                    if (\App\Support\Warehouses\Sorter::allowed(auth()->user())) {
+                        $sortN = \App\Support\Warehouses\Sorter::openTrips(auth()->user())->count();
+                        $tiles = $tiles->put('sort', ['key' => 'sort', 'label' => 'Sort to trips', 'sub' => 'Scan any box on top · it goes to its trip', 'icon' => 'truck', 'n' => $sortN,
+                            'url' => \App\Filament\Scan\Pages\SortTrips::getUrl(), 'new' => true, 'group' => 'Daily work', 'color' => '#f6be00']);
+                    }
                     $groups = $tiles->groupBy('group');
                     $groupOrder = ['Daily work', 'Between warehouses', 'Port and hubs', 'In the warehouse'];
                     $groups = $groups->sortBy(fn ($g, $name) => array_search($name, $groupOrder, true));
@@ -41,12 +47,21 @@
                     <p class="ds-sa__label">{{ $name }}</p>
                     <div class="ds-sh__grid">
                         @foreach ($group->sortBy(fn ($t) => $homeReady && $t['n'] > 0 ? 0 : 1) as $t)
+                            @if (! empty($t['url']))
+                            <a href="{{ $t['url'] }}" class="ds-sh__tile ds-sh__tile--new" style="--c: {{ $t['color'] }}" wire:key="tile-{{ $t['key'] }}">
+                                <span class="ds-sh__chip">🛣️</span>
+                                <strong>{{ $t['label'] }}</strong>
+                                <small>{{ $t['sub'] }}</small>
+                                <span class="ds-sh__badge is-on">{{ $t['n'] ? $t['n'].' '.\Illuminate\Support\Str::plural('trip', $t['n']) : 'no trip yet' }}</span>
+                            </a>
+                            @else
                             <button type="button" @class(['ds-sh__tile', 'is-done' => $homeReady && ! $t['n']]) style="--c: {{ $t['color'] }}" wire:click="open('{{ $t['key'] }}')" wire:key="tile-{{ $t['key'] }}">
                                 <span class="ds-sh__chip">@include('filament.scan.icon', ['name' => $t['icon']])</span>
                                 <strong>{{ $t['label'] }}</strong>
                                 <small>{{ $t['sub'] }}</small>
                                 <span @class(['ds-sh__badge', 'is-wait' => ! $homeReady, 'is-on' => $homeReady && $t['n']])>{{ ! $homeReady ? '···' : ($t['n'] ? $t['n'].' to do' : '✓') }}</span>
                             </button>
+                            @endif
                         @endforeach
                     </div>
                 @endforeach

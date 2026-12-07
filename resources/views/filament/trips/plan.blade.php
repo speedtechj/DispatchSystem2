@@ -30,6 +30,16 @@
     @if ($tab === 'hubs' && $hubsOn)
         @include('filament.trips.plan-hubs')
     @else
+    @if ($routesOn)
+        {{-- Part 56 (board 98 B): plan Direct by route, or by AI (cities) as before --}}
+        <div class="ds-pr__mode"><span class="ds-fl__seg">
+            <button type="button" wire:click="setPlanMode('route')" @class(['is-on' => $planMode === 'route'])>🛣️ By route</button>
+            <button type="button" wire:click="setPlanMode('ai')" @class(['is-on' => $planMode === 'ai'])>✦ By AI (cities)</button>
+        </span><small>{{ $planMode === 'route' ? 'One trip per route; a route bigger than its truck is split.' : 'The AI fills trucks with nearby cities of one province, whatever the route.' }} Remembered for this warehouse.</small></div>
+    @endif
+    @if ($routesOn && $planMode === 'route')
+        @include('filament.trips.plan-routes')
+    @else
     @if ($aiHidden)
     <p class="ds-cb__card ds-pt__noai">The trips are planned with the system rules: oldest boxes first, nearby cities on one truck. Create this trip and Create all work as usual.</p>
     @else
@@ -193,6 +203,7 @@
             @endif
         </aside>
     </div>
+    @endif
     @endif
 </div>
 </x-filament-panels::page>
