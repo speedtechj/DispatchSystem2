@@ -100,7 +100,7 @@ class SortLive extends Page
         $hub = (int) $u->logistichub_id;
         $open = Sorter::openTrips($u);
         $trips = $open->map(fn (Deliverylog $t) => Sorter::info($t) + ['stops' => Sorter::loadOrder($t)])->values();
-        $today = Sorter::today($hub);
+        $today = Sorter::today($hub, $wh);
         $bad = $today['scans']->whereIn('result', [...Sorter::BAD, 'full'])->take(12)
             ->map(fn ($s) => ['s' => $s, 'route' => $s->result === 'no_route' ? SortAi::routeFor($wh, $s->province, $s->city, $s->invoice?->receiver_address) : null,
                 'into' => $s->route_id ? $trips->firstWhere('route', $s->route_id) : null]);

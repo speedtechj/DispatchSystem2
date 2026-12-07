@@ -40,8 +40,11 @@ class Sorter
     /** Open route trips of the person's warehouse: direct, with a route, not locked, not on the road. */
     public static function openTrips(User $u): Collection
     {
+        // Part 58d: only trips whose route belongs to the user's own warehouse, so two warehouses on one hub never mix
+        $routeIds = \App\Models\Warehouses\WarehouseRoute::where('warehouse_id', (int) $u->warehouse_id)->pluck('id');
+
         return Deliverylog::with('truck')->where('logistichub_id', $u->logistichub_id)->whereColumn('assigned_to', 'logistichub_id')
-            ->whereNotNull('route_id')->where('is_active', true)->where(fn ($q) => $q->where('is_lock', false)->orWhereNull('is_lock'))
+            ->whereIn('route_id', $routeIds)->where('is_active', true)->where(fn ($q) => $q->where('is_lock', false)->orWhereNull('is_lock'))
             ->when(Schema::hasColumn('deliverylogs', 'taken_at'), fn ($q) => $q->whereNull('taken_at'))
             ->orderBy('departure_date')->orderBy('id')->get();
     }
@@ -228,9 +231,9 @@ class Sorter
     }
 
     /** Today's sorting of a warehouse hub: per trip, rejects, combos still missing (the office's live view). */
-    public static function today(int $hubId): array
+    public static function today(int $hubId, ?int $warehouseId = null): array
     {
-        $scans = SortScan::where('logistichub_id', $hubId)->whereDate('created_at', today())->whereNull('undone_at')->latest('id')->get();
+        $scans = SortScan::where('logistichub_id', $hubId)->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))->whereDate('created_at', today())->whereNull('undone_at')->latest('id')->get();
 
         return [
             'scans' => $scans,

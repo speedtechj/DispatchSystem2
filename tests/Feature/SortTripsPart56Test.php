@@ -220,3 +220,19 @@ it('puts Sort to trips as a wide card on top of Daily work so the rest pair up i
         ->and(strpos($daily, 'Sort to trips'))->toBeLessThan(strpos($daily, 'Unload container') ?: PHP_INT_MAX)
         ->and(preg_match('/ds-sh__tile is-wide[^>]*>\s*<span class="ds-sh__chip">.*?<strong>Sort to trips/s', $daily))->toBe(1);
 });
+
+it('shows only trips of the user own warehouse routes when two warehouses share one hub (Part 58d)', function () {
+    $tarlac = $this->wh->replicate();
+    $tarlac->forceFill(['name' => 'Tarlac'])->save();
+    $tarlacUser = $this->user->replicate();
+    $tarlacUser->forceFill(['email' => 'tarlac@example.com', 'warehouse_id' => $tarlac->id])->save();
+    $tc = Routes::save($tarlac->id, null, ['name' => 'Tarlac City', 'color' => '#7c3aed', 'days' => [], 'truck_id' => null], $tarlacUser);
+    Routes::forget();
+
+    $cavTrip = routeTrip($this, $this->south->id, $this->t1->id);
+    $tarTrip = routeTrip($this, $tc->id, $this->t2->id);
+
+    expect(Sorter::openTrips($this->user)->pluck('id')->all())->toBe([$cavTrip->id])
+        ->and(Sorter::openTrips($tarlacUser)->pluck('id')->all())->toBe([$tarTrip->id])
+        ->and(Sorter::select($this->user, [$cavTrip->id, $tarTrip->id]))->toBe([$cavTrip->id]);
+});

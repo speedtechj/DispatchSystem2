@@ -101,7 +101,7 @@ class SortAi
      */
     public static function routeFixes(int $warehouseId, int $hubId): array
     {
-        return SortScan::where('logistichub_id', $hubId)->where('result', 'no_route')->whereNull('undone_at')->where('created_at', '>=', now()->subDays(7))
+        return SortScan::where('logistichub_id', $hubId)->where('warehouse_id', $warehouseId)->where('result', 'no_route')->whereNull('undone_at')->where('created_at', '>=', now()->subDays(7))
             ->get(['province', 'city', 'code'])
             ->groupBy(fn ($s) => Routes::pk($s->province).'|'.Routes::ck($s->city))
             ->reject(fn ($g) => Routes::routeIdFor($warehouseId, $g->first()->province, $g->first()->city)) // fixed already
@@ -118,7 +118,7 @@ class SortAi
      */
     public static function summary(int $warehouseId, int $hubId, array $trips, bool $useAi = false): array
     {
-        $t = Sorter::today($hubId);
+        $t = Sorter::today($hubId, $warehouseId);
         $combos = Sorter::openCombos(collect($trips)->pluck('id')->all());
         $full = collect($trips)->filter(fn ($x) => $x['cap'] && $x['space'] >= $x['cap'])->pluck('name')->all();
         $waiting = Routes::waiting($warehouseId, $hubId);
