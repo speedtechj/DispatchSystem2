@@ -351,7 +351,7 @@
                     @if ($route)
                         <div @class(['ds-sx__tile', 'is-truck' => ($route['kind'] ?? '') === 'truck']) style="--sx: {{ $route['color'] ?? '#1d6fb8' }}">
                             <small>{{ match ($route['kind'] ?? '') { 'truck' => 'Carry this box to', 'wrong' => 'Careful', default => 'Put this box in' } }}</small>
-                            <strong>{{ ($route['kind'] ?? '') === 'truck' ? 'TRUCK' : $route['code'] }}</strong>
+                            <strong @class([\App\Support\Boxes\Sections::codeSize(($route['kind'] ?? '') === 'truck' ? 'TR' : ($route['code'] ?? ''))])>{{ ($route['kind'] ?? '') === 'truck' ? 'TRUCK' : $route['code'] }}</strong>
                             <span>{{ ($route['kind'] ?? '') === 'truck' ? $route['name'].(! empty($route['plate']) ? ' · '.$route['plate'] : '') : $route['name'] }}</span>
                             @if (($route['kind'] ?? '') === 'truck')<em>✓ Already loaded on trip {{ $route['trip'] }}. No need to scan it again.</em>@endif
                             @if (! empty($route['why']))<em>{{ $route['why'] }}</em>@endif
@@ -395,8 +395,39 @@
                     @endif
                     <div class="ds-sa__who">
                         <span>{{ mb_strtoupper(mb_substr($box->receiver_name ?? '?', 0, 2)) }}</span>
-                        <span><strong>{{ \Illuminate\Support\Str::title($box->receiver_name) }}</strong><small>{{ collect([$box->receiver_barangay, $box->receiver_city])->filter()->map(fn ($p) => \Illuminate\Support\Str::title($p))->join(', ') }}</small></span>
+                        <span><strong>{{ \Illuminate\Support\Str::title($box->receiver_name) }}</strong><small>{{ collect([$box->receiver_barangay, $box->receiver_city, $this->mode === 'unload' ? $box->receiver_province : null])->filter()->map(fn ($p) => \Illuminate\Support\Str::title($p))->join(', ') }}</small></span>
                     </div>
+                    @if ($this->mode === 'unload' && \App\Support\Boxes\LabelChecks::ready())
+                        @if ($labelOpen)
+                            <div class="ds-lc" wire:key="lc-{{ $invoiceId }}">
+                                <b>What is different on the box?</b>
+                                <small>System says: {{ \Illuminate\Support\Str::title($box->receiver_name) }} · {{ collect([$box->receiver_city, $box->receiver_province])->filter()->map(fn ($p) => \Illuminate\Support\Str::title($p))->join(', ') ?: 'no city' }}</small>
+                                <span class="ds-lc__kinds">
+                                    @foreach (\App\Models\Boxes\BoxLabelCheck::KINDS as $k => $l)
+                                        <button type="button" wire:click="setLabelKind('{{ $k }}')" @class(['is-on' => $labelKind === $k])>{{ $l }}</button>
+                                    @endforeach
+                                </span>
+                                @if ($labelKind !== 'place')
+                                    <input type="text" wire:model="labelName" placeholder="Name on the box" aria-label="Name on the box">
+                                    @error('labelName')<small class="ds-lc__err">{{ $message }}</small>@enderror
+                                @endif
+                                @if ($labelKind !== 'name')
+                                    <span class="ds-lc__two"><input type="text" wire:model="labelCity" placeholder="City on the box" aria-label="City on the box"><input type="text" wire:model="labelProvince" placeholder="Province on the box" aria-label="Province on the box"></span>
+                                    @error('labelCity')<small class="ds-lc__err">{{ $message }}</small>@enderror
+                                @endif
+                                <small class="ds-lc__hint">Take a photo of the label with the photo buttons below{{ $this->photoRequired() ? ' (required)' : ' (optional)' }}.</small>
+                                <button type="button" class="ds-sa__primary ds-lc__go" wire:click="saveLabel">Put in Check address</button>
+                                <button type="button" class="ds-lc__cancel" wire:click="cancelLabel">Cancel</button>
+                            </div>
+                        @elseif ($labelSent)
+                            <p class="ds-lc__sent">✓ Office told: the label on this box is different.</p>
+                        @else
+                            <button type="button" class="ds-lc__open" wire:click="openLabel">Box says different</button>
+                        @endif
+                    @endif
+                    @if ($needPhoto)
+                        <p @class(['ds-lc__need', 'is-nag' => $photoNag > 0]) wire:key="need-{{ $photoNag }}">📷 A photo of this box is required. Take one, then scan the next box.</p>
+                    @endif
 
                     @if ($this->photosOn())
                         @php($ci = max(0, (int) array_search($condition ?? 'good', $condOrder, true)))
@@ -421,11 +452,11 @@
                                     // Board 68: the photo big first · Retake or Use photo (used by itself after the set seconds)
                                     const said = window.dsPhotoCheck ? await window.dsPhotoCheck(f, { auto: {{ (int) \App\Models\AppSetting::get('photos.auto_use', 3) }} }) : 'use';
                                     this.busy = false;
-                                    if (said === 'use') window.dsPhotos.add(f, this.info());
+                                    if (said === 'use') { window.dsPhotos.add(f, this.info()); $wire.photoQueued(this.inv) }
                                     else this.msg = 'Not saved. Aim and tap Take photo here again.';
                                 },
                                 app() { window.dispatchEvent(new CustomEvent('ds-scanner', { detail: { release: true } })); this.$refs.file.value = ''; this.$refs.file.click() },
-                                picked(e) { const f = e.target.files[0]; if (f) window.dsPhotos.add(f, this.info()) } }">
+                                picked(e) { const f = e.target.files[0]; if (f) { window.dsPhotos.add(f, this.info()); $wire.photoQueued(this.inv) } } }">
                             <input type="file" accept="image/*" capture="environment" x-ref="file" class="hidden" x-on:change="picked($event)">
                             @foreach ($shots as $shot)
                                 <span class="ds-sa__shot" data-ds-photo="{{ $shot->url() }}"><img src="{{ $shot->url() }}" alt="Photo {{ $loop->iteration }}"><b class="is-done">✓</b></span>
@@ -435,10 +466,10 @@
                             </template>
                             <button type="button" class="ds-snap__here" x-on:click="here()" x-bind:disabled="busy">📷 Take photo here</button>
                             <button type="button" class="ds-snap__app" x-on:click="app()">Camera app<small>close-up</small></button>
-                            <p class="ds-snap__note" x-text="msg || (mine().length ? 'Uploads in the back. You can scan the next box now.' : (['damaged', 'wet', 'open'].includes($wire.condition) ? 'Damaged: take a photo. Camera app for a close-up with flash.' : 'Photo optional · Take photo here uses the camera that is already on.'))"></p>
+                            <p class="ds-snap__note" x-text="msg || (mine().length ? 'Uploads in the back. You can scan the next box now.' : (['damaged', 'wet', 'open'].includes($wire.condition) ? 'Damaged: take a photo. Camera app for a close-up with flash.' : (@js((bool) $needPhoto) ? 'Photo required · Take photo here uses the camera that is already on. More photos are fine.' : 'Photo optional · Take photo here uses the camera that is already on.')))"></p>
                         </div>
                     @endif
-                    <button type="button" @class(['ds-sa__primary', 'is-light' => $this->photosOn()]) wire:click="dismiss">Scan next box</button>
+                    <button type="button" @class(['ds-sa__primary', 'is-light' => $this->photosOn() && ! $needPhoto]) wire:click="dismiss">{{ $needPhoto ? 'Take a photo first' : 'Scan next box' }}</button>
                 </div>
             @elseif ($status === 'success' && $route)
                 <div class="ds-sa__sheet is-ok" wire:key="placed-{{ $sessionScans }}">

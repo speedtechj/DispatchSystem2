@@ -5,9 +5,12 @@
             <span class="ds-ws__seg">
                 <button type="button" wire:click="setBy('province')" @class(['is-on' => $by === 'province'])>Province · default</button>
                 <button type="button" wire:click="setBy('city')" @class(['is-on' => $by === 'city'])>City</button>
+                <button type="button" wire:click="setBy('both')" @class(['is-on' => $by === 'both'])>Province and city</button>
             </span></span>
     </div>
-    @if ($by === 'city')
+    @if ($by === 'both')
+        <p class="ds-ws__citynote">Province and city: add provinces, cities, or both to a section. A city always wins over its province, so a Zamboanga City box goes to the section that has Zamboanga City even if another section has Zamboanga del Sur.</p>
+    @elseif ($by === 'city')
         <p class="ds-ws__citynote">City mode: each section lists cities and municipalities, always with their province (San Jose, Nueva Ecija is not San Jose, Batangas). Your province choices are kept: switch back to Province any time.</p>
     @endif
     <div class="ds-ws__top">
@@ -16,36 +19,48 @@
         </label>
         <span class="ds-ws__acts">
             @if ($labelsUrl && count($rows))<x-filament::button tag="a" :href="$labelsUrl" target="_blank" color="gray" icon="heroicon-o-printer">Print QR labels</x-filament::button>@endif
-            <x-filament::button type="button" color="gray" wire:click="addRow" icon="heroicon-o-plus">Add section</x-filament::button>
         </span>
     </div>
 
     <section class="ds-board__panel ds-ws__list">
-        <div @class(['ds-ws__row', 'is-head', 'has-spots' => $spotsOn])><span>Code</span><span>Name</span><span>Kind</span><span>Goes to</span><span>{{ $by === 'city' ? 'Receiver cities and municipalities' : 'Receiver provinces' }}</span>@if ($spotsOn)<span class="ds-ws__new">Spots (optional)</span>@endif<span></span></div>
+        <div @class(['ds-ws__row', 'is-head', 'has-spots' => $spotsOn])><span>Code</span><span>Name</span><span>Kind</span><span>Goes to</span><span>{{ ['city' => 'Receiver cities and municipalities', 'both' => 'Receiver provinces and cities'][$by] ?? 'Receiver provinces' }}</span>@if ($spotsOn)<span class="ds-ws__new">Spots (optional)</span>@endif<span></span></div>
         @forelse ($rows as $i => $r)
             <div @class(['ds-ws__row', 'has-spots' => $spotsOn]) wire:key="sec-{{ $r['id'] ?? 'n'.$i }}">
-                <span class="ds-ws__code" style="--c: {{ $r['color'] }}"><input type="text" wire:model.live.debounce.400ms="rows.{{ $i }}.code" maxlength="8" aria-label="Code">
-                    <select wire:model.live="rows.{{ $i }}.color" aria-label="Color">@foreach ($colors as $c)<option value="{{ $c }}">{{ $c }}</option>@endforeach</select></span>
+                <span @class(['ds-ws__code', 'is-dupe' => isset($dupes[$i])]) style="--c: {{ $r['color'] }}">
+                    <b @class(['ds-ws__badge', \App\Support\Boxes\Sections::codeSize($r['code'])])>{{ $r['code'] ?: '?' }}</b>
+                    <span class="ds-ws__codein"><input type="text" wire:model.live.debounce.400ms="rows.{{ $i }}.code" maxlength="{{ $codeMax }}" aria-label="Code" placeholder="Code"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg></span>
+                    <select wire:model.live="rows.{{ $i }}.color" aria-label="Color">@foreach ($colors as $c)<option value="{{ $c }}">{{ $c }}</option>@endforeach</select>
+                    @if (isset($dupes[$i]))<small class="ds-ws__codeerr">{{ $dupes[$i] }}</small>@endif
+                </span>
                 <input type="text" wire:model="rows.{{ $i }}.name" placeholder="Cebu hub" aria-label="Name">
                 <select wire:model.live="rows.{{ $i }}.kind" aria-label="Kind">@foreach ($kinds as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select>
                 <select wire:model="rows.{{ $i }}.to" aria-label="Goes to">@foreach ($targets as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select>
                 @if ($r['kind'] === 'area')
-                    @php($list = $by === 'city' ? ($r['cities'] ?? []) : ($r['provinces'] ?? []))
                     <span class="ds-ws__places">
-                        <span @class(['ds-ws__field', 'is-open' => $pickRow === $i])>
-                            @foreach ($list as $v)
-                                <span @class(['ds-ws__chip', 'is-city' => $by === 'city'])>{{ $by === 'city' ? '📍 ' : '' }}{{ $v }}<button type="button" wire:click="removePlace({{ $i }}, @js($v))" aria-label="Remove {{ $v }}">✕</button></span>
-                            @endforeach
-                            <button type="button" class="ds-ws__add" wire:click="openPick({{ $i }})">{{ $list ? ($by === 'city' ? '+ add a city' : '+ add a province') : ($by === 'city' ? 'Pick cities…' : 'Pick provinces…') }}</button>
-                        </span>
+                        @foreach ($by === 'both' ? ['provinces', 'cities'] : [$by === 'city' ? 'cities' : 'provinces'] as $lk)
+                            @php($list = $r[$lk] ?? [])
+                            @php($isCity = $lk === 'cities')
+                            @if ($by !== 'both' || $list || $lk === 'provinces' || ($pickRow === $i && $pickKind === 'cities'))
+                            <span @class(['ds-ws__field', 'is-open' => $pickRow === $i && ($by !== 'both' || $pickKind === $lk)])>
+                                @if ($by === 'both')<small class="ds-ws__lk">{{ $isCity ? 'Cities' : 'Provinces' }}</small>@endif
+                                @foreach ($list as $v)
+                                    <span @class(['ds-ws__chip', 'is-city' => $isCity])>{{ $isCity ? '📍 ' : '' }}{{ $v }}<button type="button" wire:click="removePlace({{ $i }}, @js($v), '{{ $lk }}')" aria-label="Remove {{ $v }}">✕</button></span>
+                                @endforeach
+                                <button type="button" class="ds-ws__add" wire:click="openPick({{ $i }}, '{{ $lk }}')">{{ $list ? ($isCity ? '+ add a city' : '+ add a province') : ($isCity ? 'Pick cities…' : 'Pick provinces…') }}</button>
+                            </span>
+                            @endif
+                        @endforeach
+                        @if ($by === 'both' && empty($r['cities']) && ! ($pickRow === $i && $pickKind === 'cities'))
+                            <button type="button" class="ds-ws__add ds-ws__addcity" wire:click="openPick({{ $i }}, 'cities')">+ City</button>
+                        @endif
                         @if ($pickRow === $i)
                             <span class="ds-ws__pop">
-                                <input type="text" wire:model.live.debounce.250ms="pickQ" placeholder="{{ $by === 'city' ? 'Type to search: san jose…' : 'Type to search: nue…' }}" aria-label="Search" autofocus>
+                                <input type="text" wire:model.live.debounce.250ms="pickQ" placeholder="{{ ($by === 'city' || ($by === 'both' && $pickKind === 'cities')) ? 'Type to search: san jose…' : 'Type to search: nue…' }}" aria-label="Search" autofocus>
                                 <span class="ds-ws__opts">
                                     @forelse ($options as $o)
                                         <button type="button" wire:click="addPlace(@js($o['value']))"><b>{{ $o['value'] }}</b>@if ($o['in'])<small>In Section {{ $o['in'] }} · pick to move it here</small>@endif</button>
                                     @empty
-                                        <small class="ds-ws__none">{{ $by === 'city' ? 'No city with that name.' : 'No province with that name.' }}</small>
+                                        <small class="ds-ws__none">{{ ($by === 'city' || ($by === 'both' && $pickKind === 'cities')) ? 'No city with that name.' : 'No province with that name.' }}</small>
                                     @endforelse
                                 </span>
                                 <button type="button" class="ds-ws__done" wire:click="closePick">Done</button>
@@ -53,7 +68,7 @@
                         @endif
                     </span>
                 @else
-                    <small class="ds-ws__muted">{{ $r['kind'] === 'check' ? 'Boxes with no '.($by === 'city' ? 'city' : 'province').', or one no section has.' : 'Boxes coming back from the hubs.' }}</small>
+                    <small class="ds-ws__muted">{{ $r['kind'] === 'check' ? 'Boxes with no '.(['city' => 'city', 'both' => 'city or province'][$by] ?? 'province').', or one no section has.' : 'Boxes coming back from the hubs.' }}</small>
                 @endif
                 @if ($spotsOn)
                     <span class="ds-ws__spots">
@@ -71,6 +86,13 @@
                 <x-filament::button type="button" wire:click="suggest">Start with one section per hub</x-filament::button>
             </div>
         @endforelse
+        <div class="ds-ws__newrow">
+            <b>New section</b>
+            <label><small>Code</small><input type="text" wire:model="newCode" maxlength="{{ $codeMax }}" placeholder="e.g. DV" aria-label="New section code" wire:keydown.enter.prevent="addRow"></label>
+            <label class="is-name"><small>Name</small><input type="text" wire:model="newName" placeholder="e.g. Davao area" aria-label="New section name" wire:keydown.enter.prevent="addRow"></label>
+            <x-filament::button type="button" color="gray" wire:click="addRow" icon="heroicon-o-plus">Add section</x-filament::button>
+            @error('newCode')<small class="ds-ws__codeerr">{{ $message }}</small>@enderror
+        </div>
         @error('rows')<p class="ds-ws__err">{{ $message }}</p>@enderror
         @foreach ($errors->get('rows.*') as $msgs)<p class="ds-ws__err">{{ $msgs[0] }}</p>@break @endforeach
     </section>
@@ -82,9 +104,17 @@
             <label class="ds-ws__toggle is-new"><input type="checkbox" wire:model.live="spotsOn"><span><b>Use spots inside sections (C1, C2…) <em class="ds-ws__newpill">new</em></b><small>{{ $spotsOn ? 'On: switch spots on for the sections that have racks (Spots column). At unload the crew scans the spot’s QR, taps it, or presses Skip.' : 'Off: sections only, like today.' }}</small></span></label>
             <p class="ds-ws__muted">Start with this off, for speed. Switch it on if boxes are often not where the system says.</p>
         </section>
+        <section class="ds-board__panel ds-ws__box ds-ws__try">
+            <h3>Try an address</h3>
+            <p class="ds-ws__muted">Which section a box goes to, with the sections on this page (saved or not).</p>
+            <span class="ds-ws__tryin"><input type="text" wire:model.live.debounce.400ms="tryCity" placeholder="City, e.g. Zamboanga City" aria-label="City"><input type="text" wire:model.live.debounce.400ms="tryProvince" placeholder="Province, e.g. Zamboanga del Sur" aria-label="Province"></span>
+            @if ($try)
+                <span class="ds-ws__tryout" style="--c: {{ $try['color'] }}"><b @class(['ds-ws__badge', \App\Support\Boxes\Sections::codeSize($try['code'])])>{{ $try['code'] }}</b><span><strong>{{ $try['name'] }}</strong><small>{{ $try['why'] }}</small></span></span>
+            @endif
+        </section>
         <section class="ds-board__panel ds-ws__box">
             <h3>How it works</h3>
-            <p class="ds-ws__muted">At unload the Scan app shows the section for each box, from the receiver's {{ $by === 'city' ? 'city' : 'province' }}, and keeps a customer's boxes together ("box 2 of 3"). A box with no {{ $by === 'city' ? 'city' : 'province' }}, or one no section has, goes to <b>Check address</b>. Boxes for another warehouse can go straight onto a waiting truck.</p>
+            <p class="ds-ws__muted">At unload the Scan app shows the section for each box, from the receiver's {{ ['city' => 'city', 'both' => 'city (or else its province)'][$by] ?? 'province' }}, and keeps a customer's boxes together ("box 2 of 3"). A box with no {{ ['city' => 'city', 'both' => 'city or province'][$by] ?? 'province' }}, or one no section has, goes to <b>Check address</b>. Boxes for another warehouse can go straight onto a waiting truck.</p>
             <p class="ds-ws__muted ds-ws__spotnote"><b>Spots:</b> only in the sections where you switch them on. At unload the crew scans the spot’s QR, taps it, or presses Skip; a box with no spot is still in its section.</p>
         </section>
     </div>

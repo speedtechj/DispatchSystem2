@@ -116,6 +116,26 @@ class ScanApp extends Page
 
     public string $note = '';
 
+    /** Part 61: the box (invoice id) that still needs its photo before the next scan (Photo settings → Required). */
+    public ?int $needPhoto = null;
+
+    /** Part 61: a number per refused scan, so the "take a photo first" warning shows again. */
+    public int $photoNag = 0;
+
+    /** Part 61: "Box says different" sheet. */
+    public bool $labelOpen = false;
+
+    /** The office was told about the box on the card. */
+    public bool $labelSent = false;
+
+    public string $labelKind = 'place';
+
+    public string $labelName = '';
+
+    public string $labelCity = '';
+
+    public string $labelProvince = '';
+
     /** @var TemporaryUploadedFile|null */
     public $boxPhoto = null;
 
@@ -361,12 +381,108 @@ class ScanApp extends Page
 
     public function dismiss(): void
     {
+        if ($this->photoMissing()) {
+            $this->photoNag++;
+            $this->dispatch('scan-app-result', status: 'danger');
+
+            return;
+        }
         $this->clearResult();
+    }
+
+    // ------------------------------------------------------------------ Part 61: required photo
+
+    public function photoRequired(): bool
+    {
+        $step = $this->photoStep();
+
+        return $step !== null && PhotoSetting::current()->requires($step);
+    }
+
+    /** The box on the card still has no photo, and Photo settings say one is required. */
+    public function photoMissing(): bool
+    {
+        if (! $this->needPhoto) {
+            return false;
+        }
+        $step = $this->photoStep();
+        if ($step && BoxPhoto::where('invoice_id', $this->needPhoto)->where('step', $step)->where('created_at', '>=', now()->subHours(12))->exists()) {
+            $this->needPhoto = null;
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /** The phone queued a photo of this box (it uploads in the back): the next box can be scanned. */
+    public function photoQueued(int $invoiceId): void
+    {
+        if ($this->needPhoto === $invoiceId) {
+            $this->needPhoto = null;
+        }
+    }
+
+    // ------------------------------------------------------------------ Part 61: Box says different
+
+    public function openLabel(): void
+    {
+        if ($this->mode !== 'unload' || $this->status !== 'success' || ! $this->invoiceId || ! \App\Support\Boxes\LabelChecks::ready()) {
+            return;
+        }
+        $this->labelOpen = true;
+        $this->labelKind = 'place';
+        $this->labelName = '';
+        $this->labelCity = '';
+        $this->labelProvince = '';
+        $this->resetErrorBag();
+        $this->dispatch('ds-scanner', paused: true);
+    }
+
+    public function cancelLabel(): void
+    {
+        $this->labelOpen = false;
+        $this->dispatch('ds-scanner', paused: false);
+    }
+
+    public function setLabelKind(string $kind): void
+    {
+        $this->labelKind = in_array($kind, ['name', 'place', 'both'], true) ? $kind : 'place';
+    }
+
+    public function saveLabel(): void
+    {
+        $box = $this->labelOpen && $this->invoiceId ? Invoice::find($this->invoiceId) : null;
+        if (! $box) {
+            $this->labelOpen = false;
+
+            return;
+        }
+        $name = $this->labelKind !== 'place';
+        $place = $this->labelKind !== 'name';
+        $this->validate([
+            'labelName' => $name ? 'required|string|max:120' : 'nullable',
+            'labelCity' => $place ? 'required_without:labelProvince|nullable|string|max:120' : 'nullable',
+            'labelProvince' => $place ? 'required_without:labelCity|nullable|string|max:120' : 'nullable',
+        ], [
+            'labelName.required' => 'Type the name on the box.',
+            'labelCity.required_without' => 'Type the city or the province on the box.',
+            'labelProvince.required_without' => 'Type the city or the province on the box.',
+        ]);
+        [$row, $sec] = \App\Support\Boxes\LabelChecks::report($box, $this->labelKind, $this->labelName, $this->labelCity, $this->labelProvince, Auth::user());
+        $this->labelOpen = false;
+        $this->labelSent = true;
+        $this->route = $sec
+            ? ['kind' => 'area', 'code' => $sec->code, 'name' => $sec->name, 'color' => $sec->color, 'why' => 'Box says '.\App\Support\Boxes\LabelChecks::saysText($row).($row->boxes > 1 ? ' · the other '.($row->boxes - 1).' '.str('box')->plural($row->boxes - 1).' with this number also go here' : '').' · office told']
+            : null;
+        $this->message = 'Box says different · office told';
+        $this->dispatch('ds-scanner', paused: false);
+        $this->dispatch('scan-app-result', status: 'warning');
     }
 
     protected function clearResult(): void
     {
-        $this->reset('status', 'message', 'invoiceId', 'missing', 'condition', 'note', 'boxPhoto', 'early', 'spot', 'route', 'setInfo', 'wrongHub', 'bypass', 'hubTrip', 'pickResult', 'which');
+        $this->reset('status', 'message', 'invoiceId', 'missing', 'condition', 'note', 'boxPhoto', 'early', 'spot', 'route', 'setInfo', 'wrongHub', 'bypass', 'hubTrip', 'pickResult', 'which', 'needPhoto', 'labelOpen', 'labelSent');
     }
 
     /** Board 58: two boxes with the scanned number still to do: ['code' => …, 'options' => [id, name, place, sender]]. */
@@ -595,6 +711,14 @@ class ScanApp extends Page
         if (! $station || ! $this->choice || $this->screen !== 'scan') {
             return;
         }
+        // Part 61: a photo is required, and the box on the card has none yet
+        if ($this->photoMissing()) {
+            $this->photoNag++;
+            $this->dispatch('scan-app-result', status: 'danger');
+
+            return;
+        }
+        $this->labelOpen = false;
         // load anyway after a pick: the same box again, not a new Which one?
         $pin ??= $force ? $this->boxShown(\App\Support\InvoiceLookup::normalize($code)) : null;
 
@@ -631,6 +755,7 @@ class ScanApp extends Page
         }
 
         if ($this->status === 'success') {
+            $this->needPhoto = $this->invoiceId && $this->photoRequired() ? $this->invoiceId : null;
             if ($this->invoiceId && $this->photosOn()) {
                 // photos of this box may be sent in the back (ScanPhotoController) for a while
                 $ok = collect(session('scan-app.photo-ok', []))->filter(fn ($v) => ($v['at'] ?? 0) > now()->subHours(2)->timestamp)->take(-40)->all();
@@ -678,6 +803,7 @@ class ScanApp extends Page
         $station = $this->station();
         BoxPhotos::store($this->boxPhoto, $station->photoStep(), $invoice, $station->photoContext(), Auth::user(), $this->condition, $this->note ?: null);
         $this->reset('boxPhoto');
+        $this->photoQueued($invoice->id);
     }
 
     /** Photos of the last box at this step. */

@@ -102,8 +102,19 @@ class Sorter
      */
     public static function scan(User $u, array $ids, string $code): array
     {
+        // Part 60: this scan writes its own Box history event; the model hooks stay quiet meanwhile
+        \App\Support\Boxes\BoxEvents::$quiet = true;
+        try {
+            return static::scanBox($u, $ids, $code);
+        } finally {
+            \App\Support\Boxes\BoxEvents::$quiet = false;
+        }
+    }
+
+    protected static function scanBox(User $u, array $ids, string $code): array
+    {
         $code = Str::upper(trim($code));
-        $out = fn (string $kind, string $big, string $sub, array $more = []) => static::record($u, $code, $kind, $more) + ['kind' => $kind, 'code' => $code, 'big' => $big, 'sub' => $sub,
+        $out = fn (string $kind, string $big, string $sub, array $more = []) => static::record($u, $code, $kind, $more + ['big' => $big, 'sub' => $sub]) + ['kind' => $kind, 'code' => $code, 'big' => $big, 'sub' => $sub,
             'combo' => $more['combo'] ?? null, 'btn' => $more['btn'] ?? 'OK, scan next', 'dock' => $more['dock'] ?? null, 'color' => $more['color'] ?? null, 'trip' => $more['trip'] ?? null];
         if ($code === '') {
             return $out('unknown', 'Box not found', 'Scan the box sticker or type its number.', ['btn' => 'OK']);
@@ -196,6 +207,8 @@ class Sorter
             app(TripAssignment::class)->removeFromDeliveryTrip($ti);
         }
         $last->update(['undone_at' => now()]);
+        \App\Support\Boxes\BoxEvents::log($last->invoice_id, 'undo', 'Sort undone', ['user' => $u, 'code' => $last->code, 'result' => 'warn', 'ref_type' => 'trip', 'ref_id' => $last->deliverylog_id,
+            'detail' => 'Taken off '.($ti?->deliverylog?->trip_number ? 'trip '.$ti->deliverylog->trip_number : 'the trip')]);
 
         return $last->code;
     }
@@ -205,6 +218,11 @@ class Sorter
         SortScan::create(['user_id' => $u->id, 'warehouse_id' => $u->warehouse_id, 'logistichub_id' => $u->logistichub_id, 'invoice_id' => $more['invoice'] ?? null,
             'code' => Str::limit($code, 60, ''), 'deliverylog_id' => $more['trip'] ?? null, 'route_id' => $more['route'] ?? null, 'result' => $kind,
             'province' => isset($more['province']) ? Str::limit((string) $more['province'], 120, '') : null, 'city' => isset($more['city']) ? Str::limit((string) $more['city'], 120, '') : null]);
+        if ($code !== '') {
+            $ok = $kind === 'ok';
+            \App\Support\Boxes\BoxEvents::log($more['invoice'] ?? null, 'sort', $ok ? 'Sorted to '.ltrim((string) ($more['big'] ?? ''), '➜ ') : 'Sort refused · '.($more['big'] ?? $kind),
+                ['user' => $u, 'code' => $code, 'result' => $ok ? 'ok' : (in_array($kind, ['full', 'dup'], true) ? 'warn' : 'bad'), 'detail' => $more['sub'] ?? null, 'ref_type' => isset($more['trip']) ? 'trip' : null, 'ref_id' => $more['trip'] ?? null]);
+        }
 
         return [];
     }

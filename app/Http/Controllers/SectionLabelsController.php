@@ -24,7 +24,7 @@ class SectionLabelsController extends Controller
             ->map(function (WhSection $s) {
                 $svg = (new DNS2D)->getBarcodeSVG($s->qrText(), 'QRCODE,M', 10, 10, '#0b1620');
 
-                return ['code' => $s->code, 'name' => $s->name ?: $s->goesTo(), 'color' => $s->color, 'provinces' => implode(', ', (array) $s->provinces),
+                return ['code' => $s->code, 'name' => $s->name ?: $s->goesTo(), 'color' => $s->color, 'provinces' => implode(', ', array_merge((array) $s->provinces, (array) $s->cities)),
                     'qr' => preg_replace('/<desc>.*?<\/desc>/s', '', preg_replace('/^.*?(<svg)/s', '$1', $svg))];
             });
 

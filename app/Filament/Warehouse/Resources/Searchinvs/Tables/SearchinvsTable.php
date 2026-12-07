@@ -216,6 +216,13 @@ class SearchinvsTable
                     ),
             ])->deferFilters(false)
             ->recordActions([
+                // Part 60: the box's whole trip, every scan and who did it
+                Action::make('history')
+                    ->label('History')
+                    ->icon('heroicon-o-clock')
+                    ->color('gray')
+                    ->visible(fn () => \App\Support\Boxes\BoxEvents::ready())
+                    ->url(fn ($record) => \App\Filament\Warehouse\Pages\BoxHistory::getUrl(['code' => $record->invoice, 'box' => $record->id])),
                 Action::make('photos')
                     ->label('Photos')
                     ->icon('heroicon-o-photo')

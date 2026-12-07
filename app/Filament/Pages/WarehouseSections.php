@@ -44,8 +44,24 @@ class WarehouseSections extends Page
 
     public bool $labelScan = false;
 
-    /** Sections by "province" (default) or "city" (board 50b). */
+    /** Sections by "province" (default), "city" (board 50b) or "both" (Part 59: a city wins over its province). */
     public string $by = 'province';
+
+    /** In "both": which list of the open row is being picked, provinces or cities. */
+    public string $pickKind = 'provinces';
+
+    /** Part 59: the new section, typed by the user (code first). */
+    public string $newCode = '';
+
+    public string $newName = '';
+
+    /** Part 59: "Try an address". */
+    public string $tryCity = '';
+
+    public string $tryProvince = '';
+
+    /** Section codes: 1 to 4 letters or numbers, so they stay big in the Scan app and on labels. */
+    public const CODE_MAX = 4;
 
     /** Spots inside sections (C1, C2…), optional (board 50). */
     public bool $spotsOn = false;
@@ -87,29 +103,70 @@ class WarehouseSections extends Page
         $this->pickRow = null;
     }
 
+    /** Part 59: the user types the code and the name of a new section (no more A, B, C by itself). */
     public function addRow(): void
     {
-        $used = collect($this->rows)->pluck('code')->all();
-        $code = collect(range('A', 'Z'))->first(fn ($l) => ! in_array($l, $used, true)) ?? '';
-        $this->rows[] = ['id' => null, 'code' => $code, 'name' => '', 'color' => self::COLORS[count($this->rows) % count(self::COLORS)], 'kind' => 'area', 'to' => '', 'provinces' => [], 'cities' => [], 'use_spots' => false, 'spots' => []];
+        $code = static::cleanCode($this->newCode);
+        $this->resetErrorBag('newCode');
+        if ($code === '' || ! preg_match('/^[A-Z0-9]{1,'.self::CODE_MAX.'}$/', $code)) {
+            $this->addError('newCode', 'Type a code: 1 to '.self::CODE_MAX.' letters or numbers, e.g. DV.');
+
+            return;
+        }
+        if ($owner = $this->codeOwner($code)) {
+            $this->addError('newCode', "{$code} is already used by \"{$owner}\". Pick another code.");
+
+            return;
+        }
+        $this->rows[] = ['id' => null, 'code' => $code, 'name' => trim($this->newName), 'color' => self::COLORS[count($this->rows) % count(self::COLORS)], 'kind' => 'area', 'to' => '', 'provinces' => [], 'cities' => [], 'use_spots' => false, 'spots' => []];
+        $this->newCode = '';
+        $this->newName = '';
+    }
+
+    public static function cleanCode(?string $code): string
+    {
+        return mb_strtoupper(preg_replace('/\s+/', '', (string) $code));
+    }
+
+    /** The name of the section that already has this code (other than row $except), or null. */
+    protected function codeOwner(string $code, ?int $except = null): ?string
+    {
+        foreach ($this->rows as $i => $r) {
+            if ($i !== $except && static::cleanCode($r['code'] ?? '') === $code) {
+                return trim($r['name']) ?: 'Section '.$code;
+            }
+        }
+
+        return null;
+    }
+
+    public function updatedRows(mixed $value, string $key): void
+    {
+        if (str_ends_with($key, '.code')) {
+            $i = (int) explode('.', $key)[0];
+            $this->rows[$i]['code'] = static::cleanCode($value);
+        }
     }
 
     // ---------------------------------------------------------------- provinces or cities (board 50b)
 
     public function setBy(string $by): void
     {
-        $this->by = $by === 'city' ? 'city' : 'province';
+        $this->by = in_array($by, ['city', 'both'], true) ? $by : 'province';
         $this->pickQ = '';
+        $this->pickRow = null;
     }
 
     protected function listKey(): string
     {
-        return $this->by === 'city' ? 'cities' : 'provinces';
+        return match ($this->by) { 'city' => 'cities', 'both' => $this->pickKind === 'cities' ? 'cities' : 'provinces', default => 'provinces' };
     }
 
-    public function openPick(int $i): void
+    public function openPick(int $i, ?string $kind = null): void
     {
-        $this->pickRow = $this->pickRow === $i ? null : $i;
+        $kind = $kind === 'cities' ? 'cities' : 'provinces';
+        $this->pickRow = $this->pickRow === $i && ($this->by !== 'both' || $this->pickKind === $kind) ? null : $i;
+        $this->pickKind = $kind;
         $this->pickQ = '';
     }
 
@@ -136,9 +193,9 @@ class WarehouseSections extends Page
         $this->pickQ = '';
     }
 
-    public function removePlace(int $i, string $value): void
+    public function removePlace(int $i, string $value, ?string $kind = null): void
     {
-        $k = $this->listKey();
+        $k = $kind === 'cities' || $kind === 'provinces' ? $kind : $this->listKey();
         if (isset($this->rows[$i])) {
             $this->rows[$i][$k] = array_values(array_filter((array) $this->rows[$i][$k], fn ($v) => $v !== $value));
         }
@@ -202,7 +259,7 @@ class WarehouseSections extends Page
         $this->validate([
             'warehouseId' => 'required|integer|exists:warehouses,id',
             'rows' => 'array',
-            'rows.*.code' => 'required|string|max:8|distinct',
+            'rows.*.code' => ['required', 'string', 'max:'.self::CODE_MAX, 'regex:/^[A-Za-z0-9]+$/', 'distinct:ignore_case'],
             'rows.*.name' => 'required|string|max:80',
             'rows.*.color' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'rows.*.kind' => 'required|in:'.implode(',', array_keys(WhSection::KINDS)),
@@ -211,7 +268,7 @@ class WarehouseSections extends Page
             'rows.*.cities' => 'nullable|array|max:600',
             'rows.*.spots' => 'nullable|array|max:60',
             'rows.*.spots.*' => 'string|max:12',
-        ], ['rows.*.code.distinct' => 'Two sections have the same code.', 'rows.*.name.required' => 'Give each section a name.']);
+        ], ['rows.*.code.distinct' => 'Two sections have the same code.', 'rows.*.code.max' => 'A code is 1 to '.self::CODE_MAX.' letters or numbers.', 'rows.*.code.regex' => 'A code has letters and numbers only.', 'rows.*.code.required' => 'Every section needs a code.', 'rows.*.name.required' => 'Give each section a name.']);
 
         // a province (or a city) can only be in one section
         foreach (['provinces' => 'A province', 'cities' => 'A city'] as $k => $what) {
@@ -253,6 +310,17 @@ class WarehouseSections extends Page
         Sections::forget();
         $this->loadRows();
         Notification::make()->title('Warehouse sections saved')->success()->send();
+    }
+
+    protected function firstWithCode(string $code): ?int
+    {
+        foreach ($this->rows as $i => $r) {
+            if (static::cleanCode($r['code'] ?? '') === $code) {
+                return $i;
+            }
+        }
+
+        return null;
     }
 
     /** @return list<string> */
@@ -303,7 +371,26 @@ class WarehouseSections extends Page
                 ->map(fn ($v) => ['value' => $v, 'in' => $owner[$keyOf($v)] ?? null])->values()->all();
         }
 
+        // Part 59: a code used twice, shown under the field as it is typed
+        $dupes = [];
+        foreach ($this->rows as $i => $r) {
+            $c = static::cleanCode($r['code'] ?? '');
+            if ($c !== '' && ($owner = $this->codeOwner($c, $i)) && $this->firstWithCode($c) !== $i) {
+                $dupes[$i] = "{$c} is already used by \"{$owner}\". Pick another code.";
+            }
+        }
+        $try = null;
+        if (trim($this->tryCity.$this->tryProvince) !== '') {
+            $hit = Sections::match($this->rows, $this->by, trim($this->tryCity) ?: null, trim($this->tryProvince) ?: null);
+            $check = collect($this->rows)->firstWhere('kind', 'check');
+            $try = $hit ? ['code' => $hit['code'], 'name' => $hit['name'], 'color' => $hit['color'], 'why' => $this->by !== 'province' && collect((array) $hit['cities'])->contains(fn ($c) => Sections::cityKey($c) === Sections::cityKey($this->tryCity, $this->tryProvince)) ? 'by its city' : 'by its province']
+                : ['code' => $check['code'] ?? '—', 'name' => $check['name'] ?? 'No section', 'color' => $check['color'] ?? '#888888', 'why' => 'no section has it'];
+        }
+
         return [
+            'dupes' => $dupes,
+            'try' => $try,
+            'codeMax' => self::CODE_MAX,
             'options' => $options,
             'warehouses' => Warehouse::orderBy('name')->pluck('name', 'id'),
             'targets' => collect(['' => '— nobody (returns, check address)'])

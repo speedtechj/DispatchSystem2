@@ -21,7 +21,7 @@
 <div class="bar"><strong>{{ $sections->count() }} section labels · {{ $warehouse->name }}</strong><button type="button" onclick="window.print()">Print</button></div>
 @forelse ($sections as $s)
     <div class="label">
-        <div class="code" style="background: {{ $s['color'] }}">{{ $s['code'] }}</div>
+        <div class="code" style="background: {{ $s['color'] }};{{ ['is-len3' => ' font-size: 62mm;', 'is-len4' => ' font-size: 46mm;'][\App\Support\Boxes\Sections::codeSize($s['code'])] ?? '' }}">{{ $s['code'] }}</div>
         <div class="name">{{ $s['name'] }}</div>
         @if ($s['provinces'])<div class="prov">{{ $s['provinces'] }}</div>@endif
         <div class="qr">{!! $s['qr'] !!}</div>

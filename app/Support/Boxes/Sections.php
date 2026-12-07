@@ -66,15 +66,17 @@ class Sections
         };
     }
 
-    /** "province" (default) or "city": what the sections of this warehouse are chosen by (board 50b). */
+    /** "province" (default), "city", or "both" (Part 59: provinces and cities, a city wins over its province). */
     public static function by(?int $warehouseId): string
     {
-        return AppSetting::get('sections.by.'.(int) $warehouseId) === 'city' ? 'city' : 'province';
+        $v = AppSetting::get('sections.by.'.(int) $warehouseId);
+
+        return in_array($v, ['city', 'both'], true) ? $v : 'province';
     }
 
     public static function setBy(?int $warehouseId, string $by): void
     {
-        AppSetting::put('sections.by.'.(int) $warehouseId, $by === 'city' ? 'city' : null);
+        AppSetting::put('sections.by.'.(int) $warehouseId, in_array($by, ['city', 'both'], true) ? $by : null);
     }
 
     /** "San Jose · Nueva Ecija": a city always with its province (two San Jose are two places). */
@@ -152,38 +154,58 @@ class Sections
         if ($sections->isEmpty()) {
             return null;
         }
-        if (static::by($wh) === 'city') {
-            if (filled($invoice->receiver_city)) {
-                $key = static::cityKey($invoice->receiver_city, $invoice->receiver_province);
-                foreach ($sections->where('kind', 'area') as $s) {
-                    foreach ((array) $s->cities as $c) {
-                        if (static::cityKey($c) === $key) {
-                            return $s;
-                        }
+        $hit = static::match($sections, static::by($wh), $invoice->receiver_city, $invoice->receiver_province);
+
+        return $hit ?? $sections->firstWhere('kind', 'check');
+    }
+
+    /**
+     * The area section for a city and province, from sections as models or as page rows (arrays).
+     * "city": cities only. "province": provinces only. "both": a city first, then its province.
+     */
+    public static function match(iterable $sections, string $by, ?string $city, ?string $province): mixed
+    {
+        $get = fn ($s, $k) => is_array($s) ? ($s[$k] ?? null) : $s->{$k};
+        $areas = collect($sections)->filter(fn ($s) => $get($s, 'kind') === 'area');
+        if ($by !== 'province' && filled($city)) {
+            $key = static::cityKey($city, $province);
+            foreach ($areas as $s) {
+                foreach ((array) $get($s, 'cities') as $c) {
+                    if (static::cityKey($c) === $key) {
+                        return $s;
                     }
                 }
             }
-
-            return $sections->firstWhere('kind', 'check');
         }
-        $province = static::clean($invoice->receiver_province);
-        if ($province !== '') {
-            foreach ($sections->where('kind', 'area') as $s) {
-                foreach ((array) $s->provinces as $p) {
-                    if (static::clean($p) === $province) {
+        $p = static::clean($province);
+        if ($by !== 'city' && $p !== '') {
+            foreach ($areas as $s) {
+                foreach ((array) $get($s, 'provinces') as $x) {
+                    if (static::clean($x) === $p) {
                         return $s;
                     }
                 }
             }
         }
 
-        return $sections->firstWhere('kind', 'check');
+        return null;
+    }
+
+    /** Part 59: how big a section code is drawn, by its length (1–2 full, 3 smaller, 4 smallest). */
+    public static function codeSize(?string $code): string
+    {
+        return match (mb_strlen((string) $code)) { 0, 1, 2 => 'is-len2', 3 => 'is-len3', default => 'is-len4' };
     }
 
     /** Why a box went to Check address (shown in the Scan app). */
     public static function whyCheck(Invoice $invoice): string
     {
-        if (static::by($invoice->warehouse_id) === 'city') {
+        $by = static::by($invoice->warehouse_id);
+        if ($by === 'both') {
+            return blank($invoice->receiver_city) && blank($invoice->receiver_province) ? 'No city or province in the address.'
+                : 'No section is set for "'.static::cityLabel($invoice->receiver_city, $invoice->receiver_province).'" or its province.';
+        }
+        if ($by === 'city') {
             return blank($invoice->receiver_city) ? 'No city in the address.'
                 : 'No section is set for "'.static::cityLabel($invoice->receiver_city, $invoice->receiver_province).'".';
         }

@@ -3,12 +3,19 @@
         <section class="ds-board__panel">
             <div class="ds-board__panel-head"><h2>Where staff can add photos</h2><span>photos so far</span></div>
             @foreach ($steps as $key => $label)
-                <label class="ds-gm__check ds-ps__row" wire:key="pl-{{ $key }}">
-                    <input type="checkbox" wire:model="places.{{ $key }}">
-                    <span><b>{{ $label }}</b></span>
-                    <small class="ds-board__muted">{{ number_format($byStep[$key] ?? 0) }}</small>
-                </label>
+                <div class="ds-ps__line" wire:key="pl-{{ $key }}">
+                    <label class="ds-gm__check ds-ps__row">
+                        <input type="checkbox" wire:model.live="places.{{ $key }}">
+                        <span><b>{{ $label }}</b></span>
+                        <small class="ds-board__muted">{{ number_format($byStep[$key] ?? 0) }}</small>
+                    </label>
+                    <label @class(['ds-ps__req', 'is-off' => ! ($places[$key] ?? false)])>
+                        <input type="checkbox" wire:model="required.{{ $key }}" @disabled(! ($places[$key] ?? false))>
+                        <span>Required for every box</span>
+                    </label>
+                </div>
             @endforeach
+            <p class="ds-board__muted">Required: after each scan the Scan app opens the photo step; the next box can be scanned once at least one photo of this box is taken (more photos are fine). Photos upload in the back, so the crew does not wait.</p>
         </section>
 
         <section class="ds-board__panel">

@@ -42,6 +42,9 @@ class AppServiceProvider extends ServiceProvider
         // Part 54a: a developer may open every page the Setup guide points to (like the super admin), without a role
         \Illuminate\Support\Facades\Gate::before(fn ($user) => \App\Support\Dev\Dev::is($user) ? true : null);
 
+        // Part 60: Box history from the office and the Delivery app (scan stations write their own)
+        \App\Support\Boxes\BoxEventHooks::register();
+
         // Part 51: Live (Reverb) channels, only when the package is installed
         if (\App\Support\Live\Live::installed()) {
             \App\Support\Live\Live::useLocal();

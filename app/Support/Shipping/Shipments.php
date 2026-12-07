@@ -443,6 +443,10 @@ class Shipments
         $log = (array) $s->status_log;
         $log[] = ['status' => $to, 'at' => now()->toIso8601String(), 'by' => ($by ?? Auth::user())?->id];
         $s->update(['status' => $to, 'status_log' => $log]);
+        // Part 60: every box on the shipment gets this step in its Box history
+        \App\Support\Boxes\BoxEvents::many(Tripinvoice::whereIn('deliverylog_id', static::tripIds($s))->pluck('invoice_id'), 'sea',
+            static::label($s, $to).' · '.$s->code, ['user' => $by ?? Auth::user(), 'ref_type' => 'sea', 'ref_id' => $s->id,
+                'detail' => match ($to) { 'sealed' => $s->seal_no ? 'Seal '.$s->seal_no : null, 'sailed' => trim(($s->vessel ?? '').($s->eta ? ' · ETA '.$s->eta->format('M j') : ''), ' ·') ?: null, default => null }]);
 
         return true;
     }
@@ -531,6 +535,8 @@ class Shipments
             } elseif ($s->status !== 'received') {
                 $log[] = ['status' => 'received', 'at' => now()->toIso8601String(), 'by' => $by?->id];
                 $s->update(['status' => 'received', 'status_log' => $log]);
+                \App\Support\Boxes\BoxEvents::many(Tripinvoice::whereIn('deliverylog_id', static::tripIds($s))->pluck('invoice_id'), 'sea', static::label($s, 'received').' · '.$s->code,
+                    ['user' => $by, 'ref_type' => 'sea', 'ref_id' => $s->id, 'detail' => $hubName]);
             }
         });
 

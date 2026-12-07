@@ -29,6 +29,9 @@ class BoxPhotoSettings extends Page
     /** @var array<string, bool> */
     public array $places = [];
 
+    /** Part 61: step => a photo is needed for every box. */
+    public array $required = [];
+
     public int $batchEvery = 0;
 
     public int $keepMonths = 6;
@@ -43,7 +46,7 @@ class BoxPhotoSettings extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Photos are always optional. Scanning never waits for a photo.';
+        return 'Photos are optional, unless you tick Required for a step. Photos upload in the back, so scanning never waits for the upload.';
     }
 
     public function mount(): void
@@ -51,6 +54,7 @@ class BoxPhotoSettings extends Page
         $s = PhotoSetting::current();
         foreach (array_keys(BoxPhoto::STEPS) as $step) {
             $this->places[$step] = $s->allows($step);
+            $this->required[$step] = $s->requires($step);
         }
         $this->batchEvery = $s->batch_every;
         $this->keepMonths = $s->keep_months;
@@ -63,6 +67,9 @@ class BoxPhotoSettings extends Page
 
         PhotoSetting::current()->update([
             'places' => array_map('boolval', array_intersect_key($this->places, BoxPhoto::STEPS)),
+        ] + (\Illuminate\Support\Facades\Schema::hasColumn('photo_settings', 'required') ? [
+            'required' => array_map('boolval', array_intersect_key($this->required, BoxPhoto::STEPS)),
+        ] : []) + [
             'batch_every' => $this->batchEvery,
             'keep_months' => $this->keepMonths,
         ]);

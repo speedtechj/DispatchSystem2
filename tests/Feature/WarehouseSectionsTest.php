@@ -234,7 +234,7 @@ it('lets the admin set up the sections and print the labels', function () {
     $this->get(WarehouseSections::getUrl())->assertOk()->assertSee('Cebu hub')->assertSee('Print QR labels');
 
     Livewire::test(WarehouseSections::class)->set('warehouseId', $this->wh)
-        ->call('addRow')->set('rows.4.name', 'Davao hub')->set('rows.4.provinces', ['Davao del Sur', 'cebu'])
+        ->set('newCode', 'dv')->call('addRow')->set('rows.4.name', 'Davao hub')->set('rows.4.provinces', ['Davao del Sur', 'cebu'])
         ->call('save')->assertHasErrors('rows')
         ->set('rows.4.provinces', ['Davao del Sur', 'Cotabato'])->set('labelScan', true)->call('save')->assertHasNoErrors();
     expect(WhSection::where('warehouse_id', $this->wh)->count())->toBe(5)

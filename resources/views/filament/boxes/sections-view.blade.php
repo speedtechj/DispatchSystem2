@@ -27,9 +27,9 @@
         <div class="ds-ws__row is-view is-head"><span>Section</span><span>Goes to</span><span>Receiver provinces</span><span>Boxes now</span><span>Last count</span></div>
         @forelse ($sections as $r)
             <div class="ds-ws__row is-view" wire:key="sv-{{ $r['s']->id }}">
-                <span class="ds-ws__badge" style="--c: {{ $r['s']->color }}">{{ $r['s']->code }}</span>
+                <span class="ds-ws__badge {{ \App\Support\Boxes\Sections::codeSize($r['s']->code) }}" style="--c: {{ $r['s']->color }}">{{ $r['s']->code }}</span>
                 <span><b>{{ $r['s']->name }}</b><small class="ds-ws__muted">{{ $r['s']->goesTo() }}</small></span>
-                <span class="ds-ws__muted">{{ implode(', ', (array) $r['s']->provinces) ?: '—' }}</span>
+                <span class="ds-ws__muted">{{ implode(', ', array_merge((array) $r['s']->provinces, (array) $r['s']->cities)) ?: '—' }}</span>
                 <b class="num">{{ $r['boxes'] }}</b>
                 <span class="ds-ws__muted">{{ $r['counted'] ? $r['counted']->finished_at->format('M j').' · '.$r['counted']->found.' found, '.$r['counted']->missing.' missing' : 'not counted yet' }}</span>
             </div>

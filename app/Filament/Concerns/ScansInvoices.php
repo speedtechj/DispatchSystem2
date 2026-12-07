@@ -24,6 +24,9 @@ trait ScansInvoices
 
     public ?string $lastStatus = null;
 
+    /** Part 60: the code that was scanned last (Box history keeps it, also when no box was found). */
+    public ?string $lastCode = null;
+
     public ?string $lastMessage = null;
 
     /** Board 58: two boxes with the scanned number still to do here: ['code' => …, 'options' => [SameNumber::choice …]]. */
@@ -39,6 +42,7 @@ trait ScansInvoices
     {
         $code = InvoiceLookup::normalize($code);
 
+        $this->lastCode = null;
         if ($code === '') {
             return;
         }
@@ -52,7 +56,14 @@ trait ScansInvoices
         }
 
         $this->which = null;
-        $this->handleScan($code);
+        $this->lastCode = $code;
+        // Part 60: the station writes its own Box history event; the model hooks stay quiet meanwhile
+        \App\Support\Boxes\BoxEvents::$quiet = true;
+        try {
+            $this->handleScan($code);
+        } finally {
+            \App\Support\Boxes\BoxEvents::$quiet = false;
+        }
     }
 
     /** Which one? → the receiver was picked: scan that box. */
@@ -161,6 +172,9 @@ trait ScansInvoices
         $this->lastMessage = $message;
         $this->lastInvoiceId = $invoice?->getKey();
         $this->photoAfterScan($status);
+        if ($invoice || $this->lastCode) {
+            \App\Support\Boxes\BoxEvents::fromStation($this, $status, $message, $invoice);
+        }
 
         if ($notify) {
             Notification::make()
