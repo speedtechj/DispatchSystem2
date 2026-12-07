@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
 
 /**
  * Scan app › Sort to trips (Part 57, board 99). The picker opens today's route trips at once, takes any box off
- * the top of the pile and scans it: the box goes on the trip of its route (➜ DOCK 2 · MM-Central), or it is
+ * the top of the pile and scans it: the box goes on the trip of its route (➜ MM-Central), or it is
  * NOT ALLOWED (another route, no route, another trip…) and goes back. Routes and rules decide; never the AI.
  */
 class Sorter
@@ -84,7 +84,7 @@ class Sorter
         return $ids;
     }
 
-    /** Dock of a trip = its place in the picked list (Dock 1, Dock 2…): park the trucks in that order. */
+    /** @deprecated Part 58c: no docks any more. Kept so old callers still work. */
     public static function dock(array $ids, int $tripId): int
     {
         $at = array_search($tripId, $ids, true);
@@ -121,7 +121,7 @@ class Sorter
         if ($on && in_array((int) $on->deliverylog_id, $ids, true)) {
             $info = static::info($on->deliverylog);
 
-            return $out('dup', '↺ Already scanned', 'It is on '.$info['name'].' (Dock '.static::dock($ids, (int) $on->deliverylog_id).'). Nothing changed.', $more + ['trip' => (int) $on->deliverylog_id]);
+            return $out('dup', '↺ Already scanned', 'It is on '.$info['name'].' already. Nothing changed.', $more + ['trip' => (int) $on->deliverylog_id]);
         }
         if ($on) {
             return $out('other_trip', 'On another trip', $tag.' is on trip '.$on->deliverylog?->trip_number.'. Put it back: '.$back.'.', $more + ['btn' => 'OK, I\'ll put it back']);
@@ -156,10 +156,9 @@ class Sorter
             return $out('locked', 'Trip locked', 'Trip '.$trip->trip_number.' is locked. Ask the office.', $more + ['btn' => 'OK']);
         }
         app(TripAssignment::class)->addToDeliveryTrip($trip, [$box]);
-        $dock = static::dock($ids, (int) $trip->id);
 
-        return $out('ok', '➜ DOCK '.$dock.' · '.($route?->name ?? ''), $tag.'. On trip '.$trip->trip_number.($trip->truck ? ' · truck '.$trip->truck->plate_no : '').'. Take it to the truck.',
-            $more + ['route' => $rid, 'trip' => (int) $trip->id, 'dock' => $dock, 'color' => $route?->color, 'combo' => static::comboText($box, $trip)]);
+        return $out('ok', '➜ '.($route?->name ?? $trip->trip_number), $tag.'. On trip '.$trip->trip_number.($trip->truck ? ' · truck '.$trip->truck->plate_no : '').'. Take it to the truck.',
+            $more + ['route' => $rid, 'trip' => (int) $trip->id, 'dock' => null, 'color' => $route?->color, 'combo' => static::comboText($box, $trip)]);
     }
 
     /** "INV00412: 1 of 3 boxes of this customer. Find 2 more (Section C · Parañaque)." */

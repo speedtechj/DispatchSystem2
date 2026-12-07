@@ -124,9 +124,9 @@ it('sorts a scanned box onto the trip of its route, and refuses the rest', funct
     app(TripAssignment::class)->addToDeliveryTrip($other, [$on]);
 
     $r = Sorter::scan($this->user, $ids, 'srt001');
-    expect($r['kind'])->toBe('ok')->and($r['big'])->toBe('➜ DOCK 1 · MM-South')->and($r['trip'])->toBe($a->id)
+    expect($r['kind'])->toBe('ok')->and($r['big'])->toBe('➜ MM-South')->and($r['trip'])->toBe($a->id)
         ->and(Tripinvoice::where('deliverylog_id', $a->id)->where('invoice_id', $p->id)->exists())->toBeTrue();
-    expect(Sorter::scan($this->user, $ids, 'SRT002')['big'])->toBe('➜ DOCK 2 · Cavite')
+    expect(Sorter::scan($this->user, $ids, 'SRT002')['big'])->toBe('➜ Cavite')
         ->and(Sorter::scan($this->user, $ids, 'SRT001')['kind'])->toBe('dup')
         ->and(Sorter::scan($this->user, $ids, 'SRT003'))->toMatchArray(['kind' => 'wrong_route', 'big' => 'Not for these trips', 'btn' => 'OK, I\'ll put it back'])
         ->and(Sorter::scan($this->user, $ids, 'SRT004')['kind'])->toBe('no_route')
@@ -170,13 +170,13 @@ it('runs Sort to trips in the Scan app: pick the trips, scan, NOT ALLOWED blocks
     ($this->box)('Cavite', 'Imus', 'APP003');
 
     Livewire::test(ScanApp::class)->call('loadHome')->assertSee('Sort to trips')->assertSee('Scan any box on top');
-    $page = Livewire::test(SortTrips::class)->assertSee('Which trips are you filling?')->assertSee('MM-South')->assertSee('Dock 1')
+    $page = Livewire::test(SortTrips::class)->assertSee('Which trips are you filling?')->assertSee('MM-South')->assertDontSee('Dock 1')
         ->set('tick', [])->call('toggle', $b->id)->call('toggle', $a->id)->call('start')->assertSet('screen', 'scan')->assertSet('picked', [$b->id, $a->id])
-        ->call('sortScan', 'APP001')->assertSee('➜ DOCK 2 · MM-South')->assertDispatched('ds-sort-result', kind: 'ok')
+        ->call('sortScan', 'APP001')->assertSee('➜ MM-South')->assertDontSee('DOCK')->assertDispatched('ds-sort-result', kind: 'ok')
         ->call('sortScan', 'APP002')->assertSee('NOT ALLOWED')->assertSee('Not for these trips')->assertDispatched('ds-scanner', paused: true)
         ->call('sortScan', 'APP003'); // blocked until OK
     expect(Invoice::where('invoice', 'APP003')->value('is_assigned'))->toBeFalsy();
-    $page->call('ok')->call('sortScan', 'APP003')->assertSee('➜ DOCK 1 · Cavite');
+    $page->call('ok')->call('sortScan', 'APP003')->assertSee('➜ Cavite');
     $page->call('done')->assertSee('Load the trucks in this order')->assertSee('Load Pasay');
     expect(Sorter::selection($this->user))->toBe([$b->id, $a->id]);
 });

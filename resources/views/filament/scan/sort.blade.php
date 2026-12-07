@@ -17,7 +17,7 @@
             <a href="{{ $homeUrl }}" class="ds-sa__pill"><span aria-hidden="true">‹</span> Back</a>
             <header class="ds-sa__title ds-sa__title--help"><span><small>🛣️ Sort to trips</small><strong>Which trips are you filling?</strong></span>
                 <button type="button" class="ds-sa__help" x-on:click="$dispatch('open-help', { slug: 'scan-tips' })" aria-label="Help">?</button></header>
-            <p class="ds-so__lead">Tick every trip you fill now. Park the trucks in this order: <b>Dock 1, Dock 2…</b> Then take any box off the top of the pile and scan it.</p>
+            <p class="ds-so__lead">Tick every trip you fill now. Then take any box off the top of the pile and scan it. The screen tells you which route it goes to.</p>
 
             @if ($suggest && ($suggest['missing'] || $suggest['open']))
                 <div class="ds-so__suggest">
@@ -33,7 +33,6 @@
                     <span class="ds-so__tick">{{ $on ? '✓' : '' }}</span>
                     <span class="ds-so__tname"><b><i style="background: {{ $t['color'] }}"></i>{{ $t['name'] }} · {{ $t['number'] }}</b>
                         <small>{{ $t['plate'] ? 'Truck '.$t['plate'] : 'No truck yet' }} · {{ $t['boxes'] }} {{ Str::plural('box', $t['boxes']) }} · {{ \App\Support\BoxSizes::fmt($t['space']) }}/{{ $t['cap'] }} space{{ $t['date'] ? ' · '.$t['date'] : '' }}</small></span>
-                    @if ($on)<em class="ds-so__dock">Dock {{ array_search($t['id'], $tick, true) + 1 }}</em>@endif
                 </button>
             @empty
                 <div class="ds-sa__note">No open route trips. The office makes them in Plan trips › 🛣️ By route, or New trip by hand with a route.</div>
@@ -75,7 +74,7 @@
             </header>
             <div class="ds-so__chips">
                 @foreach ($mine as $i => $t)
-                    <span><i style="background: {{ $t['color'] }}"></i><b>D{{ $i + 1 }} · {{ $t['name'] }}</b><small>{{ \App\Support\BoxSizes::fmt($t['space']) }}/{{ $t['cap'] }}</small><em><u style="width: {{ $pct($t['space'], $t['cap']) }}%; background: {{ $t['color'] }}"></u></em></span>
+                    <span><i style="background: {{ $t['color'] }}"></i><b>{{ $t['name'] }}</b><small>{{ \App\Support\BoxSizes::fmt($t['space']) }}/{{ $t['cap'] }}</small><em><u style="width: {{ $pct($t['space'], $t['cap']) }}%; background: {{ $t['color'] }}"></u></em></span>
                 @endforeach
             </div>
 
@@ -114,7 +113,7 @@
             <p class="ds-so__lead">The last stop goes on the truck first, so the first stop is at the door. Then use Load truck as usual.</p>
             @foreach ($stops as $i => $s)
                 <div class="ds-so__load" wire:key="so-l-{{ $s['info']['id'] }}">
-                    <span class="ds-so__lhead"><i style="background: {{ $s['info']['color'] }}"></i><b>Dock {{ $i + 1 }} · {{ $s['info']['name'] }}</b><small>{{ $s['info']['number'] }}{{ $s['info']['plate'] ? ' · '.$s['info']['plate'] : '' }} · {{ $s['info']['boxes'] }} {{ Str::plural('box', $s['info']['boxes']) }}</small></span>
+                    <span class="ds-so__lhead"><i style="background: {{ $s['info']['color'] }}"></i><b>{{ $s['info']['name'] }}</b><small>{{ $s['info']['number'] }}{{ $s['info']['plate'] ? ' · '.$s['info']['plate'] : '' }} · {{ $s['info']['boxes'] }} {{ Str::plural('box', $s['info']['boxes']) }}</small></span>
                     @forelse (collect($s['stops'])->sortBy('load') as $st)
                         <span class="ds-so__stop-row"><em>{{ $st['load'] }}</em><span>Load {{ $st['city'] }}<small>{{ $st['province'] }} · stop {{ count($s['stops']) - $st['load'] + 1 }}</small></span><b>{{ $st['boxes'] }}</b></span>
                     @empty

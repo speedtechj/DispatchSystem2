@@ -14,7 +14,7 @@ use Livewire\Attributes\Locked;
 /**
  * Scan app › 🛣️ Sort to trips (Part 57, board 99): pick the trips you are filling (one or more, at once),
  * then take any box off the top of the pile and scan it. The box goes on the trip of its route
- * (➜ DOCK 2 · MM-Central), or NOT ALLOWED (red, sound, vibrate) and goes back. Done sorting: the load order.
+ * (➜ MM-Central), or NOT ALLOWED (red, sound, vibrate) and goes back. Done sorting: the load order.
  */
 class SortTrips extends Page
 {
@@ -29,7 +29,7 @@ class SortTrips extends Page
     #[Locked]
     public string $screen = 'pick';
 
-    /** @var list<int> trips being filled, in dock order */
+    /** @var list<int> trips being filled, in the order picked */
     #[Locked]
     public array $picked = [];
 

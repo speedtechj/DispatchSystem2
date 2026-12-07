@@ -11,7 +11,7 @@
     </div>
 
     <section class="ds-cb__card">
-        <span class="ds-sl__head"><b>Trips filling up</b><small>Open route trips (not locked, not on the road). The picker parks them as Dock 1, 2… in the Scan app.</small></span>
+        <span class="ds-sl__head"><b>Trips filling up</b><small>Open route trips (not locked, not on the road). The picker ticks them in the Scan app.</small></span>
         <div class="ds-sl__trips">
             @forelse ($trips as $t)
                 <div class="ds-sl__trip" x-data="{ open: false }" wire:key="sl-{{ $t['id'] }}">
