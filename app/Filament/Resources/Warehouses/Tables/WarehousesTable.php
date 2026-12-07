@@ -2,12 +2,19 @@
 
 namespace App\Filament\Resources\Warehouses\Tables;
 
+use App\Models\Warehouse;
+use App\Support\Warehouses\Coverage;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 
 class WarehousesTable
 {
@@ -17,6 +24,13 @@ class WarehousesTable
             ->columns([
                 TextColumn::make('name')
                     ->searchable(),
+                // Part 55: which warehouse is the default (new containers, and every province not in Warehouse coverage)
+                IconColumn::make('is_default')
+                    ->label('Default')
+                    ->boolean()
+                    ->trueIcon('heroicon-o-check-circle')
+                    ->falseIcon('heroicon-o-minus')
+                    ->visible(fn () => Schema::hasColumn('warehouses', 'is_default')),
                 TextColumn::make('city')
                     ->searchable(),
                 TextColumn::make('province')
@@ -43,13 +57,28 @@ class WarehousesTable
                 //
             ])
             ->recordActions([
+                Action::make('makeDefault')
+                    ->label('Gawing default')
+                    ->icon('heroicon-o-star')
+                    ->color('warning')
+                    ->visible(fn (Warehouse $record) => Schema::hasColumn('warehouses', 'is_default') && ! $record->is_default)
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (Warehouse $record) => 'Gawing default ang '.$record->name.'?')
+                    ->modalDescription('Dito mapupunta ang bagong container, at ang bawat probinsyang wala sa Warehouse coverage. Isang bodega lang ang default.')
+                    ->action(function (Warehouse $record) {
+                        Warehouse::query()->update(['is_default' => false]);
+                        Warehouse::whereKey($record->id)->update(['is_default' => true]);
+                        Coverage::log($record->id, $record->name.' is now the default warehouse', Auth::user());
+                        Coverage::forget();
+                        Notification::make()->title($record->name.' na ang default na bodega')->success()->send();
+                    }),
                 EditAction::make(),
                 DeleteAction::make(),
 
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                   // DeleteBulkAction::make(),
+                    // DeleteBulkAction::make(),
                 ]),
             ]);
     }

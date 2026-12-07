@@ -133,11 +133,19 @@ class SetupGuide
                 }
                 $covered = DB::table('hub_areas')->pluck('province')->map(fn ($p) => static::norm($p))->filter()->unique()->flip();
                 if ($covered->isNotEmpty()) {
+                    // Part 55: a province in Warehouse coverage is delivered direct by that warehouse: not a problem
+                    $direct = Schema::hasTable('warehouse_coverages')
+                        ? DB::table('warehouse_coverages')->whereNull('city_key')->pluck('province_key')->map(fn ($k) => \App\Support\Warehouses\Coverage::key($k))->flip()
+                        : collect();
                     $open = DB::table('invoices')->where(fn ($q) => $q->where('is_delivered', false)->orWhereNull('is_delivered'))->whereNotNull('receiver_province')
                         ->selectRaw('receiver_province p, count(*) n')->groupBy('receiver_province')->get()
-                        ->filter(fn ($r) => ! $covered->has(static::norm($r->p)))->sortByDesc('n');
+                        ->filter(fn ($r) => ! $covered->has(static::norm($r->p)) && ! $direct->has(\App\Support\Warehouses\Coverage::key($r->p)))
+                        ->groupBy(fn ($r) => \App\Support\Warehouses\Coverage::key($r->p))->map(fn ($g) => (object) ['p' => $g->first()->p, 'n' => $g->sum('n')])
+                        ->sortByDesc('n');
+                    $default = \App\Support\Warehouses\Coverage::name(\App\Support\Warehouses\Coverage::defaultId()) ?: 'ang default na bodega';
                     foreach ($open->take(3) as $r) {
-                        $probs[] = static::p('bad', 'Mataas', number_format($r->n).' box sa '.$r->p.': walang Hub area', 'Mapupunta sa Addresses to check; walang hub na magde-deliver.');
+                        $probs[] = static::p('miss', 'Katamtaman', number_format($r->n).' box sa '.$r->p.': walang Hub area at wala sa Warehouse coverage',
+                            'Direktang dine-deliver ng '.$default.'. Kung tama iyon, idagdag sa Warehouse coverage; kung hub ang magde-deliver, idagdag sa Hub areas.');
                     }
                 }
 

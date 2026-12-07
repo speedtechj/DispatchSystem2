@@ -8,6 +8,7 @@ use App\Filament\Tables\InvoicePickerTable;
 use App\Filament\Warehouse\Resources\Deliverylogs\DeliverylogResource;
 use App\Models\Invoice;
 use App\Services\TripAssignment;
+use App\Support\Warehouses\Routes;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -17,6 +18,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Enums\RecordActionsPosition;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -42,6 +44,39 @@ class Hubroute extends Page implements HasTable
         return DeliverylogResource::getEloquentQuery();
     }
 
+    /** Part 55: "Trip MNL12 · 🛣️ MM-Central · 19 box ng ruta" under the title. */
+    public function getSubheading(): ?string
+    {
+        $trip = $this->ownerTripQuery()->find($this->ownerRecord);
+        if (! $trip) {
+            return null;
+        }
+        $route = Routes::tripColumn() && $trip->route_id ? Routes::find(Auth::user()?->warehouse_id, (int) $trip->route_id) : null;
+        $n = $route ? count(Routes::ids((int) Auth::user()->warehouse_id, Auth::user()->logistichub_id ? (int) Auth::user()->logistichub_id : null, $route->id)) : 0;
+
+        return 'Trip '.$trip->trip_number.($route ? ' · 🛣️ '.$route->name.' · '.$n.' box ng ruta ang naghihintay (pindutin ang ✕ sa 🛣️ para makita ang lahat)' : '');
+    }
+
+    /** Part 55 (board 98b): boxes of the trip's route only (the 🛣️ chip; clear it to see every box). */
+    protected function routeFilter(): array
+    {
+        $wh = Auth::user()?->warehouse_id;
+        if (! Routes::has($wh)) {
+            return [];
+        }
+        $hub = Auth::user()->logistichub_id ? (int) Auth::user()->logistichub_id : null;
+
+        return [SelectFilter::make('ruta')
+            ->label('🛣️ Ruta')
+            ->options(fn () => Routes::of($wh)->pluck('name', 'id')->all() + [0 => 'Walang ruta'])
+            ->default(fn () => Routes::tripColumn() && $this->ownerRecord ? $this->ownerTripQuery()->whereKey($this->ownerRecord)->value('route_id') : null)
+            ->query(fn (Builder $query, array $data) => ($data['value'] ?? null) === null || $data['value'] === ''
+                ? $query
+                : $query->whereIn('invoices.id', Routes::ids((int) $wh, $hub, (int) $data['value'])))
+            ->indicateUsing(fn (array $data) => ($data['value'] ?? null) === null || $data['value'] === '' ? null
+                : '🛣️ '.((int) $data['value'] === 0 ? 'Walang ruta' : (Routes::find($wh, (int) $data['value'])?->name ?? 'Ruta')))];
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -52,7 +87,7 @@ class Hubroute extends Page implements HasTable
             ->groups(InvoicePickerTable::groups())
             ->searchable(InvoicePickerTable::searchable())
             ->columns(InvoicePickerTable::columns())
-            ->filters(InvoicePickerTable::filters())
+            ->filters([...$this->routeFilter(), ...InvoicePickerTable::filters()])
             ->deferFilters(false)
             ->striped()
             ->emptyStateIcon(Heroicon::OutlinedInboxStack)

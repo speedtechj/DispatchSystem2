@@ -22,6 +22,20 @@
                             @endforelse
                         </span>
                     @endif
+                    @if ($routesOn && $go === 'direct')
+                        {{-- Part 55 (board 98b): the route, under Direct --}}
+                        <div class="ds-nt__route">
+                            <b>└ 🛣️ Aling ruta? <em>opsyonal</em></b>
+                            <span class="ds-nt__chips">
+                                <button type="button" wire:click="pickRoute" @class(['ds-nt__chip', 'is-on' => ! $route])><i style="background: #cbd5e1"></i>Walang ruta</button>
+                                @foreach ($routes as $r)
+                                    <button type="button" wire:click="pickRoute({{ $r->id }})" @class(['ds-nt__chip', 'is-on' => $route === $r->id, 'is-offday' => ! $routeDay($r)])><i style="background: {{ $r->color }}"></i>{{ $r->name }} <small>{{ $routeWaiting[$r->id] ?? 0 }}</small></button>
+                                @endforeach
+                            </span>
+                            <small class="ds-te__hint">@if ($selRoute)✓ {{ $selRoute->truck_id ? 'Napili ang default na truck ng '.$selRoute->name.' (⭐).' : 'Walang default na truck ang '.$selRoute->name.'.' }} Sa susunod na page (Assign invoices), box lang ng {{ $selRoute->name }} ang lalabas.@else Walang ruta: lahat ng box ang lalabas sa Assign invoices, gaya ng dati.@endif</small>
+                            @if ($selRoute && ! $routeDay($selRoute))<small class="ds-nt__offday">⚠️ Hindi araw ng ruta ngayon ({{ $routeDays($selRoute) }}); puwede pa rin.</small>@endif
+                        </div>
+                    @endif
                 </section>
             @endif
             <section class="ds-cb__card ds-nt__card">
@@ -32,6 +46,7 @@
                             <span class="ds-nt__trow"><b>{{ $t['plate'] }}</b><em class="is-{{ $t['state'] }}">{{ $t['state'] === 'busy' && $t['on'] ? 'On '.$t['on'] : $t['label'] }}</em></span>
                             <small>{{ $t['kind'] ?: 'Truck' }} · {{ $t['capacity'] }} space</small>
                             <small class="ds-nt__crew">👥 {{ $t['state'] === 'free' ? $t['sub'] : ($t['state'] === 'busy' ? 'Crew on '.$t['on'] : '—') }}</small>
+                            @if ($selRoute && (int) $selRoute->truck_id === (int) $t['id'])<small class="ds-nt__def">⭐ Default ng ruta {{ $selRoute->name }}</small>@endif
                         </button>
                     @empty
                         <small class="ds-te__hint">No trucks in this hub yet.</small>
@@ -63,6 +78,7 @@
             <b class="ds-nt__sumh">Trip summary</b>
             @foreach ([
                 'Going to' => $atHub ? 'Direct to customers' : ($go === 'hub' ? '→ '.$toName : 'Direct to customers'),
+            ] + ($routesOn && $go === 'direct' ? ['🛣️ Ruta' => $selRoute?->name ?? 'Walang ruta'] : []) + [
                 'Truck' => $sel ? $sel['plate'].' · '.$sel['capacity'].' space' : 'No truck yet',
                 'Crew' => $sel && $sel['state'] === 'free' ? $sel['sub'] : ($sel ? 'Crew of '.$sel['plate'] : '—'),
                 'Leaves' => $fmt($date),

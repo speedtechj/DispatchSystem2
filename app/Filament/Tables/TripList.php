@@ -9,9 +9,12 @@ use App\Models\TripOverride;
 use App\Support\Hubs\HubAreas;
 use App\Support\TripFlow;
 use App\Support\Trips\TripRules;
+use App\Support\Warehouses\Routes;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Filters\Filter;
 use Illuminate\Contracts\Pagination\Paginator;
@@ -121,6 +124,12 @@ class TripList
             $color = class_exists(HubAreas::class) ? HubAreas::color((int) $trip->assigned_to) : '#1d6fb8';
 
             return ['to' => '→ '.($trip->destination?->hub_name ?? 'Hub'), 'cities' => $cityText, 'dot' => $color];
+        }
+
+        // Part 55: a warehouse trip with a route shows the route (🛣️ MM-South) in its colour
+        $route = $trip instanceof Deliverylog && Routes::tripColumn() && $trip->route_id ? Routes::ofTrip($trip) : null;
+        if ($route) {
+            return ['to' => '🛣️ '.$route->name, 'cities' => $cityText, 'dot' => $route->color];
         }
 
         return ['to' => $prov ?: ($list->isEmpty() ? 'Not set yet' : 'Direct'), 'cities' => $cityText, 'dot' => '#17895e'];
@@ -234,14 +243,48 @@ class TripList
                 ->columnSpan(2)
                 ->indicateUsing(fn (array $data) => ($data['v'] ?? 'all') !== 'all' ? 'Made by: '.(['ai' => 'AI', 'plan' => 'Plan trips', 'manual' => 'By hand'][$data['v']] ?? '') : null),
             Filter::make('going')
-                ->schema([ToggleButtons::make('v')->label('Going to')->inline()->options(['all' => 'All', 'direct' => 'Direct', 'hub' => 'To hubs'])->default('all')])
-                ->query(fn (Builder $query, array $data) => match ($data['v'] ?? 'all') {
-                    'direct' => $query->whereColumn('deliverylogs.assigned_to', 'deliverylogs.logistichub_id'),
-                    'hub' => $query->whereColumn('deliverylogs.assigned_to', '!=', 'deliverylogs.logistichub_id'),
-                    default => $query,
+                ->schema(array_values(array_filter([
+                    ToggleButtons::make('v')->label('Going to')->inline()->options(['all' => 'All', 'direct' => 'Direct', 'hub' => 'To hubs'])->default('all')->live(),
+                    // Part 55 (board 98b): the routes, under Direct (Warehouse panel with routes only)
+                    static::routeOptions() ? ToggleButtons::make('r')->label('└ Direct · 🛣️ aling ruta?')->inline()->options(fn () => static::routeOptions())->default('all')
+                        ->visible(fn (Get $get) => $get('v') === 'direct') : null,
+                ])))
+                ->query(function (Builder $query, array $data) {
+                    $query = match ($data['v'] ?? 'all') {
+                        'direct' => $query->whereColumn('deliverylogs.assigned_to', 'deliverylogs.logistichub_id'),
+                        'hub' => $query->whereColumn('deliverylogs.assigned_to', '!=', 'deliverylogs.logistichub_id'),
+                        default => $query,
+                    };
+                    $r = $data['r'] ?? 'all';
+                    if (($data['v'] ?? 'all') !== 'direct' || $r === 'all' || $r === null || ! Routes::tripColumn()) {
+                        return $query;
+                    }
+
+                    return $r === 'none' ? $query->whereNull('deliverylogs.route_id') : $query->where('deliverylogs.route_id', (int) $r);
                 })
-                ->indicateUsing(fn (array $data) => ($data['v'] ?? 'all') !== 'all' ? 'Going to: '.(['direct' => 'Direct', 'hub' => 'To hubs'][$data['v']] ?? '') : null),
+                ->columnSpan(static::routeOptions() ? 2 : 1)
+                ->indicateUsing(function (array $data) {
+                    $v = $data['v'] ?? 'all';
+                    if ($v === 'all') {
+                        return null;
+                    }
+                    $r = $data['r'] ?? 'all';
+                    $route = $v === 'direct' && $r !== 'all' && $r !== null ? (static::routeOptions()[$r] ?? null) : null;
+
+                    return 'Going to: '.(['direct' => 'Direct', 'hub' => 'To hubs'][$v] ?? '').($route ? ' · '.$route : '');
+                }),
         ];
+    }
+
+    /** Part 55: route chips for the Going to filter (Warehouse panel, when the warehouse has routes). */
+    protected static function routeOptions(): array
+    {
+        $user = auth()->user();
+        if (! $user || ! Routes::tripColumn() || Filament::getCurrentPanel()?->getId() !== 'warehouse' || ! Routes::has($user->warehouse_id)) {
+            return [];
+        }
+
+        return ['all' => 'Lahat ng Direct'] + Routes::of($user->warehouse_id)->mapWithKeys(fn ($r) => [(string) $r->id => '🛣️ '.$r->name])->all() + ['none' => 'Walang ruta'];
     }
 
     /** Click a trip: its details on the side. */

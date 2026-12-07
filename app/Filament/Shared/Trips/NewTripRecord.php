@@ -7,6 +7,7 @@ use App\Models\Logistichub;
 use App\Models\Truck;
 use App\Support\Hubs\HubAreas;
 use App\Support\Trips\CityTrips;
+use App\Support\Warehouses\Routes;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
@@ -28,6 +29,11 @@ abstract class NewTripRecord extends CreateRecord
 
     /** The panel's Assign invoice page (Admin Routeinvoice, Warehouse Hubroute, Partner hub Routeinvoice). */
     protected static ?string $assignPage = null;
+
+    /** Part 55: the Warehouse panel picks a route (Mga ruta) under "Direct to customers". */
+    protected static bool $routes = false;
+
+    public ?int $route = null;
 
     public string $go = 'direct';
 
@@ -77,9 +83,30 @@ abstract class NewTripRecord extends CreateRecord
         return (new CityTrips(Auth::user()))->trucks()->map(fn ($t) => $t + ['kind' => (string) ($kinds[$t['id']] ?? '')]);
     }
 
+    protected function routesOn(): bool
+    {
+        return static::$routes && ! static::$atHub && Routes::has(Auth::user()?->warehouse_id);
+    }
+
+    /** Part 55: pick a route (null = no route); its default truck is picked when it is not off. */
+    public function pickRoute(?int $id = null): void
+    {
+        $r = $id ? Routes::find(Auth::user()?->warehouse_id, $id) : null;
+        $this->route = $r?->id;
+        if ($r?->truck_id) {
+            $t = $this->trucks()->firstWhere('id', (int) $r->truck_id);
+            if ($t && $t['state'] !== 'off') {
+                $this->truck = (int) $r->truck_id;
+            }
+        }
+    }
+
     public function pickGo(string $go): void
     {
         $this->go = $go === 'hub' && ! static::$atHub ? 'hub' : 'direct';
+        if ($this->go === 'hub') {
+            $this->route = null;
+        }
         if ($this->go === 'hub' && ! $this->hub) {
             $this->hub = $this->hubs()->first()?->id;
         }
@@ -139,7 +166,8 @@ abstract class NewTripRecord extends CreateRecord
             'truck_id' => $this->truck, 'trip_day' => $this->tripDay, 'eta' => $this->eta, 'departure_date' => $this->date,
             'assigned_to' => $to, 'logistichub_id' => $u->logistichub_id, 'user_id' => $u->id,
             'waybill_number' => $paper ?: null,
-        ] + (Schema::hasColumn('deliverylogs', 'made_by') ? ['made_by' => 'manual'] : []));
+        ] + (Schema::hasColumn('deliverylogs', 'made_by') ? ['made_by' => 'manual'] : [])
+          + ($this->routesOn() && $this->go === 'direct' && $this->route && Routes::tripColumn() && Routes::find($u->warehouse_id, $this->route) ? ['route_id' => $this->route] : []));
         if ($this->truck && ! static::$atHub) {
             Truck::whereKey($this->truck)->update(['is_assigned' => 1]);
         }
@@ -157,7 +185,16 @@ abstract class NewTripRecord extends CreateRecord
         $hubs = static::$atHub ? collect() : $this->hubs();
         $plan = collect(Filament::getCurrentPanel()?->getPages() ?? [])->first(fn ($p) => is_subclass_of($p, PlanTripsPage::class));
 
+        $routesOn = $this->routesOn();
+        $wh = Auth::user()?->warehouse_id;
+        $routes = $routesOn ? Routes::of($wh) : collect();
+        $selRoute = $routesOn && $this->route ? $routes->firstWhere('id', $this->route) : null;
+
         return [
+            'routesOn' => $routesOn, 'routes' => $routes, 'selRoute' => $selRoute,
+            'routeWaiting' => $routesOn ? Routes::waiting((int) $wh, Auth::user()->logistichub_id ? (int) Auth::user()->logistichub_id : null) : [],
+            'routeDay' => fn ($r) => Routes::isDay($r, Carbon::parse($this->date ?: today())),
+            'routeDays' => fn ($r) => Routes::daysText($r),
             'atHub' => static::$atHub, 'trucks' => $trucks, 'sel' => $sel, 'hubs' => $hubs,
             'hubName' => Logistichub::whereKey(Auth::user()->logistichub_id)->value('hub_name'),
             'toName' => $this->go === 'hub' ? ($hubs->firstWhere('id', $this->hub)?->hub_name ?? '—') : null,

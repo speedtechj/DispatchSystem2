@@ -130,6 +130,7 @@ class Menu
             'Resources\\Whdeliverylogs\\WhdeliverylogResource' => ['Trips', 'Transfers to other warehouses', 2],
             'Pages\\PlanTrips' => ['Trips', null, 0],
             'Pages\\NewBoxes' => ['Trips', null, 0],
+            'Pages\\Routes' => ['Trips', 'Mga ruta', 0],
             'Pages\\Picking' => ['Trips', null, 1],
             'Pages\\Redelivery' => ['Trips', null, 1],
             'Pages\\AddressesToCheck' => ['Trips', null, 2],
