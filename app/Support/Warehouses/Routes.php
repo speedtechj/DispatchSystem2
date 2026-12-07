@@ -15,13 +15,13 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
- * Mga ruta (Part 55, board 98): the routes of a warehouse. A route is a list of cities (or whole provinces)
+ * Routes (Part 55, board 98): the routes of a warehouse. A route is a list of cities (or whole provinces)
  * that the warehouse delivers direct (no partner hub). A city belongs to one route of a warehouse; a city
  * route wins over a whole-province route. Only the Warehouse panel uses routes.
  */
 class Routes
 {
-    public const DAYS = ['mon' => 'Lun', 'tue' => 'Mar', 'wed' => 'Miy', 'thu' => 'Huw', 'fri' => 'Biy', 'sat' => 'Sab', 'sun' => 'Lin'];
+    public const DAYS = ['mon' => 'Mon', 'tue' => 'Tue', 'wed' => 'Wed', 'thu' => 'Thu', 'fri' => 'Fri', 'sat' => 'Sat', 'sun' => 'Sun'];
 
     public const COLORS = ['#2fb36b', '#1d6fe0', '#8b5cf6', '#f59e0b', '#ec4899', '#0ea5a4', '#e5483b', '#64748b'];
 
@@ -153,7 +153,7 @@ class Routes
     }
 
     /**
-     * Provinces and their cities for the Mga ruta page: from the waiting boxes and the routes' own places.
+     * Provinces and their cities for the Routes page: from the waiting boxes and the routes' own places.
      *
      * @return array<string, array{province: string, n: int, route: ?int, cities: array<string, array{city: string, n: int, route: ?int}>}>
      */
@@ -206,13 +206,13 @@ class Routes
     /** Create or change a route. */
     public static function save(int $warehouseId, ?int $routeId, array $data, ?User $by): WarehouseRoute
     {
-        $name = Str::limit(Str::squish((string) ($data['name'] ?? '')), 60, '') ?: 'Bagong ruta';
+        $name = Str::limit(Str::squish((string) ($data['name'] ?? '')), 60, '') ?: 'New route';
         $days = array_values(array_intersect(array_keys(static::DAYS), (array) ($data['days'] ?? [])));
         $color = in_array($data['color'] ?? null, static::COLORS, true) ? $data['color'] : static::COLORS[0];
         $route = $routeId ? WarehouseRoute::where('warehouse_id', $warehouseId)->findOrFail($routeId) : new WarehouseRoute(['warehouse_id' => $warehouseId,
             'sort' => (int) WarehouseRoute::where('warehouse_id', $warehouseId)->max('sort') + 1, 'user_id' => $by?->id]);
         $route->fill(['name' => $name, 'color' => $color, 'days' => $days, 'truck_id' => ($data['truck_id'] ?? null) ?: null, 'is_active' => true])->save();
-        Coverage::log($warehouseId, Coverage::name($warehouseId).' · ruta '.$name.($routeId ? ' changed' : ' added'), $by);
+        Coverage::log($warehouseId, Coverage::name($warehouseId).' · route '.$name.($routeId ? ' changed' : ' added'), $by);
         static::forget();
 
         return $route;
@@ -239,7 +239,7 @@ class Routes
                 'province' => Str::title(Str::squish($province)), 'province_key' => $pk,
                 'city' => $ck ? Str::title(Str::squish((string) $city)) : null, 'city_key' => $ck]);
         }
-        Coverage::log($warehouseId, 'Ruta '.$route->name.': '.($on ? '+ ' : '− ').($ck ? Str::title((string) $city).', ' : '').Str::title($province), $by);
+        Coverage::log($warehouseId, 'Route '.$route->name.': '.($on ? '+ ' : '− ').($ck ? Str::title((string) $city).', ' : '').Str::title($province), $by);
         static::forget();
     }
 
@@ -248,7 +248,7 @@ class Routes
         $route = WarehouseRoute::where('warehouse_id', $warehouseId)->findOrFail($routeId);
         WarehouseRoutePlace::where('warehouse_route_id', $route->id)->delete();
         $route->update(['is_active' => false]);
-        Coverage::log($warehouseId, 'Ruta '.$route->name.' removed', $by);
+        Coverage::log($warehouseId, 'Route '.$route->name.' removed', $by);
         static::forget();
     }
 
@@ -264,7 +264,7 @@ class Routes
     {
         $days = (array) ($r->days ?? []);
 
-        return $days === [] ? 'Araw-araw' : collect(static::DAYS)->only($days)->values()->join(' · ');
+        return $days === [] ? 'Every day' : collect(static::DAYS)->only($days)->values()->join(' · ');
     }
 
     /** The route of a trip (Warehouse panel only). */

@@ -30,7 +30,7 @@ abstract class NewTripRecord extends CreateRecord
     /** The panel's Assign invoice page (Admin Routeinvoice, Warehouse Hubroute, Partner hub Routeinvoice). */
     protected static ?string $assignPage = null;
 
-    /** Part 55: the Warehouse panel picks a route (Mga ruta) under "Direct to customers". */
+    /** Part 55: the Warehouse panel picks a route (Delivery routes) under "Direct to customers". */
     protected static bool $routes = false;
 
     public ?int $route = null;

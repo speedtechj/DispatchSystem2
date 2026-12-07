@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Part 55 (board 98b): "🛣️ Ngayong araw ayon sa ruta" on top of the Warehouse's Delivery trips.
+ * Part 55 (board 98b): "🛣️ Today by route" on top of the Warehouse's Delivery trips.
  * One card per route: today's trips and boxes, how far the delivery is, boxes still without a trip.
  * Click a card to show only that route's trips in the list.
  */

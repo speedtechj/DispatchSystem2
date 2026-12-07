@@ -58,19 +58,19 @@ class WarehousesTable
             ])
             ->recordActions([
                 Action::make('makeDefault')
-                    ->label('Gawing default')
+                    ->label('Make default')
                     ->icon('heroicon-o-star')
                     ->color('warning')
                     ->visible(fn (Warehouse $record) => Schema::hasColumn('warehouses', 'is_default') && ! $record->is_default)
                     ->requiresConfirmation()
-                    ->modalHeading(fn (Warehouse $record) => 'Gawing default ang '.$record->name.'?')
-                    ->modalDescription('Dito mapupunta ang bagong container, at ang bawat probinsyang wala sa Warehouse coverage. Isang bodega lang ang default.')
+                    ->modalHeading(fn (Warehouse $record) => 'Make '.$record->name.' the default warehouse?')
+                    ->modalDescription('New containers go here, and so does every province that is not in Warehouse coverage. Only one warehouse is the default.')
                     ->action(function (Warehouse $record) {
                         Warehouse::query()->update(['is_default' => false]);
                         Warehouse::whereKey($record->id)->update(['is_default' => true]);
                         Coverage::log($record->id, $record->name.' is now the default warehouse', Auth::user());
                         Coverage::forget();
-                        Notification::make()->title($record->name.' na ang default na bodega')->success()->send();
+                        Notification::make()->title($record->name.' is now the default warehouse')->success()->send();
                     }),
                 EditAction::make(),
                 DeleteAction::make(),

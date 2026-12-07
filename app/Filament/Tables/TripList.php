@@ -246,7 +246,7 @@ class TripList
                 ->schema(array_values(array_filter([
                     ToggleButtons::make('v')->label('Going to')->inline()->options(['all' => 'All', 'direct' => 'Direct', 'hub' => 'To hubs'])->default('all')->live(),
                     // Part 55 (board 98b): the routes, under Direct (Warehouse panel with routes only)
-                    static::routeOptions() ? ToggleButtons::make('r')->label('└ Direct · 🛣️ aling ruta?')->inline()->options(fn () => static::routeOptions())->default('all')
+                    static::routeOptions() ? ToggleButtons::make('r')->label('└ Direct · 🛣️ which route?')->inline()->options(fn () => static::routeOptions())->default('all')
                         ->visible(fn (Get $get) => $get('v') === 'direct') : null,
                 ])))
                 ->query(function (Builder $query, array $data) {
@@ -284,7 +284,7 @@ class TripList
             return [];
         }
 
-        return ['all' => 'Lahat ng Direct'] + Routes::of($user->warehouse_id)->mapWithKeys(fn ($r) => [(string) $r->id => '🛣️ '.$r->name])->all() + ['none' => 'Walang ruta'];
+        return ['all' => 'All Direct'] + Routes::of($user->warehouse_id)->mapWithKeys(fn ($r) => [(string) $r->id => '🛣️ '.$r->name])->all() + ['none' => 'No route'];
     }
 
     /** Click a trip: its details on the side. */

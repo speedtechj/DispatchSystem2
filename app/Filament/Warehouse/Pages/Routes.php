@@ -13,7 +13,7 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Warehouse → Mga ruta (Part 55, board 98 A): the routes of this warehouse. Each route has its cities
+ * Warehouse → Delivery routes (Part 55, board 98 A; English and "+ New route" in 55a): the routes of this warehouse. Each route has its cities
  * (or whole provinces), days, default truck and colour. Used by New trip by hand, Assign invoices and
  * Delivery trips. Only the Warehouse panel has routes.
  */
@@ -23,9 +23,9 @@ class Routes extends Page
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedMap;
 
-    protected static ?string $navigationLabel = 'Mga ruta';
+    protected static ?string $navigationLabel = 'Delivery routes';
 
-    protected static ?string $title = 'Mga ruta';
+    protected static ?string $title = 'Delivery routes';
 
     protected static ?string $slug = 'routes';
 
@@ -55,12 +55,12 @@ class Routes extends Page
 
     public function getTitle(): string|Htmlable
     {
-        return 'Mga ruta';
+        return 'Delivery routes';
     }
 
     public function getSubheading(): ?string
     {
-        return 'Ang mga lungsod na direktang dine-deliver ng bodega (walang partner hub), hinati sa ruta. Ginagamit sa New trip by hand, Assign invoices at Delivery trips.';
+        return 'The cities this warehouse delivers itself (no partner hub), split into routes. Used by New trip by hand, Assign invoices and Delivery trips.';
     }
 
     protected function wh(): int
@@ -76,7 +76,18 @@ class Routes extends Page
     public function mount(): void
     {
         $first = RouteList::of($this->wh())->first();
-        $first ? $this->pick($first->id) : $this->newRoute();
+        $first ? $this->pick($first->id) : $this->blank();
+    }
+
+    /** No route yet: an empty form; "Create route" makes the first one. */
+    protected function blank(): void
+    {
+        $this->isNew = true;
+        $this->sel = null;
+        $this->name = '';
+        $this->color = RouteList::COLORS[0];
+        $this->days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+        $this->truckId = null;
     }
 
     public function pick(int $id): void
@@ -94,15 +105,21 @@ class Routes extends Page
         $this->prov = $r->places->first()?->province_key ?? $this->prov;
     }
 
+    /** "+ New route" (55a): the route is made at once ("New route 2"), shown in the list and picked; type its name. */
     public function newRoute(): void
     {
-        $used = RouteList::of($this->wh())->pluck('color')->all();
-        $this->isNew = true;
-        $this->sel = null;
-        $this->name = '';
-        $this->color = collect(RouteList::COLORS)->first(fn ($c) => ! in_array($c, $used, true)) ?? RouteList::COLORS[0];
-        $this->days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-        $this->truckId = null;
+        $routes = RouteList::of($this->wh());
+        $used = $routes->pluck('color')->all();
+        $n = $routes->count() + 1;
+        while ($routes->contains('name', 'New route '.$n)) {
+            $n++;
+        }
+        $r = RouteList::save($this->wh(), null, ['name' => 'New route '.$n,
+            'color' => collect(RouteList::COLORS)->first(fn ($c) => ! in_array($c, $used, true)) ?? RouteList::COLORS[0],
+            'days' => ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'], 'truck_id' => null], Auth::user());
+        $this->pick($r->id);
+        $this->dispatch('ds-route-name');
+        Notification::make()->title('Route added: '.$r->name)->body('Type its name, pick the days and truck, then tap the cities below.')->success()->send();
     }
 
     public function toggleDay(string $d): void
@@ -127,21 +144,22 @@ class Routes extends Page
 
     public function save(): void
     {
-        $this->validate(['name' => 'required|string|max:60', 'truckId' => 'nullable|integer'], ['name.required' => 'Lagyan ng pangalan ang ruta.']);
+        $this->validate(['name' => 'required|string|max:60', 'truckId' => 'nullable|integer'], ['name.required' => 'Type a name for the route.']);
         if ($this->truckId && ! Truck::whereKey($this->truckId)->where('logistichub_id', $this->hub())->exists()) {
             $this->truckId = null;
         }
+        $had = $this->sel;
         $r = RouteList::save($this->wh(), $this->sel, ['name' => $this->name, 'color' => $this->color, 'days' => $this->days, 'truck_id' => $this->truckId], Auth::user());
         $this->isNew = false;
         $this->sel = $r->id;
-        Notification::make()->title('Na-save ang ruta '.$r->name)->success()->send();
+        Notification::make()->title(($had ? 'Route saved: ' : 'Route created: ').$r->name)->success()->send();
     }
 
     /** Put a city on the selected route, or take it off (a city of another route moves here). */
     public function toggleCity(string $province, string $city): void
     {
         if (! $this->sel) {
-            Notification::make()->title('I-save muna ang ruta')->body('Pindutin ang “I-save ang ruta”, saka pumili ng lungsod.')->warning()->send();
+            Notification::make()->title('Create the route first')->body('Type a name and tap “Create route”, then pick the cities.')->warning()->send();
 
             return;
         }
@@ -171,7 +189,7 @@ class Routes extends Page
     /** Type a place that has no box yet (a city, or a whole province when City is empty). */
     public function addPlace(): void
     {
-        $this->validate(['newProv' => 'required|string|max:120', 'newCity' => 'nullable|string|max:120'], ['newProv.required' => 'Ilagay ang probinsya.']);
+        $this->validate(['newProv' => 'required|string|max:120', 'newCity' => 'nullable|string|max:120'], ['newProv.required' => 'Type the province.']);
         if (! $this->sel) {
             return;
         }
@@ -185,8 +203,8 @@ class Routes extends Page
         if ($this->sel) {
             RouteList::remove($this->wh(), $this->sel, Auth::user());
             $first = RouteList::of($this->wh())->first();
-            $first ? $this->pick($first->id) : $this->newRoute();
-            Notification::make()->title('Inalis ang ruta')->success()->send();
+            $first ? $this->pick($first->id) : $this->blank();
+            Notification::make()->title('Route removed')->success()->send();
         }
     }
 
@@ -206,7 +224,7 @@ class Routes extends Page
             'byId' => $routes->keyBy('id'),
             'lone' => RouteList::lone($wh, $this->hub())->take(8),
             'trucks' => Truck::where('logistichub_id', $this->hub())->where('is_active', true)->orderBy('plate_no')->get(['id', 'plate_no', 'category']),
-            'whName' => Warehouse::whereKey($wh)->value('name') ?? 'Bodega',
+            'whName' => Warehouse::whereKey($wh)->value('name') ?? 'Warehouse',
             'dayNames' => RouteList::DAYS, 'colors' => RouteList::COLORS,
             'daysText' => fn ($r) => RouteList::daysText($r),
         ];

@@ -12,6 +12,7 @@ use App\Models\Invoice;
 use App\Models\Truck;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Models\Warehouses\WarehouseRoute;
 use App\Models\Warehouses\WarehouseRoutePlace;
 use App\Support\Dev\SetupGuide;
 use App\Support\Warehouses\Coverage;
@@ -75,13 +76,14 @@ it('finds the route of a place: a city route wins, one route per city, and the w
     expect($waiting[$this->south->id])->toBe(2)->and($waiting[$this->cav->id])->toBe(2)->and($waiting[0])->toBe(1)
         ->and(Routes::lone($wh)->first()['city'])->toBe('Lipa')
         ->and(Routes::isDay($this->cav->fresh()))->toBeTrue()
-        ->and(Routes::daysText($this->south->fresh()))->toBe('Lun · Miy · Biy');
+        ->and(Routes::daysText($this->south->fresh()))->toBe('Mon · Wed · Fri')
+        ->and(Routes::daysText($this->cav->fresh()))->toBe('Every day');
 });
 
-it('lets the warehouse make, fill and remove a route on the Mga ruta page', function () {
-    Livewire::test(RoutesPage::class)->assertSee('Mga ruta')->assertSee('MM-South')->assertSee('Cavite')
-        ->assertSee('lungsod na may box pero walang ruta')->assertSee('Lipa')
-        ->call('newRoute')->set('name', 'Batangas')->call('toggleDay', 'tue')->call('save')->assertHasNoErrors()
+it('lets the warehouse make, fill and remove a route on the Delivery routes page', function () {
+    Livewire::test(RoutesPage::class)->assertSee('Delivery routes')->assertSee('MM-South')->assertSee('Cavite')
+        ->assertSee('has boxes but no route')->assertSee('Lipa')
+        ->call('newRoute')->assertSet('name', 'New route 3')->set('name', 'Batangas')->call('toggleDay', 'tue')->call('save')->assertHasNoErrors()
         ->call('addLone', 'Batangas', 'Lipa')
         ->set('newProv', 'Batangas')->set('newCity', 'Tanauan')->call('addPlace')->assertHasNoErrors();
     Routes::forget();
@@ -97,19 +99,19 @@ it('lets the warehouse make, fill and remove a route on the Mga ruta page', func
 
 it('puts the route under Direct on New trip by hand, picks its truck and saves it on the trip', function () {
     $other = Truck::where('logistichub_id', $this->user->logistichub_id)->where('id', '!=', $this->truck->id)->first();
-    $page = Livewire::test(CreateDeliverylog::class)->assertSee('Aling ruta?')->assertSee('MM-South')->assertSee('Walang ruta');
+    $page = Livewire::test(CreateDeliverylog::class)->assertSee('Which route?')->assertSee('MM-South')->assertSee('No route');
     if ($other) {
         $page->call('pickTruck', $other->id);
     }
-    $page->call('pickRoute', $this->south->id)->assertSet('truck', $this->truck->id)->assertSee('Default ng ruta MM-South')
-        ->assertSee('🛣️ Ruta')->call('createTrip', true)->assertHasNoErrors()->assertRedirectContains('ownerRecord=');
+    $page->call('pickRoute', $this->south->id)->assertSet('truck', $this->truck->id)->assertSee('Default truck of MM-South')
+        ->assertSee('🛣️ Route')->call('createTrip', true)->assertHasNoErrors()->assertRedirectContains('ownerRecord=');
     $trip = Deliverylog::latest('id')->firstOrFail();
     expect((int) $trip->route_id)->toBe($this->south->id)->and((int) $trip->truck_id)->toBe($this->truck->id);
 
     // To a partner hub: no route
     $hub = User::where('email', 'company@example.com')->value('logistichub_id');
     Livewire::test(CreateDeliverylog::class)->call('pickRoute', $this->south->id)->call('pickGo', 'hub')->call('pickHub', $hub)
-        ->assertDontSee('Aling ruta?')->call('createTrip', false)->assertHasNoErrors();
+        ->assertDontSee('Which route?')->call('createTrip', false)->assertHasNoErrors();
     expect(Deliverylog::latest('id')->value('route_id'))->toBeNull();
 });
 
@@ -118,7 +120,7 @@ it('has no routes on the Admin New trip page', function () {
     $admin->forceFill(['warehouse_id' => $this->wh->id])->save();
     $this->actingAs($admin);
     Filament::setCurrentPanel(Filament::getPanel('admin'));
-    Livewire::test(App\Filament\Resources\Deliverylogs\Pages\CreateDeliverylog::class)->assertDontSee('Aling ruta?')
+    Livewire::test(App\Filament\Resources\Deliverylogs\Pages\CreateDeliverylog::class)->assertDontSee('Which route?')
         ->call('pickRoute', $this->south->id)->call('createTrip', false)->assertHasNoErrors();
     expect(Deliverylog::latest('id')->value('route_id'))->toBeNull();
 });
@@ -146,7 +148,7 @@ it('shows the route on Delivery trips, filters Direct by route, and has the rout
         ->filterTable('going', ['v' => 'direct', 'r' => 'none'])->assertCanSeeTableRecords([$b])->assertCanNotSeeTableRecords([$a])
         ->call('routeFilter', $this->south->id)->assertCanSeeTableRecords([$a])->assertCanNotSeeTableRecords([$b]);
 
-    Livewire::test(RoutesToday::class)->assertSee('Ngayong araw ayon sa ruta')->assertSee('MM-South')->assertSee('box wala pang trip')
+    Livewire::test(RoutesToday::class)->assertSee('Today by route')->assertSee('MM-South')->assertSee('no trip yet')
         ->call('pick', $this->south->id)->assertDispatched('ds-route-filter');
 });
 
@@ -165,4 +167,16 @@ it('no longer calls a province in Warehouse coverage a problem, and sets the def
         ->callTableAction('makeDefault', $other)->assertHasNoTableActionErrors();
     expect((bool) $other->fresh()->is_default)->toBeTrue()->and((bool) $this->wh->fresh()->is_default)->toBeFalse()
         ->and(Coverage::defaultId())->toBe($other->id);
+});
+
+it('makes a route at once with + New route, and starts empty when there is no route (55a)', function () {
+    WarehouseRoute::query()->delete();
+    WarehouseRoutePlace::query()->delete();
+    Routes::forget();
+    Livewire::test(RoutesPage::class)->assertSee('No routes yet')->assertSee('Create route')->assertSet('sel', null)
+        ->call('save')->assertHasErrors(['name'])->assertSee('Type a name for the route.')
+        ->call('newRoute')->assertSet('name', 'New route 1')->assertDispatched('ds-route-name')->assertSee('Save route')
+        ->set('name', 'MM-North')->call('save')->assertHasNoErrors();
+    Routes::forget();
+    expect(Routes::of($this->wh->id)->pluck('name')->all())->toBe(['MM-North']);
 });

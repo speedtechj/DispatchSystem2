@@ -44,7 +44,7 @@ class Hubroute extends Page implements HasTable
         return DeliverylogResource::getEloquentQuery();
     }
 
-    /** Part 55: "Trip MNL12 · 🛣️ MM-Central · 19 box ng ruta" under the title. */
+    /** Part 55: "Trip MNL12 · 🛣️ MM-Central · 19 boxes of the route waiting" under the title. */
     public function getSubheading(): ?string
     {
         $trip = $this->ownerTripQuery()->find($this->ownerRecord);
@@ -54,7 +54,7 @@ class Hubroute extends Page implements HasTable
         $route = Routes::tripColumn() && $trip->route_id ? Routes::find(Auth::user()?->warehouse_id, (int) $trip->route_id) : null;
         $n = $route ? count(Routes::ids((int) Auth::user()->warehouse_id, Auth::user()->logistichub_id ? (int) Auth::user()->logistichub_id : null, $route->id)) : 0;
 
-        return 'Trip '.$trip->trip_number.($route ? ' · 🛣️ '.$route->name.' · '.$n.' box ng ruta ang naghihintay (pindutin ang ✕ sa 🛣️ para makita ang lahat)' : '');
+        return 'Trip '.$trip->trip_number.($route ? ' · 🛣️ '.$route->name.' · '.$n.' '.($n === 1 ? 'box' : 'boxes').' of the route waiting (tap ✕ on the 🛣️ filter to see every box)' : '');
     }
 
     /** Part 55 (board 98b): boxes of the trip's route only (the 🛣️ chip; clear it to see every box). */
@@ -67,14 +67,14 @@ class Hubroute extends Page implements HasTable
         $hub = Auth::user()->logistichub_id ? (int) Auth::user()->logistichub_id : null;
 
         return [SelectFilter::make('ruta')
-            ->label('🛣️ Ruta')
-            ->options(fn () => Routes::of($wh)->pluck('name', 'id')->all() + [0 => 'Walang ruta'])
+            ->label('🛣️ Route')
+            ->options(fn () => Routes::of($wh)->pluck('name', 'id')->all() + [0 => 'No route'])
             ->default(fn () => Routes::tripColumn() && $this->ownerRecord ? $this->ownerTripQuery()->whereKey($this->ownerRecord)->value('route_id') : null)
             ->query(fn (Builder $query, array $data) => ($data['value'] ?? null) === null || $data['value'] === ''
                 ? $query
                 : $query->whereIn('invoices.id', Routes::ids((int) $wh, $hub, (int) $data['value'])))
             ->indicateUsing(fn (array $data) => ($data['value'] ?? null) === null || $data['value'] === '' ? null
-                : '🛣️ '.((int) $data['value'] === 0 ? 'Walang ruta' : (Routes::find($wh, (int) $data['value'])?->name ?? 'Ruta')))];
+                : '🛣️ '.((int) $data['value'] === 0 ? 'No route' : (Routes::find($wh, (int) $data['value'])?->name ?? 'Route')))];
     }
 
     public function table(Table $table): Table
