@@ -209,3 +209,14 @@ it('keeps Sort to trips and By route out of other panels and warehouses without 
     expect(Sorter::allowed($this->user))->toBeFalse();
     Livewire::test(PlanTrips::class)->assertDontSee('By route');
 });
+
+it('puts Sort to trips as a wide card on top of Daily work so the rest pair up in 2 columns', function () {
+    Filament::setCurrentPanel(Filament::getPanel('scan'));
+    routeTrip($this, $this->south->id, $this->t1->id);
+
+    $html = Livewire::test(ScanApp::class)->call('loadHome')->html();
+    $daily = \Illuminate\Support\Str::between($html, 'Daily work', 'ds-sa__label');
+    expect(substr_count($daily, 'is-wide'))->toBeGreaterThanOrEqual(1)
+        ->and(strpos($daily, 'Sort to trips'))->toBeLessThan(strpos($daily, 'Unload container') ?: PHP_INT_MAX)
+        ->and(preg_match('/ds-sh__tile is-wide[^>]*>\s*<span class="ds-sh__chip">.*?<strong>Sort to trips/s', $daily))->toBe(1);
+});

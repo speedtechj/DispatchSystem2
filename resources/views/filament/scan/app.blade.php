@@ -36,7 +36,6 @@
                     // Part 57: Sort to trips (warehouse with routes) opens its own screen
                     if (\App\Support\Warehouses\Sorter::allowed(auth()->user())) {
                         $sortN = \App\Support\Warehouses\Sorter::openTrips(auth()->user())->count();
-                        // right after Pick boxes, so the grid reads Unload · Pick · Sort · Load · Return
                         $sortTile = ['key' => 'sort', 'label' => 'Sort to trips', 'sub' => 'Scan any box on top · it goes to its trip', 'icon' => 'sort', 'n' => $sortN,
                             'url' => \App\Filament\Scan\Pages\SortTrips::getUrl(), 'group' => 'Daily work', 'color' => '#f2c94c'];
                         $after = $tiles->has('pick') ? 'pick' : 'unload';
@@ -52,16 +51,24 @@
                 @foreach ($groups as $name => $group)
                     <p class="ds-sa__label">{{ $name }}</p>
                     <div class="ds-sh__grid">
-                        @foreach ($group->sortBy(fn ($t) => $homeReady && $t['n'] > 0 ? 0 : 1) as $t)
+                        @php
+                            // Part 58b: cards always pair up in 2 columns. Sort to trips is a wide card on top,
+                            // and if a group still has an odd count its last card spans the full row.
+                            $list = $group->sortBy(fn ($t) => $t['key'] === 'sort' ? -1 : ($homeReady && $t['n'] > 0 ? 0 : 1))->values();
+                            $paired = $list->reject(fn ($t) => $t['key'] === 'sort')->count();
+                            $lastKey = $paired % 2 === 1 ? $list->last()['key'] : null;
+                        @endphp
+                        @foreach ($list as $t)
+                            @php $wide = $t['key'] === 'sort' || $t['key'] === $lastKey; @endphp
                             @if (! empty($t['url']))
-                            <a href="{{ $t['url'] }}" @class(['ds-sh__tile', 'is-done' => ! $t['n']]) style="--c: {{ $t['color'] }}" wire:key="tile-{{ $t['key'] }}">
+                            <a href="{{ $t['url'] }}" @class(['ds-sh__tile', 'is-wide' => $wide, 'is-done' => ! $t['n']]) style="--c: {{ $t['color'] }}" wire:key="tile-{{ $t['key'] }}">
                                 <span class="ds-sh__chip">@include('filament.scan.icon', ['name' => $t['icon']])</span>
                                 <strong>{{ $t['label'] }}</strong>
                                 <small>{{ $t['sub'] }}</small>
                                 <span @class(['ds-sh__badge', 'is-on' => $t['n']])>{{ $t['n'] ? $t['n'].' to do' : '✓' }}</span>
                             </a>
                             @else
-                            <button type="button" @class(['ds-sh__tile', 'is-done' => $homeReady && ! $t['n']]) style="--c: {{ $t['color'] }}" wire:click="open('{{ $t['key'] }}')" wire:key="tile-{{ $t['key'] }}">
+                            <button type="button" @class(['ds-sh__tile', 'is-wide' => $wide, 'is-done' => $homeReady && ! $t['n']]) style="--c: {{ $t['color'] }}" wire:click="open('{{ $t['key'] }}')" wire:key="tile-{{ $t['key'] }}">
                                 <span class="ds-sh__chip">@include('filament.scan.icon', ['name' => $t['icon']])</span>
                                 <strong>{{ $t['label'] }}</strong>
                                 <small>{{ $t['sub'] }}</small>

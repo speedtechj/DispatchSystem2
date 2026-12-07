@@ -5862,6 +5862,12 @@ html[data-app-theme="light"] .ds-cht__sheet { background: #ffffff; }
 .dark .ds-pr__card.is-off { background: rgb(255 255 255 / .02); }
 
 .ds-sh__grid a.ds-sh__tile { text-decoration: none; }
+/* Part 58b: wide card (Sort to trips on top, or the odd last card) */
+.ds-sh__tile.is-wide { grid-column: 1 / -1; min-height: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 0.85rem; row-gap: 0.15rem; align-items: center; }
+.ds-sh__tile.is-wide .ds-sh__chip { grid-row: 1 / 3; }
+.ds-sh__tile.is-wide strong { margin-top: 0; grid-column: 2; align-self: end; }
+.ds-sh__tile.is-wide small { grid-column: 2; align-self: start; }
+.ds-sh__tile.is-wide .ds-sh__badge { position: static; grid-column: 3; grid-row: 1 / 3; }
 .ds-so__lead { margin: 0; font-size: 0.86rem; line-height: 1.45; color: var(--sa-muted); }
 .ds-so__suggest { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.8rem 0.9rem; border-radius: 1rem; background: rgb(246 190 0 / 0.1); box-shadow: inset 0 0 0 1px rgb(246 190 0 / 0.35); font-size: 0.82rem; }
 .ds-so__suggest b { color: var(--sa-gold); }
