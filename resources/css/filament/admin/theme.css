@@ -5861,8 +5861,7 @@ html[data-app-theme="light"] .ds-cht__sheet { background: #ffffff; }
 .dark .ds-pr__card { background: rgb(255 255 255 / .05); color: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08); }
 .dark .ds-pr__card.is-off { background: rgb(255 255 255 / .02); }
 
-.ds-sh__tile--new { box-shadow: inset 0 0 0 2px var(--sa-gold), 0 0 0 0 transparent; text-decoration: none; }
-.ds-sh__tile--new .ds-sh__chip { font-size: 1.2rem; display: grid; place-items: center; }
+.ds-sh__grid a.ds-sh__tile { text-decoration: none; }
 .ds-so__lead { margin: 0; font-size: 0.86rem; line-height: 1.45; color: var(--sa-muted); }
 .ds-so__suggest { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.8rem 0.9rem; border-radius: 1rem; background: rgb(246 190 0 / 0.1); box-shadow: inset 0 0 0 1px rgb(246 190 0 / 0.35); font-size: 0.82rem; }
 .ds-so__suggest b { color: var(--sa-gold); }
@@ -5914,7 +5913,6 @@ html[data-app-theme="light"] .ds-cht__sheet { background: #ffffff; }
 html[data-app-theme="light"] .ds-so__trip, html[data-app-theme="light"] .ds-so__load { background: #fff; box-shadow: inset 0 0 0 1px #e1e7ec; }
 html[data-app-theme="light"] .ds-so__trip.is-on { background: #fffaf0; box-shadow: inset 0 0 0 2px #f6be00; }
 html[data-app-theme="light"] .ds-so__tick { background: #eef1f4; }
-html[data-app-theme="light"] .ds-sh__tile.ds-sh__tile--new, .ds-sh__tile.ds-sh__tile--new { box-shadow: inset 0 0 0 2px #f6be00; background: rgb(246 190 0 / 0.08); }
 .ds-so__x svg { display: block; }
 
 .ds-sl { display: flex; flex-direction: column; gap: 14px; }

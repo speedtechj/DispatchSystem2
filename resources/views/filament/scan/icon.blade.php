@@ -17,4 +17,7 @@
     @case('pick')
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z"/><path d="M4 8.5 12 13l8-4.5M12 13v7"/><path d="m15.5 2.5 2 2 3.5-3.5"/></svg>
         @break
+    @case('sort')
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9m0 0-3-3m3 3-3 3"/><path d="M4 17h9m0 0-3-3m3 3-3 3"/><rect x="15.5" y="4" width="5" height="6" rx="1"/><rect x="15.5" y="14" width="5" height="6" rx="1"/></svg>
+        @break
 @endswitch
