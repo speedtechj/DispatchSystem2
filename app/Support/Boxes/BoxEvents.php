@@ -251,7 +251,11 @@ class BoxEvents
     {
         $old = collect();
         $add = function ($at, string $step, string $title, $userId = null, ?string $detail = null) use (&$old, $first) {
-            if (! $at || ($first && $at >= $first)) {
+            if (! $at) {
+                return;
+            }
+            $at = $at instanceof \DateTimeInterface ? \Illuminate\Support\Carbon::instance($at) : \Illuminate\Support\Carbon::parse((string) $at); // some box columns are plain text dates
+            if ($first && $at >= $first) {
                 return;
             }
             $u = $userId ? \App\Models\User::find($userId) : null;
@@ -325,7 +329,9 @@ class BoxEvents
             'warehouse' => $u->warehouse_id && ((int) $box->warehouse_id === (int) $u->warehouse_id
                 || BoxEvent::where('invoice_id', $box->id)->where('warehouse_id', $u->warehouse_id)->exists()),
             'company' => $u->logistichub_id && \App\Models\Tripinvoice::where('invoice_id', $box->id)
-                ->where(fn ($q) => $q->where('logistichub_id', $u->logistichub_id)->orWhereHas('deliverylog', fn ($d) => $d->where('logistichub_id', $u->logistichub_id)))->exists(),
+                ->where(fn ($q) => $q->where('logistichub_id', $u->logistichub_id)
+                    // also boxes on their way TO this hub (a trip or a sea shipment going to it)
+                    ->orWhereHas('deliverylog', fn ($d) => $d->where('logistichub_id', $u->logistichub_id)->orWhere('assigned_to', $u->logistichub_id)))->exists(),
             default => false,
         };
     }

@@ -29,6 +29,12 @@ class DbRefresh
     /** Kept always, even without “Itago ang settings”: this panel's history, and the sign-ins (no one is logged out). */
     public const ALWAYS = ['dev_events', 'sessions'];
 
+    /** Part 63a: while the tables are being replaced, every web page shows “Refresh in progress” instead of an error. */
+    public const BUSY = '.busy';
+
+    /** Part 63a: the paths of mysql and mysqldump, found once per run, never in the database cache (its table is dropped). */
+    protected static array $bins = [];
+
     /** Emptied after the copy: the old system's cache and queued jobs are not for this system. */
     public const EMPTY = ['cache', 'cache_locks', 'jobs', 'job_batches'];
 
@@ -198,9 +204,15 @@ class DbRefresh
         $step = function (string $k, string $note = '') use (&$d, $e, $say) {
             $d['steps'][$k] = ['at' => now()->format('H:i:s'), 'note' => $note];
             static::persist($e, 'running', $d);
+            static::busy() && static::markBusy(true);
             $say && $say($k, $note);
         };
+        // Part 63a: the database cache is dropped with the other tables, so nothing here may use it
+        $cache = static::cacheOff();
         try {
+            if (! static::bin('client') || ! static::bin('dump')) {
+                throw new RuntimeException('Walang mysql o mysqldump na makita sa server.');
+            }
             $src = static::source() ?? throw new RuntimeException('Walang nakitang lumang site sa tabi ng site na ito (folder na may .env at table na invoices).');
             $dst = static::target();
             $d['src'] = $src['db'].' · '.$src['site'];
@@ -224,6 +236,7 @@ class DbRefresh
             $devs = Schema::hasColumn('users', 'is_developer') ? DB::table('users')->where('is_developer', true)->get()->map(fn ($r) => (array) $r)->all() : [];
 
             $loaded = true;
+            static::markBusy(true);
             static::dropAll($dst);
             static::load($dst, $srcFile);
             $step('load', $keep ? 'pinalitan ang laman' : 'pinalitan ang lahat ng laman');
@@ -233,6 +246,7 @@ class DbRefresh
             \App\Support\SchemaMemo::flush();
             DB::purge();
             DB::reconnect();
+            static::frameworkTables();
             $d['steps']['load']['at'] ??= now()->format('H:i:s');
             $restored = static::restore($dst, $kept, $keepFile, $devs, $final);
             $d['added_devs'] = $restored['added'];
@@ -259,6 +273,10 @@ class DbRefresh
                 try {
                     static::dropAll(static::target());
                     static::load(static::target(), $backup);
+                    \App\Support\SchemaMemo::flush();
+                    DB::purge();
+                    DB::reconnect();
+                    static::frameworkTables();
                     $d['rolled_back'] = true;
                 } catch (\Throwable $ex2) {
                     $d['error'] .= ' · Hindi naibalik: '.str($ex2->getMessage())->limit(200);
@@ -274,8 +292,8 @@ class DbRefresh
                 @unlink($f);
             }
             static::prune($dir);
-            Cache::forget('dev.setup');
-            Cache::forget('dev.refresh.source');
+            static::markBusy(false);
+            static::cacheBack($cache, ['dev.setup', 'dev.refresh.source', 'app.settings']);
         }
 
         return DevEvent::find($e->id) ?? $e;
@@ -372,17 +390,18 @@ class DbRefresh
     {
         $names = $what === 'dump' ? ['mysqldump', 'mariadb-dump'] : ['mysql', 'mariadb'];
 
-        return Cache::remember('dev.refresh.bin.'.$what, 3600, function () use ($names) {
-            foreach ($names as $n) {
-                foreach (['/usr/bin/', '/usr/local/bin/', '/opt/plesk/mysql/bin/', ''] as $dir) {
-                    if ($found = static::runnable($dir.$n)) {
-                        return $found;
-                    }
+        if (array_key_exists($what, static::$bins)) {
+            return static::$bins[$what];
+        }
+        foreach ($names as $n) {
+            foreach (['/usr/bin/', '/usr/local/bin/', '/opt/plesk/mysql/bin/', ''] as $dir) {
+                if ($found = static::runnable($dir.$n)) {
+                    return static::$bins[$what] = $found;
                 }
             }
+        }
 
-            return null;
-        }) ?: null;
+        return static::$bins[$what] = null;
     }
 
     /**
@@ -409,7 +428,7 @@ class DbRefresh
             return PHP_BINARY;
         }
 
-        return Cache::remember('dev.refresh.php', 3600, fn () => static::runnable(PHP_BINDIR.'/php') ?? static::runnable('php') ?? 'php');
+        return static::$bins['php'] ??= static::runnable(PHP_BINDIR.'/php') ?? static::runnable('php') ?? 'php';
     }
 
     /** A file with the login for the mysql tools, readable only by this user, so no password is on a command line. */
@@ -465,11 +484,143 @@ class DbRefresh
     protected static function artisan(array $args): void
     {
         $php = static::php();
-        $p = new Process(array_merge([$php, 'artisan'], $args), base_path(), null, null, 1800);
+        // the cache table may not be there yet: migrate uses the file cache
+        $p = new Process(array_merge([$php, 'artisan'], $args), base_path(), ['CACHE_STORE' => 'file'], null, 1800);
         $p->run();
         if (! $p->isSuccessful()) {
             throw new RuntimeException('migrate: '.str(trim($p->getErrorOutput() ?: $p->getOutput()))->replace("\n", ' ')->limit(300));
         }
+    }
+
+    // ------------------------------------------------------------------ Part 63a: safe while the tables are replaced
+
+    /** Use the file cache from here on when the cache is in the database. Returns the store to go back to. */
+    public static function cacheOff(): ?string
+    {
+        $was = config('cache.default');
+        if (config('cache.stores.'.$was.'.driver') !== 'database') {
+            return null;
+        }
+        app('cache')->setDefaultDriver('file');
+        \App\Models\AppSetting::forgetMemo();
+
+        return $was;
+    }
+
+    /** Back to the database cache, and forget these keys in both stores; never fails, even with no cache table. */
+    public static function cacheBack(?string $was, array $forget = []): void
+    {
+        foreach ($forget as $k) {
+            rescue(fn () => Cache::forget($k), null, false);
+        }
+        if ($was) {
+            app('cache')->setDefaultDriver($was);
+            \App\Models\AppSetting::forgetMemo();
+            foreach ($forget as $k) {
+                rescue(fn () => Cache::forget($k), null, false);
+            }
+        }
+    }
+
+    /** Laravel's own tables (cache, sessions, jobs): the old database may not have them. */
+    public static function frameworkTables(): void
+    {
+        $s = Schema::connection(null);
+        if (! $s->hasTable('cache')) {
+            $s->create('cache', function ($t) {
+                $t->string('key')->primary();
+                $t->mediumText('value');
+                $t->integer('expiration')->index();
+            });
+        }
+        if (! $s->hasTable('cache_locks')) {
+            $s->create('cache_locks', function ($t) {
+                $t->string('key')->primary();
+                $t->string('owner');
+                $t->integer('expiration')->index();
+            });
+        }
+        if (! $s->hasTable('sessions')) {
+            $s->create('sessions', function ($t) {
+                $t->string('id')->primary();
+                $t->foreignId('user_id')->nullable()->index();
+                $t->string('ip_address', 45)->nullable();
+                $t->text('user_agent')->nullable();
+                $t->longText('payload');
+                $t->integer('last_activity')->index();
+            });
+        }
+        if (! $s->hasTable('jobs')) {
+            $s->create('jobs', function ($t) {
+                $t->id();
+                $t->string('queue')->index();
+                $t->longText('payload');
+                $t->unsignedTinyInteger('attempts');
+                $t->unsignedInteger('reserved_at')->nullable();
+                $t->unsignedInteger('available_at');
+                $t->unsignedInteger('created_at');
+            });
+        }
+        if (! $s->hasTable('job_batches')) {
+            $s->create('job_batches', function ($t) {
+                $t->string('id')->primary();
+                $t->string('name');
+                $t->integer('total_jobs');
+                $t->integer('pending_jobs');
+                $t->integer('failed_jobs');
+                $t->longText('failed_job_ids');
+                $t->mediumText('options')->nullable();
+                $t->integer('cancelled_at')->nullable();
+                $t->integer('created_at');
+                $t->integer('finished_at')->nullable();
+            });
+        }
+        if (! $s->hasTable('failed_jobs')) {
+            $s->create('failed_jobs', function ($t) {
+                $t->id();
+                $t->string('uuid')->unique();
+                $t->text('connection');
+                $t->text('queue');
+                $t->longText('payload');
+                $t->longText('exception');
+                $t->timestamp('failed_at')->useCurrent();
+            });
+        }
+    }
+
+    public static function busyPath(): string
+    {
+        return storage_path('app/'.self::BACKUPS.'/'.self::BUSY);
+    }
+
+    /** Mark (or clear) the time the tables are being replaced. Touched at every step, so a stopped run frees the site after 30 minutes. */
+    public static function markBusy(bool $on): void
+    {
+        $f = static::busyPath();
+        if ($on) {
+            @mkdir(dirname($f), 0700, true);
+            @touch($f);
+        } else {
+            @unlink($f);
+        }
+    }
+
+    /** True while a refresh or a restore is replacing the tables (and it was alive in the last 30 minutes). */
+    public static function busy(): bool
+    {
+        $f = static::busyPath();
+        clearstatcache(true, $f);
+
+        return is_file($f) && filemtime($f) >= time() - 1800;
+    }
+
+    /** The steps done so far, for the “Refresh in progress” page: read from the file only, never the database. */
+    public static function busySteps(): array
+    {
+        $f = @json_decode((string) @file_get_contents(storage_path('app/'.self::BACKUPS.'/.run.json')), true);
+        $d = is_array($f) ? (json_decode((string) ($f['data'] ?? ''), true) ?? []) : [];
+
+        return collect(self::STEPS)->map(fn ($s, $k) => ['t' => $s[0], 'done' => isset($d['steps'][$k])])->all();
     }
 
     /** Keep the last 5 backups. */

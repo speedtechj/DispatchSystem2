@@ -29,6 +29,12 @@ class AppSetting extends Model
         return array_key_exists($key, $all) && $all[$key] !== null ? $all[$key] : $default;
     }
 
+    /** Part 63a: forget the settings read in this request (the cache store changed, or the tables were replaced). */
+    public static function forgetMemo(): void
+    {
+        static::$memo = null;
+    }
+
     public static function put(string $key, mixed $value): void
     {
         static::updateOrCreate(['key' => $key], ['value' => $value]);

@@ -13,6 +13,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         // Plain Laravel routes (e.g. the PDF receipt) send guests to the Filament login.
         $middleware->redirectGuestsTo(fn () => route('filament.admin.auth.login'));
+        // Part 63a: “Refresh in progress” instead of a 500 while a Database refresh replaces the tables
+        $middleware->prepend(\App\Http\Middleware\RefreshBusy::class);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //
