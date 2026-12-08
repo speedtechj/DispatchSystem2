@@ -98,7 +98,7 @@
     @if ($screen === 'pick' && $def)
         <section class="ds-sa__screen ds-sa__pick" wire:key="pick-{{ $this->mode }}">
             <button type="button" class="ds-sa__pill" wire:click="home"><span aria-hidden="true">‹</span> Back</button>
-            <header class="ds-sa__title ds-sa__title--help"><span><small>{{ $def['label'] }}</small><strong>Choose the {{ $def['kind'] }}</strong></span><button type="button" class="ds-sa__help" x-on:click="$dispatch('open-help', { slug: '{{ \App\Support\Help\Help::forScanMode($this->mode) }}' })" aria-label="Help">?</button></header>
+            <header class="ds-sa__title ds-sa__title--help"><span><small>{{ $def['label'] }}{{ $this->mode === 'hub_load' && auth()->user()?->logistichub_id ? ' · '.\App\Support\Hubs\HubAreas::name((int) auth()->user()->logistichub_id) : '' }}</small><strong>Choose the {{ in_array($this->mode, ['load', 'hub_load'], true) ? 'truck' : $def['kind'] }}</strong></span><button type="button" class="ds-sa__help" x-on:click="$dispatch('open-help', { slug: '{{ \App\Support\Help\Help::forScanMode($this->mode) }}' })" aria-label="Help">?</button></header>
 
             @if ($this->mode === 'pick')
                 @php($mineList = $choices->where('mine', true)->values())
@@ -124,6 +124,44 @@
                     <div class="ds-sa__note">Every trip has a picker.</div>
                 @endforelse
                 <small class="ds-pk__foot">Trips of other people and trips already picked are not shown here.</small>
+            @elseif (in_array($this->mode, ['load', 'hub_load'], true) && $choices->every(fn ($c) => isset($c['plate'])))
+                {{-- Part 69: Load truck · the truck in front of you, grouped, leaving first --}}
+                @php($withBoxes = $choices->filter(fn ($c) => $c['total'] > 0))
+                @php($noBoxes = $choices->filter(fn ($c) => $c['total'] === 0)->values())
+                @php($groups = $this->mode === 'hub_load'
+                    ? ['mine' => ['Your delivery trips', 'from your hub to the customer']]
+                    : ['direct' => ['Direct · routes', 'your trucks deliver to the customer'], 'hub' => ['⇢ To hubs', 'hub or partner hub delivers']])
+                <p class="ds-lt__lead">Leaving today first. Pick the truck in front of you.</p>
+                @foreach ($groups as $g => [$gTitle, $gSub])
+                    @php($rows = $withBoxes->where('group', $g)->values())
+                    @if ($rows->isNotEmpty())
+                        <p class="ds-lt__group"><b>{{ $gTitle }}</b><small>{{ $gSub }}</small></p>
+                        @foreach ($rows as $c)
+                            <button type="button" @class(['ds-lt__row', 'is-finished' => $c['finished']]) style="--lt: {{ $c['color'] }}" wire:click="pick({{ $c['id'] }})" x-on:click="window.dsWarmCamera && window.dsWarmCamera(@js(\App\Support\ScanModes::scanner()['formats']))" wire:key="lt-{{ $c['id'] }}">
+                                <i class="ds-lt__bar" aria-hidden="true"></i>
+                                <span class="ds-lt__text">
+                                    <b class="ds-lt__plate">{{ $c['plate'] }}</b>
+                                    <span class="ds-lt__where"><b>{{ $c['label'] }}</b></span>
+                                    <small>Trip {{ $c['trip'] }} · <span @class(['is-late' => $c['late']])>{{ $c['when'] }}</span>@if ($c['sub'] && str_contains((string) $c['sub'], 'hubs:')) · {{ $c['sub'] }}@endif{{ $c['finished'] ? (($c['active'] ?? true) ? ' · loaded' : ' · closed') : '' }}</small>
+                                </span>
+                                <span class="ds-lt__count"><b>{{ $c['done'] }}/{{ $c['total'] }}</b><small>loaded</small><span class="ds-lt__prog"><i style="width: {{ $c['total'] ? round($c['done'] / $c['total'] * 100) : 0 }}%"></i></span></span>
+                            </button>
+                        @endforeach
+                    @endif
+                @endforeach
+                @if ($withBoxes->isEmpty())
+                    <div class="ds-sa__note">No truck has boxes to load yet. The office puts boxes on a trip first.</div>
+                @endif
+                @if ($noBoxes->isNotEmpty())
+                    <div class="ds-lt__empty" x-data="{ open: false }">
+                        <button type="button" x-on:click="open = ! open"><b>{{ $noBoxes->count() }} {{ \Illuminate\Support\Str::plural('trip', $noBoxes->count()) }} with no boxes yet</b><span x-text="open ? '˄' : '˅'">˅</span></button>
+                        <div x-show="open" x-cloak>
+                            @foreach ($noBoxes as $c)
+                                <span class="ds-lt__none" wire:key="ltn-{{ $c['id'] }}"><b>{{ $c['plate'] }}</b>{{ $c['label'] }} · Trip {{ $c['trip'] }}<em>0 boxes</em></span>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
             @else
             @forelse ($choices as $i => $c)
                 <button type="button" @class(['ds-sa__choice', 'is-finished' => $c['finished']]) style="animation-delay: {{ $i * 50 }}ms" wire:click="pick({{ $c['id'] }})" x-on:click="window.dsWarmCamera && window.dsWarmCamera(@js(\App\Support\ScanModes::scanner()['formats']))" wire:key="c-{{ $c['id'] }}">

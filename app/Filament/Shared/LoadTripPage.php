@@ -495,9 +495,54 @@ abstract class LoadTripPage extends Page
 
     public function appChoices(): Collection
     {
-        return $this->tripOptionsQuery()->latest('id')->limit(60)->get()
-            ->map(fn (Deliverylog $t) => ['id' => $t->id, 'name' => 'Trip '.$t->trip_number, 'active' => (bool) ($t->is_active ?? true),
-                'sub' => $this->seaSub($t) ?? ($t->destination?->hub_name ? 'To '.$t->destination->hub_name : ($t->departure_date ? 'Leaves '.$t->departure_date : null))]);
+        $trips = $this->tripOptionsQuery()->with('truck:id,plate_no')->latest('id')->limit(60)->get();
+        $places = $this->placesOf($trips->pluck('id')->all());
+
+        return $trips->map(fn (Deliverylog $t) => ['id' => $t->id, 'name' => 'Trip '.$t->trip_number, 'active' => (bool) ($t->is_active ?? true),
+            'sub' => $this->seaSub($t) ?? ($t->destination?->hub_name ? 'To '.$t->destination->hub_name : ($t->departure_date ? 'Leaves '.$t->departure_date : null))]
+            + $this->truckRow($t, $places[(int) $t->id] ?? null));
+    }
+
+    /**
+     * Part 69: what the Scan app's "Choose the truck" shows: the plate, where the trip goes (route, hub, or the
+     * places of the boxes at a partner hub), its colour, its group and when it leaves.
+     */
+    protected function truckRow(Deliverylog $t, ?string $places): array
+    {
+        $hub = (int) $t->logistichub_id;
+        $to = (int) ($t->assigned_to ?? 0);
+        if (static::$atHub) {
+            [$group, $label, $color] = ['mine', $places ?: 'No boxes yet', \App\Support\Hubs\HubAreas::color($hub)];
+        } elseif ($to && $to !== $hub) {
+            [$group, $label, $color] = ['hub', \App\Support\Hubs\HubAreas::name($to), \App\Support\Hubs\HubAreas::color($to)];
+        } else {
+            $r = \App\Support\Warehouses\Routes::ofTrip($t);
+            [$group, $label, $color] = ['direct', $r?->name ?? ($places ?: 'No route'), $r?->color ?? '#94a3b8'];
+        }
+        $d = $t->departure_date ? \Illuminate\Support\Carbon::parse($t->departure_date)->startOfDay() : null;
+        $when = ! $d ? 'No date yet' : ($d->isToday() ? 'Leaves today' : ($d->isPast() ? 'Was due '.$d->format('D, M j') : 'Leaves '.$d->format('D, M j')));
+
+        return ['plate' => $t->truck?->plate_no ?: 'No truck', 'label' => $label, 'color' => $color, 'group' => $group, 'when' => $when,
+            // today first, then late ones, then the next days
+            'leaves' => ! $d ? '3' : ($d->isToday() ? '0' : ($d->isPast() ? '1|'.$d->format('Y-m-d') : '2|'.$d->format('Y-m-d'))), 'late' => (bool) ($d && $d->isPast() && ! $d->isToday()), 'trip' => (string) $t->trip_number];
+    }
+
+    /** "La Trinidad, Tuba +2": the cities with the most boxes on each trip (one query for all trips). */
+    protected function placesOf(array $ids): array
+    {
+        if (! $ids) {
+            return [];
+        }
+        $col = $this->tripColumn();
+
+        return \Illuminate\Support\Facades\DB::table('tripinvoices')->join('invoices', 'invoices.id', '=', 'tripinvoices.invoice_id')
+            ->whereIn('tripinvoices.'.$col, $ids)
+            ->selectRaw('tripinvoices.'.$col.' as t, invoices.receiver_city as c, count(*) as n')->groupBy('tripinvoices.'.$col, 'invoices.receiver_city')->get()
+            ->groupBy('t')->map(function ($rows) {
+                $cities = $rows->sortByDesc('n')->pluck('c')->map(fn ($c) => \Illuminate\Support\Str::title(trim((string) $c)))->filter()->unique()->values();
+
+                return $cities->take(2)->join(', ').($cities->count() > 2 ? ' +'.($cities->count() - 2) : '');
+            })->all();
     }
 
     /** "SS-0012 · 2 hubs: Bohol hub, Cebu hub" for a truck that carries more trips (board 62). */

@@ -6826,3 +6826,29 @@ html[data-app-theme="light"] .ds-sa__scan .ds-sa__sheet { --sa-text: #0e2433; --
 .ds-so__kinds button small { font-size: 11.5px; opacity: .75; }
 .ds-so__kinds button.is-on { background: #f6be00; color: #0e2433; }
 .ds-rt__hub { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 6px; background: #efe7ff; color: #5b34c7; font-size: 11px; font-style: normal; font-weight: 700; }
+
+/* Part 69: Load truck · Choose the truck */
+.ds-lt__lead { margin: -4px 0 4px; font-size: 13.5px; color: var(--sa-muted, #64748b); }
+.ds-lt__group { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 2px; }
+.ds-lt__group b { font-size: 14.5px; }
+.ds-lt__group small { font-size: 12.5px; color: var(--sa-muted, #64748b); }
+.ds-lt__row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px 12px 12px; border-radius: 20px; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); text-align: left; color: inherit; animation: sa-in .35s ease-out both; }
+.ds-lt__row:active { transform: scale(.99); }
+.ds-lt__row.is-finished { opacity: .6; }
+.ds-lt__bar { width: 6px; align-self: stretch; min-height: 58px; border-radius: 6px; background: var(--lt, #94a3b8); flex: none; }
+.ds-lt__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ds-lt__plate { font-size: 22px; font-weight: 900; letter-spacing: -.01em; line-height: 1.1; }
+.ds-lt__where { font-size: 14px; color: var(--sa-muted, #64748b); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-lt__where b { color: inherit; }
+.ds-lt__text small { font-size: 12.5px; color: var(--sa-muted, #64748b); }
+.ds-lt__text .is-late { color: #b42318; font-weight: 700; }
+.ds-lt__count { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
+.ds-lt__count b { font-size: 18px; }
+.ds-lt__count small { font-size: 11.5px; color: var(--sa-muted, #64748b); }
+.ds-lt__prog { display: block; width: 70px; height: 6px; margin-top: 4px; border-radius: 6px; background: var(--sa-line, #e2e8f0); overflow: hidden; }
+.ds-lt__prog i { display: block; height: 6px; border-radius: 6px; background: var(--lt, #94a3b8); }
+.ds-lt__empty { margin-top: 8px; border-radius: 18px; background: var(--sa-glass, #f8fafc); box-shadow: inset 0 0 0 1px var(--sa-line, #e2e8f0); }
+.ds-lt__empty > button { display: flex; justify-content: space-between; width: 100%; padding: 12px 16px; font-size: 14px; color: var(--sa-muted, #64748b); }
+.ds-lt__none { display: flex; gap: 10px; padding: 8px 16px; font-size: 13.5px; color: var(--sa-muted, #64748b); border-top: 1px solid var(--sa-line, #e2e8f0); }
+.ds-lt__none b { color: inherit; }
+.ds-lt__none em { margin-left: auto; font-style: normal; }

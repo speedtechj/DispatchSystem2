@@ -357,7 +357,10 @@ class ScanApp extends Page
                 'done' => $done, 'total' => $total, 'order' => $i,
                 'finished' => ! ($c['active'] ?? true) || ($total > 0 && $done >= $total),
             ];
-        })->sortBy(fn ($c) => [$c['finished'] ? 2 : ($c['done'] > 0 ? 0 : 1), $c['order']])->values();
+        })->sortBy(fn ($c) => in_array($modeKey, ['load', 'hub_load'], true) && isset($c['leaves'])
+            // Part 69: Load truck · leaving first (today and late ones on top), finished last
+            ? [$c['finished'] ? 2 : 0, $c['leaves'], $c['order']]
+            : [$c['finished'] ? 2 : ($c['done'] > 0 ? 0 : 1), $c['order']])->values();
     }
 
     /** "2 waiting" for each scan on the start screen (kept for a minute). */
