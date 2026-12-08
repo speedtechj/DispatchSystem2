@@ -212,3 +212,11 @@ it('lists the boxes to try again for the office', function () {
     expect($a->fresh()->handled_at)->not->toBeNull()
         ->and(NextTry::open()->pluck('id')->all())->toBe([$b->id]);
 });
+
+it('does not let the driver deliver a box on hold (Part 65)', function () {
+    $type = \App\Models\Boxissue::create(['issue_type' => 'Hold · customer not home', 'holds_box' => true, 'asked_by' => 'customer']);
+    \App\Support\Boxes\Holds::put(Invoice::findOrFail($this->box->invoice_id), $type, User::where('email', 'admin@example.com')->first(), null, 'away', ['a.jpg'], false);
+
+    driverPage()->set('upload', photo())->call('savePhoto')->call('confirmDelivered')->assertNotified('ON HOLD · do not deliver');
+    expect($this->box->fresh()->is_delivered)->toBeFalse();
+});

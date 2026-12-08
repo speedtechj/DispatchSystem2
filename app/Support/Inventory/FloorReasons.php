@@ -26,6 +26,10 @@ class FloorReasons
 
     /** key => [label, small line, hint, what to do (steps), so it does not happen again] */
     public const GROUPS = [
+        'hold' => ['On hold', 'a Box issue holds it',
+            'Naka-hold sa Box issues (hiling ng customer, consolidator o office). Nasa sahig talaga, sa section H.',
+            ['Nasa section H dapat ang box. Huwag isakay.', 'Sa Box issues › On hold: “Release” pagdating ng petsa, o “Extend”.', 'Kinuha ng customer sa warehouse: “Picked up”. Lalabas sa inventory.'],
+            'Laging may petsa ang hold, para kusang ipaalala ng system.'],
         'nowh' => ['No warehouse', 'from the old data',
             'Na-unload sa lumang system na walang warehouse. Tingnan muna ang 2 o 3 sa sahig.',
             ['Tingnan sa sahig ang 2 o 3 box (hanapin ang box number).', 'Kung nandoon: “Put in warehouse”. Papasok sa tamang warehouse.', 'Kung wala: “Not here: out of inventory”. Lalabas sa inventory, may tala sa Box history (hindi binubura).'],
@@ -80,6 +84,7 @@ class FloorReasons
         $stale = static::staleTrips($ids);
         $missing = CountFlags::ready() ? CountFlag::whereNull('resolved_at')->where('kind', 'missing')->whereIn('invoice_id', $ids)->pluck('invoice_id')->flip() : collect();
         $seen = static::lastEvents($ids);
+        $held = \App\Support\Boxes\Holds::among($ids);
         $withSections = Schema::hasTable('wh_sections') ? WhSection::where('is_active', true)->distinct()->pluck('warehouse_id')->flip() : collect();
         $old = now()->subDays(self::OLD_DAYS);
 
@@ -87,6 +92,7 @@ class FloorReasons
         foreach ($boxes as $b) {
             $last = static::lastSeenAt($b, $seen[$b->id] ?? null);
             $out[$b->id] = match (true) {
+                isset($held[$b->id]) => 'hold',
                 ! $b->warehouse_id => 'nowh',
                 isset($stale[$b->id]) => 'trip',
                 isset($missing[$b->id]) => 'miss',
@@ -121,12 +127,15 @@ class FloorReasons
         $boxes = Inventory::whereIn('id', $ids->take($limit))->with('warehouse:id,name')->orderBy('id')->get();
         $last = static::latestEvents($boxes->pluck('id'));
         $stale = $group === 'trip' ? static::staleTrips($boxes->pluck('id'), true) : collect();
+        $holds = $group === 'hold' ? \App\Support\Boxes\Holds::among($boxes->pluck('id')) : collect();
 
-        return $boxes->map(function ($b) use ($last, $stale) {
+        return $boxes->map(function ($b) use ($last, $stale, $holds) {
             $e = $last[$b->id] ?? null;
             $t = $stale[$b->id] ?? null;
             $at = static::lastSeenAt($b, $e?->created_at);
+            $h = $holds[$b->id] ?? null;
             [$seen, $sub] = match (true) {
+                (bool) $h => [($h->boxissue?->issue_type ?? 'On hold').' · '.$h->created_at?->format('M j'), \App\Support\Boxes\Holds::until($h).' · '.(\App\Support\Boxes\Holds::WHO[$h->boxissue?->asked_by] ?? 'Office').' asked'],
                 (bool) $t => ['On trip '.$t->trip_number.($t->delivery_date ? ' · '.Carbon::parse($t->delivery_date)->format('M j') : ''), 'trip over, never scanned loaded'],
                 (bool) $e => [$e->title.' · '.$e->created_at->format('M j'), $e->created_at->diffForHumans()],
                 (bool) $at => ['Unloaded · '.$at->format('M j'), $at->diffForHumans().' · before Box history'],

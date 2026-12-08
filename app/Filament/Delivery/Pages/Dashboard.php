@@ -417,6 +417,12 @@ class Dashboard extends BaseDashboard
 
             return;
         }
+        // Part 65: on hold: not delivered, it goes back to the warehouse
+        if ($hold = \App\Support\Boxes\Holds::of((int) $box->invoice_id)) {
+            Notification::make()->title('ON HOLD · do not deliver')->body('Bring it back to the warehouse. '.\App\Support\Boxes\Holds::line($hold).'.')->danger()->persistent()->send();
+
+            return;
+        }
         if ($this->photos === []) {
             Notification::make()->title('Take at least one photo first')->warning()->send();
 

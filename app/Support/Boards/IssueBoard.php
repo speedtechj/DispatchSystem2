@@ -49,7 +49,31 @@ class IssueBoard extends Board
             $scanned >= 100
                 ? static::card('Issues per 1,000 boxes', round($thisWeek / $scanned * 1000, 1), number_format($scanned).' boxes scanned this week', 'steel')
                 : static::card('Issues per 1,000 boxes', '—', 'Shows after 100 boxes are scanned this week ('.number_format($scanned).' so far)', 'steel'),
+            ...($this->holdCard() ? [$this->holdCard()] : []),
         ];
+    }
+
+    /** Part 65: boxes on hold, and how many end today or are past. */
+    protected function holdCard(): ?array
+    {
+        if (! \App\Support\Boxes\Holds::ready()) {
+            return null;
+        }
+        $on = $this->issues()->where('hold_status', 'on')->count();
+        $due = $this->issues()->where('hold_status', 'on')->whereNotNull('hold_until')->whereDate('hold_until', '<=', today())->count();
+
+        return static::card('⏸ On hold', $on, $due ? $due.' end today or past' : 'Not on any trip', 'warn', null, $due > 0);
+    }
+
+    /** Part 65: counts for the chips above Open issues. */
+    public function chipCounts(): array
+    {
+        if (! \App\Support\Boxes\Holds::ready()) {
+            return [];
+        }
+        $q = fn () => $this->openIssues()->where('hold_status', 'on');
+
+        return ['all' => $this->openCount(), 'hold' => $q()->count(), 'due' => $q()->whereNotNull('hold_until')->whereDate('hold_until', '<=', today())->count()];
     }
 
     public function charts(): array
@@ -91,10 +115,17 @@ class IssueBoard extends Board
     }
 
     /** Every open issue, newest first, for the slider. Resolved ones drop out. */
-    public function photos(): Collection
+    public function photos(string $chip = 'all'): Collection
     {
-        return $this->openIssues()->with(['boxissue:id,issue_type', 'container:id,container_no'])->latest()->get()
-            ->map(function (Invoiceissue $issue) {
+        $holds = \App\Support\Boxes\Holds::ready();
+
+        return $this->openIssues()->with(['boxissue', 'container:id,container_no'])
+            ->when($holds && $chip !== 'all', fn ($q) => $q->where('hold_status', 'on'))
+            ->when($holds && $chip === 'due', fn ($q) => $q->whereNotNull('hold_until')->whereDate('hold_until', '<=', today()))
+            // holds first, the ones ending soonest first
+            ->when($holds, fn ($q) => $q->orderByRaw("CASE WHEN hold_status = 'on' THEN 0 ELSE 1 END")->orderByRaw('hold_until IS NULL')->orderBy('hold_until'))
+            ->latest()->get()
+            ->map(function (Invoiceissue $issue) use ($holds) {
                 $pic = $issue->attachment_pic;
                 $path = is_array($pic) ? (array_values($pic)[0] ?? null) : $pic;
 
@@ -105,6 +136,15 @@ class IssueBoard extends Board
                     'label' => $issue->boxissue?->issue_type ?? 'Problem',
                     'meta' => trim(($issue->container?->container_no ?? '').' · '.$issue->created_at?->diffForHumans(['parts' => 1]), ' ·'),
                     'note' => str(strip_tags((string) $issue->remarks))->squish()->limit(90)->toString(),
+                    'photoCount' => is_array($pic) ? count($pic) : ($pic ? 1 : 0),
+                    // Part 65
+                    'hold' => $holds && $issue->hold_status === 'on' ? [
+                        'line' => \App\Support\Boxes\Holds::until($issue).' · '.(\App\Support\Boxes\Holds::WHO[$issue->boxissue?->asked_by] ?? 'Office'),
+                        'due' => \App\Support\Boxes\Holds::due($issue),
+                        'pickup' => str_contains(strtolower((string) $issue->boxissue?->issue_type), 'pick'),
+                        'consolidator' => $issue->boxissue?->asked_by === 'consolidator',
+                    ] : null,
+                    'canHold' => $holds && ! $issue->hold_status,
                 ];
             });
     }

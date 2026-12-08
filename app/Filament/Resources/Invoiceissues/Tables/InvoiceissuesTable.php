@@ -29,6 +29,18 @@ class InvoiceissuesTable
                 TextColumn::make('boxissue.issue_type')
                     ->numeric()
                     ->sortable(),
+                // Part 65
+                TextColumn::make('hold_status')
+                    ->label('⏸ Hold')
+                    ->placeholder('—')
+                    ->formatStateUsing(fn ($state, $record) => match ($state) {
+                        'on' => '⏸ '.ucfirst(\App\Support\Boxes\Holds::until($record)),
+                        'released' => 'Released',
+                        'picked' => 'Picked up',
+                        default => null,
+                    })
+                    ->color(fn ($state) => $state === 'on' ? 'warning' : 'gray')
+                    ->badge(),
                 ToggleColumn::make('invdata.is_resolved')
                     ->label('Resolved')
                     ->afterStateUpdated(fn ($livewire) => $livewire->dispatch('issue-resolved'))

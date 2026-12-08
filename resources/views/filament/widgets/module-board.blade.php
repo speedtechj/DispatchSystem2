@@ -85,8 +85,63 @@
             <section class="ds-board__panel">
                 <div class="ds-board__panel-head">
                     <h2>{{ $photosTitle }}</h2>
-                    <span>{{ $openCount !== null ? trans_choice('{0} None open|{1} 1 open, newest first|[2,*] :count open, newest first', $openCount, ['count' => $openCount]) : 'Newest first' }}</span>
+                    @if ($chips)
+                        {{-- Part 65: holds --}}
+                        <span class="ds-hold__chips">
+                            @foreach (['all' => 'All open', 'hold' => '⏸ On hold', 'due' => 'Ends today or past'] as $k => $t)
+                                <button type="button" wire:click="pickChip('{{ $k }}')" @class(['ds-hold__chip', 'is-on' => $chip === $k])>{{ $t }} · {{ $chips[$k] ?? 0 }}</button>
+                            @endforeach
+                            @if ($holdTypes->isNotEmpty())
+                                <button type="button" class="ds-hold__put" wire:click="openHold">⏸ Put on hold</button>
+                            @endif
+                        </span>
+                    @else
+                        <span>{{ $openCount !== null ? trans_choice('{0} None open|{1} 1 open, newest first|[2,*] :count open, newest first', $openCount, ['count' => $openCount]) : 'Newest first' }}</span>
+                    @endif
                 </div>
+
+                @if ($holdOpen)
+                    <form class="ds-hold__form" wire:submit="putOnHold">
+                        <b>⏸ Put on hold</b>
+                        <div class="ds-hold__grid">
+                            <label class="ds-hold__field"><span>Box number</span>
+                                <input type="text" wire:model="holdCode" placeholder="CV00017" autocomplete="off">
+                                @error('holdCode')<small class="is-err">{{ $message }}</small>@enderror
+                                <label class="ds-hold__check"><input type="checkbox" wire:model="holdSet"> All boxes of the same customer (set)</label>
+                            </label>
+                            <div class="ds-hold__field"><span>Issue type (types that hold the box)</span>
+                                @foreach ($holdTypes as $t)
+                                    <label @class(['ds-hold__type', 'is-on' => $holdType === $t->id])>
+                                        <input type="radio" wire:model.live="holdType" value="{{ $t->id }}">
+                                        <span>{{ $t->issue_type }}</span>
+                                        <small class="is-{{ $t->asked_by ?? 'office' }}">{{ \App\Support\Boxes\Holds::WHO[$t->asked_by] ?? 'Office' }}</small>
+                                    </label>
+                                @endforeach
+                                @error('holdType')<small class="is-err">{{ $message }}</small>@enderror
+                            </div>
+                            <label class="ds-hold__field"><span>Until (empty: until released)</span>
+                                <input type="date" wire:model="holdUntil" min="{{ now()->toDateString() }}">
+                                @error('holdUntil')<small class="is-err">{{ $message }}</small>@enderror
+                                @if (optional($holdTypes->firstWhere('id', $holdType))->asked_by === 'customer')
+                                    <label class="ds-hold__check"><input type="checkbox" wire:model="holdTell"> Tell the receiver it is on hold (SMS)</label>
+                                @endif
+                            </label>
+                            <label class="ds-hold__field"><span>Photos · at least 1, up to 5 (box + label, message, proof)</span>
+                                <input type="file" wire:model="holdPhotos" accept="image/*" multiple>
+                                <span class="ds-hold__thumbs">
+                                    @foreach ($holdPhotos as $f)
+                                        @if (method_exists($f, 'isPreviewable') && $f->isPreviewable())<img src="{{ $f->temporaryUrl() }}" alt="Photo {{ $loop->iteration }}">@endif
+                                    @endforeach
+                                </span>
+                                <small wire:loading wire:target="holdPhotos">Uploading…</small>
+                                @error('holdPhotos')<small class="is-err">{{ $message }}</small>@enderror
+                                @error('holdPhotos.*')<small class="is-err">{{ $message }}</small>@enderror
+                            </label>
+                        </div>
+                        <label class="ds-hold__field"><span>Remarks</span><input type="text" wire:model="holdNote" placeholder="Customer called, back from Manila on Dec 20"></label>
+                        <span class="ds-hold__btns"><x-filament::button type="submit" wire:target="putOnHold,holdPhotos">Save · put on hold</x-filament::button><x-filament::button color="gray" outlined wire:click="closeHold">Cancel</x-filament::button></span>
+                    </form>
+                @endif
 
                 @if ($photos->isEmpty())
                     <p class="ds-slider__empty">
@@ -140,6 +195,9 @@
                                                 @endif
                                                 <span class="ds-board__tag ds-board__tag--warn">{{ $photo['label'] }}</span>
                                             </div>
+                                            @if ($photo['hold'] ?? null)
+                                                <span @class(['ds-hold__band', 'is-due' => $photo['hold']['due']])>⏸ ON HOLD · {{ $photo['hold']['line'] }}</span>
+                                            @endif
                                             <figcaption>
                                                 <strong>{{ $photo['title'] }}</strong>
                                                 <span>{{ $photo['meta'] }}</span>
@@ -147,13 +205,31 @@
                                                     <span class="ds-slider__note">{{ $photo['note'] }}</span>
                                                 @endif
                                             </figcaption>
-                                            @isset($photo['id'])
-                                                <x-filament::button size="sm" color="success" outlined icon="heroicon-m-check"
-                                                    wire:click="resolveIssue({{ $photo['id'] }})"
-                                                    wire:confirm="Mark {{ $photo['title'] }} as resolved? It will leave the slider.">
-                                                    Mark resolved
-                                                </x-filament::button>
-                                            @endisset
+                                            @if ($photo['hold'] ?? null)
+                                                {{-- Part 65: a hold is released, extended or picked up, not resolved --}}
+                                                <span class="ds-hold__acts">
+                                                    @if ($photo['hold']['consolidator'] && ! $isAdmin)
+                                                        <small>Only the Admin releases a consolidator’s hold.</small>
+                                                    @else
+                                                        @if ($photo['hold']['pickup'])
+                                                            <x-filament::button size="sm" color="success" wire:click="releaseHold({{ $photo['id'] }}, 'picked')" wire:confirm="{{ $photo['title'] }} was picked up at the warehouse? It leaves the inventory.">Picked up</x-filament::button>
+                                                        @endif
+                                                        <x-filament::button size="sm" wire:click="releaseHold({{ $photo['id'] }})" wire:confirm="Release {{ $photo['title'] }}? It goes on the next trip of its route.">Release</x-filament::button>
+                                                        <x-filament::button size="sm" color="gray" outlined wire:click="extendHold({{ $photo['id'] }})">Extend 1 week</x-filament::button>
+                                                    @endif
+                                                </span>
+                                            @elseif (isset($photo['id']))
+                                                <span class="ds-hold__acts">
+                                                    <x-filament::button size="sm" color="success" outlined icon="heroicon-m-check"
+                                                        wire:click="resolveIssue({{ $photo['id'] }})"
+                                                        wire:confirm="Mark {{ $photo['title'] }} as resolved? It will leave the slider.">
+                                                        Mark resolved
+                                                    </x-filament::button>
+                                                    @if (($photo['canHold'] ?? false) && $holdTypes->isNotEmpty())
+                                                        <x-filament::button size="sm" color="warning" outlined wire:click="openHold({{ $photo['id'] }})">⏸ Hold</x-filament::button>
+                                                    @endif
+                                                </span>
+                                            @endif
                                         </div>
                                     </figure>
                                 @endforeach

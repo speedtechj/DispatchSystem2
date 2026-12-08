@@ -51,6 +51,8 @@
                             <button type="button" class="is-dark" wire:click="fixAll('out')" wire:confirm="Take the {{ $shown }} boxes shown out of the inventory? Count the sections first if you can. You can put them back.">Not here: out of inventory</button>
                         @elseif ($g === 'miss')
                             <button type="button" class="is-dark" wire:click="fixAll('missing')" wire:confirm="Open a Missing box issue for the {{ $shown }} boxes shown?">Make Missing issues</button>
+                        @elseif ($g === 'hold' && $issuesUrl)
+                            <a class="is-dark" href="{{ $issuesUrl }}">Open Box issues › On hold</a>
                         @elseif ($g === 'none' && $countsUrl)
                             <a class="is-dark" href="{{ $countsUrl }}">Count sections</a>
                         @endif

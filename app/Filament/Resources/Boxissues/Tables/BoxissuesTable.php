@@ -17,6 +17,15 @@ class BoxissuesTable
                 TextColumn::make('issue_type')
                     ->label('Issue Type')
                     ->searchable(),
+                // Part 65: a type that holds the box makes a hold (not planned, sorted, loaded or delivered)
+                \Filament\Tables\Columns\ToggleColumn::make('holds_box')
+                    ->label('Holds the box')
+                    ->afterStateUpdated(fn () => \App\Support\Boxes\Holds::rememberTypes()),
+                \Filament\Tables\Columns\SelectColumn::make('asked_by')
+                    ->label('Asked by')
+                    ->options(\App\Support\Boxes\Holds::WHO)
+                    ->placeholder('—')
+                    ->afterStateUpdated(fn () => \App\Support\Boxes\Holds::rememberTypes()),
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()

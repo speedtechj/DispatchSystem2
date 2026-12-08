@@ -147,6 +147,7 @@ class WhyOnFloorWidget extends Widget
             'info' => FloorReasons::GROUPS[$g] ?? null, 'rows' => $rows, 'shown' => $rows->count(), 'more' => max(0, ($counts[$g] ?? 0) - $rows->count()),
             'row' => $sel, 'hist' => $hist, 'outN' => FloorReasons::outCount($wid), 'outRows' => $g === 'out' ? FloorReasons::outRows($wid) : collect(),
             'warehouses' => $this->admin() ? FloorReasons::warehouses() : collect(),
+            'issuesUrl' => rescue(fn () => ($this->admin() ? \App\Filament\Resources\Invoiceissues\InvoiceissueResource::class : \App\Filament\Warehouse\Resources\Invoiceissues\InvoiceissueResource::class)::getUrl(), null, false),
             'countsUrl' => rescue(fn () => ($this->admin() ? \App\Filament\Pages\SectionCounts::class : \App\Filament\Warehouse\Pages\SectionCounts::class)::getUrl(), null, false),
         ];
     }

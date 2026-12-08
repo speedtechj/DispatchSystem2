@@ -24,7 +24,7 @@ use Illuminate\Support\Str;
  */
 class Sorter
 {
-    public const BAD = ['wrong_route', 'no_route', 'other_trip', 'delivered', 'unknown', 'not_here', 'not_unloaded', 'locked'];
+    public const BAD = ['wrong_route', 'no_route', 'other_trip', 'delivered', 'unknown', 'not_here', 'not_unloaded', 'locked', 'hold'];
 
     public static function ready(): bool
     {
@@ -130,6 +130,10 @@ class Sorter
         $back = $box->whSection ? 'Section '.$box->whSection->code.' · '.$box->whSection->name : 'its place in the warehouse';
         if ($box->is_delivered) {
             return $out('delivered', 'Delivered already', $tag.'. Give it to the office.', $more + ['btn' => 'OK, I\'ll give it to the office']);
+        }
+        // Part 65: a box on hold goes on no trip
+        if ($hold = \App\Support\Boxes\Holds::of($box)) {
+            return $out('hold', 'ON HOLD', $tag.'. '.\App\Support\Boxes\Holds::line($hold).'. Put it in section H.', $more + ['btn' => 'OK, I\'ll put it aside']);
         }
         $on = Tripinvoice::with('deliverylog')->where('invoice_id', $box->id)->whereHas('deliverylog')->latest('id')->first();
         if ($on && in_array((int) $on->deliverylog_id, $ids, true)) {

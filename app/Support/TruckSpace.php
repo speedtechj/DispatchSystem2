@@ -90,6 +90,7 @@ class TruckSpace
         $wh = $rows->pluck('invdata.warehouse_id')->filter()->mode()[0] ?? null;
         $cands = Invoice::query()->where('is_verified', true)->where('is_assigned', false)->where('wh_is_assigned', false)
             ->tap(fn ($q) => \App\Support\Inventory\FloorFixes::exclude($q)) // Part 64
+            ->tap(fn ($q) => \App\Support\Boxes\Holds::exclude($q)) // Part 65: not while on hold
             ->where(fn ($q) => $q->where('is_delivered', false)->orWhereNull('is_delivered'))
             ->when($wh, fn ($q) => $q->where('warehouse_id', $wh))
             ->when($provinces->isNotEmpty(), fn ($q) => $q->whereIn(\Illuminate\Support\Facades\DB::raw('lower(trim(receiver_province))'), $provinces->all()))

@@ -94,7 +94,7 @@ class TripPlanner
         try {
             $q = $this->mode === 'hub'
                 ? Tripinvoice::query()->where('logistichub_id', $this->user->logistichub_id)->where('is_loaded', true)->where('hub_assigned', false)->where('is_delivered', false)
-                : Invoice::query()->where('is_verified', true)->where('is_delivered', false)->where('is_assigned', false)->tap(fn ($q) => \App\Support\Inventory\FloorFixes::exclude($q));
+                : Invoice::query()->where('is_verified', true)->where('is_delivered', false)->where('is_assigned', false)->tap(fn ($q) => \App\Support\Inventory\FloorFixes::exclude($q))->tap(fn ($q) => \App\Support\Boxes\Holds::exclude($q));
             $row = $q->selectRaw('count(*) as n, max(id) as m, max(updated_at) as u')->first();
             $extra = [
                 DeliveryAttempt::max('id'),
@@ -117,7 +117,7 @@ class TripPlanner
                 ->limit(3000)->get();
             $boxes = $rows->filter(fn ($t) => $t->invdata)->map(fn ($t) => ['id' => $t->id, 'inv' => $t->invdata]);
         } else {
-            $q = Invoice::query()->where('is_verified', true)->where('is_delivered', false)->where('is_assigned', false)->tap(fn ($q) => \App\Support\Inventory\FloorFixes::exclude($q));
+            $q = Invoice::query()->where('is_verified', true)->where('is_delivered', false)->where('is_assigned', false)->tap(fn ($q) => \App\Support\Inventory\FloorFixes::exclude($q))->tap(fn ($q) => \App\Support\Boxes\Holds::exclude($q));
             if ($this->mode === 'transfer') {
                 $q->where('wh_is_assigned', false);
             }

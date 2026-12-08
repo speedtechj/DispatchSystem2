@@ -355,6 +355,10 @@ class DbRefresh
         if ($kept['settings'] && ($n = rescue(fn () => \App\Support\Inventory\FloorFixes::reapply(), 0, false))) {
             $notes[] = $n.' Why on floor fix'.($n === 1 ? '' : 'es').' done again';
         }
+        // Part 65: which Box issue types hold the box
+        if ($kept['settings'] && ($n = rescue(fn () => \App\Support\Boxes\Holds::reapplyTypes(), 0, false))) {
+            $notes[] = $n.' hold type'.($n === 1 ? '' : 's').' set again';
+        }
         foreach (self::EMPTY as $t) {
             if (Schema::hasTable($t)) {
                 DB::table($t)->truncate();

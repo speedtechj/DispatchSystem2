@@ -60,7 +60,19 @@ trait ScansInvoices
         // Part 60: the station writes its own Box history event; the model hooks stay quiet meanwhile
         \App\Support\Boxes\BoxEvents::$quiet = true;
         try {
-            $this->handleScan($code);
+            // Part 65: a box on hold is not picked, sorted or loaded
+            if ($this->holdStep() === 'block' && ($hold = $this->heldFor($code))) {
+                $this->scanResult('danger', 'ON HOLD · do not load. Put it aside. '.\App\Support\Boxes\Holds::line($hold).'.', Invoice::find($hold->invoice_id));
+            } else {
+                $this->handleScan($code);
+                // Part 65: unloaded fine, but on hold: it goes to section H
+                if ($this->holdStep() === 'mark' && $this->lastStatus === 'success' && $this->lastInvoiceId && ($hold = \App\Support\Boxes\Holds::of($this->lastInvoiceId))) {
+                    if (property_exists($this, 'route')) {
+                        $this->route = ['kind' => 'check', 'code' => \App\Support\Boxes\Holds::SECTION, 'name' => 'On hold · put it in H', 'color' => '#8a5a00', 'why' => \App\Support\Boxes\Holds::line($hold)];
+                    }
+                    $this->lastMessage = 'ON HOLD · put it in H. '.\App\Support\Boxes\Holds::line($hold).'.';
+                }
+            }
         } finally {
             \App\Support\Boxes\BoxEvents::$quiet = false;
         }
@@ -76,6 +88,13 @@ trait ScansInvoices
         if (! $this->lastStatus || ! in_array($this->lastStatus, ['success', 'warning', 'danger'], true)) {
             return null;
         }
+        // Part 65
+        if (str_starts_with((string) $this->lastMessage, 'ON HOLD · do not load')) {
+            return 'On hold. Put it aside.';
+        }
+        if (str_starts_with((string) $this->lastMessage, 'ON HOLD · put it in H')) {
+            return 'H. On hold.';
+        }
         $route = property_exists($this, 'route') ? $this->route : null;
         $sec = null;
         if (is_array($route) && ! empty($route['code'])) {
@@ -87,6 +106,33 @@ trait ScansInvoices
 
         return \App\Support\Voice\Voice::phrase(\Illuminate\Support\Facades\Auth::user(), \App\Support\Boxes\BoxEvents::stationStep($this), $this->lastStatus,
             ['section' => $sec, 'message' => (string) $this->lastMessage]);
+    }
+
+    /** Part 65: 'block' (pick, sort, load: a box on hold is refused), 'mark' (unload: shown as section H) or null. */
+    protected function holdStep(): ?string
+    {
+        if (! \App\Support\Boxes\Holds::ready()) {
+            return null;
+        }
+        $whLoad = $this instanceof \App\Filament\Shared\WarehouseTripScanPage && ($this->photoStep() === 'wh_load');
+
+        return match (true) {
+            $this instanceof \App\Filament\Shared\PickStation, $this instanceof \App\Filament\Shared\LoadTripPage, $whLoad => 'block',
+            $this instanceof \App\Filament\Shared\UnloadContainerPage => 'mark',
+            default => null,
+        };
+    }
+
+    /** Part 65: the hold on the scanned box, when every box with this number not delivered is on hold. */
+    protected function heldFor(string $code): ?\App\Models\Invoiceissue
+    {
+        $boxes = $this->invoicesMatching($code)->filter(fn ($i) => ! $i->is_delivered);
+        if ($boxes->isEmpty()) {
+            return null;
+        }
+        $holds = \App\Support\Boxes\Holds::among($boxes->pluck('id'));
+
+        return $holds->count() === $boxes->count() ? $holds->first() : null;
     }
 
     /** Which one? → the receiver was picked: scan that box. */

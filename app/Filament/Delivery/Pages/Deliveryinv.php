@@ -237,6 +237,12 @@ class Deliveryinv extends Page implements HasActions, HasSchemas, HasTable
 
                     return;
                 }
+                // Part 65: on hold: not delivered
+                if (! $record->is_delivered && ($hold = \App\Support\Boxes\Holds::of((int) $record->invoice_id))) {
+                    Notification::make()->title('ON HOLD · do not deliver')->body('Bring it back to the warehouse. '.\App\Support\Boxes\Holds::line($hold).'.')->danger()->persistent()->send();
+
+                    return;
+                }
 
                 $wasDelivered = (bool) $record->is_delivered;
                 app(TripAssignment::class)->markDelivered($record, (array) $data['delivery_picture']);

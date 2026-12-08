@@ -10,7 +10,9 @@ class Invoiceissue extends Model
     {
         return [
 
-            'attachment_pic' => 'array'
+            'attachment_pic' => 'array',
+            'hold_until' => 'date', // Part 65
+            'released_at' => 'datetime',
         ];
     }
      public function container()
