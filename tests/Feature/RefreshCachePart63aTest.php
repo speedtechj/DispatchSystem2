@@ -54,3 +54,10 @@ it('shows Refresh in progress instead of an error while the tables are replaced'
     DbRefresh::markBusy(false);
     $this->get(route('filament.admin.auth.login'))->assertOk();
 });
+
+it('reloads the whole page for a Livewire request instead of a popup over the page', function () {
+    DbRefresh::markBusy(true);
+
+    $this->withHeader('X-Livewire', 'true')->post('/livewire/update')
+        ->assertStatus(503)->assertSee('location.reload()', false)->assertDontSee('Refresh in progress');
+});

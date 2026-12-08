@@ -18,6 +18,11 @@ class RefreshBusy
         if (! DbRefresh::busy()) {
             return $next($request);
         }
+        // Part 63b: a Livewire request (a page asking the server) would show this page in a popup over the old page:
+        // reload the whole browser page instead, so the person sees “Refresh in progress” full screen, then a clean page
+        if ($request->hasHeader('X-Livewire')) {
+            return response('<script>(window.top || window).location.reload()</script>', 503, ['Retry-After' => '10', 'Cache-Control' => 'no-store']);
+        }
         $html = view('refresh-busy', ['steps' => DbRefresh::busySteps()])->render();
 
         return response($html, 503, ['Retry-After' => '10', 'Cache-Control' => 'no-store']);
