@@ -25,7 +25,8 @@ class DbRefresh
     /** Settings of the new system, kept through a refresh when “Itago ang settings” is on (SMS and AI are not kept). */
     public const KEEP = ['wh_sections', 'wh_spots', 'box_sizes', 'app_settings', 'connector_links', 'connector_mappings', 'help_guides', 'brand_assets',
         'photo_settings', 'storage_buckets', 'ai_aging_limits', 'hub_areas', 'warehouse_coverages', 'ports', 'forwarders', 'forwarder_branches', 'rental_companies',
-        'floor_fixes']; // Part 64: Why on floor decisions, done again after the copy
+        'floor_fixes', // Part 64: Why on floor decisions, done again after the copy
+        'warehouse_routes', 'warehouse_route_places']; // Part 67: routes and their places (Sort to trips needs them)
 
     /** Kept always, even without “Itago ang settings”: this panel's history, and the sign-ins (no one is logged out). */
     public const ALWAYS = ['dev_events', 'sessions'];
