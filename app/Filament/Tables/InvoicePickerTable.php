@@ -129,7 +129,7 @@ class InvoicePickerTable
                 ? Filter::make('is_verified')
                     ->label('Verified only')
                     ->toggle()
-                    ->query(fn (Builder $query): Builder => $query->where('is_verified', true))
+                    ->query(fn (Builder $query): Builder => \App\Support\Inventory\FloorFixes::exclude($query->where('is_verified', true), $query->qualifyColumn('id')))
                     ->default()
                 : null,
             Filter::make('is_returned')

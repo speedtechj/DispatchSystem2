@@ -24,7 +24,8 @@ class DbRefresh
 
     /** Settings of the new system, kept through a refresh when “Itago ang settings” is on (SMS and AI are not kept). */
     public const KEEP = ['wh_sections', 'wh_spots', 'box_sizes', 'app_settings', 'connector_links', 'connector_mappings', 'help_guides', 'brand_assets',
-        'photo_settings', 'storage_buckets', 'ai_aging_limits', 'hub_areas', 'warehouse_coverages', 'ports', 'forwarders', 'forwarder_branches', 'rental_companies'];
+        'photo_settings', 'storage_buckets', 'ai_aging_limits', 'hub_areas', 'warehouse_coverages', 'ports', 'forwarders', 'forwarder_branches', 'rental_companies',
+        'floor_fixes']; // Part 64: Why on floor decisions, done again after the copy
 
     /** Kept always, even without “Itago ang settings”: this panel's history, and the sign-ins (no one is logged out). */
     public const ALWAYS = ['dev_events', 'sessions'];
@@ -349,6 +350,10 @@ class DbRefresh
             if ($kept['settings']) {
                 $notes[] = 'ibinalik ang settings ('.(count($kept['tables']) - count(array_intersect($kept['tables'], self::ALWAYS))).' table)';
             }
+        }
+        // Part 64: the Why on floor fixes on the old system's boxes again
+        if ($kept['settings'] && ($n = rescue(fn () => \App\Support\Inventory\FloorFixes::reapply(), 0, false))) {
+            $notes[] = $n.' Why on floor fix'.($n === 1 ? '' : 'es').' done again';
         }
         foreach (self::EMPTY as $t) {
             if (Schema::hasTable($t)) {

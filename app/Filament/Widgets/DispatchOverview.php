@@ -29,7 +29,7 @@ class DispatchOverview extends StatsOverviewWidget
                 ->selectRaw('date(coalesce(delivered_at, updated_at)) as d, count(*) as n')->groupBy('d')->pluck('n', 'd');
 
             return [
-                Invoice::where('is_verified', true)->where('is_assigned', false)->count(),
+                \App\Support\Inventory\FloorFixes::exclude(Invoice::where('is_verified', true)->where('is_assigned', false))->count(),
                 Tripinvoice::whereIn('deliverylog_id', $hubTrips)->where('is_loaded', true)->where('is_delivered', false)->count(),
                 Deliverylog::where('logistichub_id', $hubId)->where('is_active', true)->count(),
                 Invoiceissue::whereHas('invdata', fn ($q) => $q->where('is_resolved', false))->count(),

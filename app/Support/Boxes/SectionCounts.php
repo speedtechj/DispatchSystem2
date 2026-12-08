@@ -79,7 +79,8 @@ class SectionCounts
         return Invoice::query()->where('warehouse_id', $warehouseId)->where('is_verified', true)
             ->where(fn ($q) => $q->where('is_delivered', false)->orWhereNull('is_delivered'))
             ->whereNotIn('id', Tripinvoice::where('is_loaded', true)->select('invoice_id'))
-            ->whereNotIn('id', Whtripinvoice::where('is_loaded', true)->where('is_unloaded', false)->select('invoice_id'));
+            ->whereNotIn('id', Whtripinvoice::where('is_loaded', true)->where('is_unloaded', false)->select('invoice_id'))
+            ->tap(fn ($q) => \App\Support\Inventory\FloorFixes::exclude($q)); // Part 64
     }
 
     /** Boxes not scanned in any count since the date (and not fixed from this list since then). */

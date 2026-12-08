@@ -21,8 +21,16 @@ class ListInventories extends ListRecords
     {
         return [
             InvetoryAllWidget::class,
+            \App\Filament\Shared\Inventory\WhyOnFloorWidget::class, // Part 64
         ];
     }
+    /** Part 64: a Why on floor fix changes the list below. */
+    #[\Livewire\Attributes\On('floor-fixed')]
+    public function floorFixed(): void
+    {
+        $this->resetPage();
+    }
+
     public function getWidgetData(): array
     {
         return [

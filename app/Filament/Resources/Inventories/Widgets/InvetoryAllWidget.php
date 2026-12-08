@@ -20,6 +20,9 @@ class InvetoryAllWidget extends StatsOverviewWidget
 
     public array $warehouses = [];
 
+    #[\Livewire\Attributes\On('floor-fixed')]
+    public function floorFixed(): void {}
+
     protected function getStats(): array
     {
         $perWarehouse = Inventory::onFloor()
@@ -42,6 +45,14 @@ class InvetoryAllWidget extends StatsOverviewWidget
         foreach ($warehouses as $warehouse) {
             $stats[] = Stat::make($warehouse->name.' - Boxes on Floor', number_format($perWarehouse[$warehouse->id] ?? 0))
                 ->color('success');
+        }
+
+        // Part 64: boxes with no warehouse are in the total but in no warehouse card
+        $none = (int) ($perWarehouse[''] ?? 0);
+        if ($none > 0 && ! $this->warehouses) {
+            $stats[] = Stat::make('No warehouse', number_format($none))
+                ->description('In the total, in no warehouse · see Why on floor')
+                ->color('warning');
         }
 
         return $stats;

@@ -21,7 +21,7 @@ class WarehouseOverview extends StatsOverviewWidget
 
         $containers = Container::where('warehouse_id', $warehouseId)->where('is_unloaded', false)->count();
         $unverified = Invoice::where('warehouse_id', $warehouseId)->where('is_verified', false)->count();
-        $waiting = Invoice::where('warehouse_id', $warehouseId)->where('is_verified', true)->where('wh_is_assigned', false)->count();
+        $waiting = \App\Support\Inventory\FloorFixes::exclude(Invoice::where('warehouse_id', $warehouseId)->where('is_verified', true)->where('wh_is_assigned', false))->count();
         $outgoing = Whdeliverylog::where('user_whid', $warehouseId)->where('is_active', true)->select('id');
         $toLoad = Whtripinvoice::whereIn('whdeliverylog_id', $outgoing)->where('is_loaded', false)->count();
         $incoming = Whtripinvoice::whereIn('whdeliverylog_id', Whdeliverylog::where('warehouse_id', $warehouseId)->select('id'))

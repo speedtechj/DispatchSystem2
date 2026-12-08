@@ -84,7 +84,9 @@ class Inventory extends Model
                 ->whereHas('whdeliverylog')
                 ->where('is_loaded', true)
                 ->where('is_unloaded', false))
-            ->when($warehouseId !== null, fn (Builder $query) => $query->where('invoices.warehouse_id', $warehouseId));
+            ->when($warehouseId !== null, fn (Builder $query) => $query->where('invoices.warehouse_id', $warehouseId))
+            // Part 64: boxes taken out of the inventory in Why on floor
+            ->tap(fn (Builder $query) => \App\Support\Inventory\FloorFixes::exclude($query, 'invoices.id'));
     }
 
     /** @deprecated Old name, kept so older code still works. Use onFloor(). */

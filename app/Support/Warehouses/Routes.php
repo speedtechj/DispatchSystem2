@@ -121,6 +121,7 @@ class Routes
             $map = HubAreas::ready() ? HubAreas::map() : [];
 
             return Invoice::query()->where('warehouse_id', $warehouseId)->where('is_verified', true)
+                ->tap(fn ($q) => \App\Support\Inventory\FloorFixes::exclude($q)) // Part 64
                 ->where(fn ($q) => $q->where('is_delivered', false)->orWhereNull('is_delivered'))
                 ->where(fn ($q) => $q->where('is_assigned', false)->orWhereNull('is_assigned'))
                 ->get(['id', 'receiver_province', 'receiver_city', 'receiver_barangay'])

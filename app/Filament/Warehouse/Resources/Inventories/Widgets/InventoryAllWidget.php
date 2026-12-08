@@ -18,6 +18,9 @@ class InventoryAllWidget extends StatsOverviewWidget
 
     protected static bool $isLazy = false;
 
+    #[\Livewire\Attributes\On('floor-fixed')]
+    public function floorFixed(): void {}
+
     protected function getStats(): array
     {
         $query = Inventory::onFloor(Auth::user()->warehouse_id);
