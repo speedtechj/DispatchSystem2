@@ -65,6 +65,10 @@
                 <button type="button" class="ds-sa__rowtext ds-nav__who" x-on:click="tap({{ $s['id'] }})">
                     <strong>{{ $s['name'] }}</strong>
                     <small>{{ $s['place'] }} · {{ $s['count'] }} {{ str('box')->plural($s['count']) }}@if ($s['priority']) · priority @endif @if (! $s['lat']) · approximate @endif</small>
+                    @if (! empty($s['hold']))
+                        {{-- Part 66 --}}
+                        <em class="ds-nav__hold">⏸ ON HOLD · bring back: {{ implode(', ', $s['hold']) }}</em>
+                    @endif
                 </button>
                 <button type="button" class="ds-nav__go" x-on:click="tap({{ $s['id'] }})">Navigate</button>
             </div>

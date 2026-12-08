@@ -62,9 +62,17 @@ trait ScansInvoices
         try {
             // Part 65: a box on hold is not picked, sorted or loaded
             if ($this->holdStep() === 'block' && ($hold = $this->heldFor($code))) {
+                if (property_exists($this, 'pick')) {
+                    // the Scan app's Pick screen shows this
+                    $this->pick = ['tone' => 'bad', 'title' => 'ON HOLD · do not pick', 'code' => (string) $hold->invoice, 'why' => \App\Support\Boxes\Holds::line($hold).'. Leave it in H.', 'undo' => null];
+                }
                 $this->scanResult('danger', 'ON HOLD · do not load. Put it aside. '.\App\Support\Boxes\Holds::line($hold).'.', Invoice::find($hold->invoice_id));
             } else {
                 $this->handleScan($code);
+                // Part 66: received at a partner hub, but on hold: it stays at the hub
+                if ($this->holdStep() === 'hub' && $this->lastStatus === 'success' && $this->lastInvoiceId && ($hold = \App\Support\Boxes\Holds::of($this->lastInvoiceId))) {
+                    $this->lastMessage = 'ON HOLD · keep it at the hub. '.\App\Support\Boxes\Holds::line($hold).'.';
+                }
                 // Part 65: unloaded fine, but on hold: it goes to section H
                 if ($this->holdStep() === 'mark' && $this->lastStatus === 'success' && $this->lastInvoiceId && ($hold = \App\Support\Boxes\Holds::of($this->lastInvoiceId))) {
                     if (property_exists($this, 'route')) {
@@ -95,6 +103,9 @@ trait ScansInvoices
         if (str_starts_with((string) $this->lastMessage, 'ON HOLD · put it in H')) {
             return 'H. On hold.';
         }
+        if (str_starts_with((string) $this->lastMessage, 'ON HOLD · keep it at the hub')) {
+            return 'Received. On hold, keep it here.';
+        }
         $route = property_exists($this, 'route') ? $this->route : null;
         $sec = null;
         if (is_array($route) && ! empty($route['code'])) {
@@ -119,6 +130,7 @@ trait ScansInvoices
         return match (true) {
             $this instanceof \App\Filament\Shared\PickStation, $this instanceof \App\Filament\Shared\LoadTripPage, $whLoad => 'block',
             $this instanceof \App\Filament\Shared\UnloadContainerPage => 'mark',
+            $this instanceof \App\Filament\Shared\Shipping\TruckReceiveStation, $this instanceof \App\Filament\Shared\Shipping\ShipmentScanStation && $this->photoStep() === 'hub_receive' => 'hub',
             default => null,
         };
     }

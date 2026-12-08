@@ -153,9 +153,10 @@ class DriverTrip
             return collect();
         }
         $left = $this->remaining()->keyBy('id');
+        $holds = \App\Support\Boxes\Holds::among($left->pluck('invoice_id')); // Part 66: boxes on hold, brought back
 
         return TripSorter::stops($this->trip)
-            ->map(function (TripStop $s) use ($left) {
+            ->map(function (TripStop $s) use ($left, $holds) {
                 $boxes = collect($s->box_ids)->map(fn ($id) => $left[$id] ?? null)->filter()->values();
                 if ($boxes->isEmpty()) {
                     return null;
@@ -171,6 +172,7 @@ class DriverTrip
                     'lat' => $s->lat, 'lng' => $s->lng, 'exact' => $s->exact,
                     'go' => $s->hasPin() ? $s->lat.','.$s->lng : $s->address.', Philippines',
                     'phone' => $phone, 'tel' => $phone ? 'tel:'.preg_replace('/[^0-9+]/', '', $phone) : null,
+                    'hold' => $boxes->filter(fn ($b) => isset($holds[$b->invoice_id]))->pluck('invoice')->values()->all(),
                 ];
             })
             ->filter()

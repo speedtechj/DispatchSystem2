@@ -426,6 +426,30 @@
                             <button type="button" class="ds-lc__open" wire:click="openLabel">Box says different</button>
                         @endif
                     @endif
+                    {{-- Part 66: put on hold from the phone --}}
+                    @if (\App\Support\Boxes\Holds::ready() && in_array($this->mode, ['unload', 'ship_receive', 'truck_receive'], true) && $status === 'success')
+                        @if ($holdOpen)
+                            <div class="ds-lc ds-hd" wire:key="hd-{{ $invoiceId }}">
+                                <b>⏸ Put on hold</b>
+                                <small>Customer or office asked. All boxes of this customer go on hold.</small>
+                                <span class="ds-hd__types">
+                                    @foreach ($this->holdTypes() as $t)
+                                        <button type="button" wire:click="$set('holdType', {{ $t->id }})" @class(['is-on' => $holdType === $t->id])>{{ $t->issue_type }}</button>
+                                    @endforeach
+                                </span>
+                                @error('holdType')<small class="ds-lc__err">{{ $message }}</small>@enderror
+                                <label class="ds-hd__row"><span>Until</span><input type="date" wire:model="holdUntil" min="{{ now()->toDateString() }}" aria-label="Until"><small>empty: until released</small></label>
+                                <label class="ds-hd__cam">📷 Take photo ({{ count($holdPhotos) }}/5)<input type="file" accept="image/*" capture="environment" multiple wire:model="holdPhotos" class="sr-only"></label>
+                                <small wire:loading wire:target="holdPhotos">Uploading…</small>
+                                @error('holdPhotos')<small class="ds-lc__err">{{ $message }}</small>@enderror
+                                <input type="text" wire:model="holdNote" placeholder="Note · e.g. back on Dec 20" aria-label="Note">
+                                <button type="button" class="ds-sa__primary ds-lc__go" wire:click="saveHold" wire:target="saveHold,holdPhotos" wire:loading.attr="disabled">Save · put on hold</button>
+                                <button type="button" class="ds-lc__cancel" wire:click="cancelHold">Cancel</button>
+                            </div>
+                        @elseif (! \App\Support\Boxes\Holds::of($invoiceId) && $this->holdTypes()->isNotEmpty() && ! $labelOpen)
+                            <button type="button" class="ds-lc__open ds-hd__open" wire:click="openHold">⏸ Put on hold</button>
+                        @endif
+                    @endif
                     @if ($needPhoto)
                         <p @class(['ds-lc__need', 'is-nag' => $photoNag > 0]) wire:key="need-{{ $photoNag }}">📷 A photo of this box is required. Take one, then scan the next box.</p>
                     @endif

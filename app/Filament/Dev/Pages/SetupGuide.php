@@ -37,6 +37,35 @@ class SetupGuide extends Page
 
     public string $aiF = 'all';
 
+    /** Part 66: Fix for me: fix id => the choice picked */
+    public array $choices = [];
+
+    /** fix id => the line shown after it was done */
+    public array $fixed = [];
+
+    public function fixOne(string $id): void
+    {
+        $text = \App\Support\Dev\SetupFixes::apply($id, isset($this->choices[$id]) && $this->choices[$id] !== '' ? (string) $this->choices[$id] : null, auth()->user());
+        if ($text === null) {
+            \Filament\Notifications\Notification::make()->title('Choose first, or it is fixed already')->warning()->send();
+
+            return;
+        }
+        $this->fixed[$id] = $text;
+        \Filament\Notifications\Notification::make()->title($text)->body('Saved: done again after every Database refresh.')->success()->send();
+    }
+
+    public function fixAll(): void
+    {
+        $n = \App\Support\Dev\SetupFixes::applyAll(auth()->user());
+        \Filament\Notifications\Notification::make()->title($n ? $n.' '.str('fix')->plural($n).' done' : 'Nothing to fix by itself')->body($n ? 'Saved: done again after every Database refresh.' : null)->{$n ? 'success' : 'warning'}()->send();
+    }
+
+    public function forgetFix(string $id): void
+    {
+        \App\Support\Dev\SetupFixes::forget($id);
+    }
+
     public function pick(string $key): void
     {
         if (isset(SetupSteps::ALL[$key])) {
@@ -70,6 +99,8 @@ class SetupGuide extends Page
             'r' => $r, 'keys' => $keys, 'i' => $i, 'cur' => $cur, 'curKey' => $keys[$i], 'curUrl' => $url,
             'doneN' => $counted->where('st', 'ok')->count(), 'total' => $counted->count(),
             'bad' => Guide::problems('bad'), 'miss' => Guide::problems('miss'),
+            'fixes' => in_array($this->tab, ['bad', 'miss'], true) ? \App\Support\Dev\SetupFixes::items() : collect(),
+            'savedFixes' => in_array($this->tab, ['bad', 'miss'], true) ? \App\Support\Dev\SetupFixes::saved() : [],
             'ai' => collect(AiFeatures::ALL)->map(fn ($f, $k) => ['t' => $f[0], 'd' => $f[1], 'w' => $f[2], 'key' => (bool) $f[3], 'on' => $ai?->isOn($k) ?? false])
                 ->filter(fn ($a) => $this->aiF === 'all' || ($this->aiF === 'key' ? $a['key'] : ! $a['key'])),
             'aiKey' => $ai?->hasKey() ?? false,

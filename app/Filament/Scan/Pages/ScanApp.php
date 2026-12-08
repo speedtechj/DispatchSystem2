@@ -139,6 +139,18 @@ class ScanApp extends Page
     /** @var TemporaryUploadedFile|null */
     public $boxPhoto = null;
 
+    /** Part 66: “Put on hold” from the phone, with photos. */
+    public bool $holdOpen = false;
+
+    public ?int $holdType = null;
+
+    public string $holdUntil = '';
+
+    public string $holdNote = '';
+
+    /** @var array<int, TemporaryUploadedFile> */
+    public array $holdPhotos = [];
+
     public static function getRoutePath(Panel $panel): string
     {
         return '/';
@@ -423,6 +435,66 @@ class ScanApp extends Page
         }
     }
 
+    // ------------------------------------------------------------------ Part 66: put on hold from the phone
+
+    /** The hold types this person may use (a consolidator's hold is put by the Admin). */
+    public function holdTypes(): \Illuminate\Support\Collection
+    {
+        return \App\Support\Boxes\Holds::types()->reject(fn ($t) => $t->asked_by === 'consolidator');
+    }
+
+    public function openHold(): void
+    {
+        if (! $this->invoiceId || ! \App\Support\Boxes\Holds::ready() || \App\Support\Boxes\Holds::of($this->invoiceId) || $this->holdTypes()->isEmpty()) {
+            return;
+        }
+        $this->holdOpen = true;
+        $this->labelOpen = false;
+        $this->holdType = $this->holdTypes()->first()?->id;
+        $this->reset('holdUntil', 'holdNote', 'holdPhotos');
+        $this->resetErrorBag();
+        $this->dispatch('ds-scanner', paused: true);
+    }
+
+    public function cancelHold(): void
+    {
+        $this->holdOpen = false;
+        $this->reset('holdPhotos');
+        $this->dispatch('ds-scanner', paused: false);
+    }
+
+    public function saveHold(): void
+    {
+        $box = $this->holdOpen && $this->invoiceId ? Invoice::find($this->invoiceId) : null;
+        $type = $this->holdTypes()->firstWhere('id', $this->holdType);
+        if (! $box) {
+            $this->holdOpen = false;
+
+            return;
+        }
+        $this->validate([
+            'holdType' => 'required',
+            'holdUntil' => 'nullable|date|after_or_equal:today',
+            'holdPhotos' => 'required|array|min:1|max:5',
+            'holdPhotos.*' => 'image|max:8192',
+        ], ['holdPhotos.required' => 'Take at least 1 photo.', 'holdPhotos.min' => 'Take at least 1 photo.']);
+        if (! $type) {
+            $this->addError('holdType', 'Choose why it is on hold.');
+
+            return;
+        }
+        $paths = collect($this->holdPhotos)->map(fn ($f) => $f->store('invoiceissue-attachments', 'public'))->filter()->values()->all();
+        $made = \App\Support\Boxes\Holds::put($box, $type, Auth::user(), $this->holdUntil ?: null, trim($this->holdNote), $paths, true, $type->asked_by === 'customer');
+        $this->holdOpen = false;
+        $this->reset('holdPhotos');
+        $hold = $made->first();
+        $atHub = $this->mode !== 'unload';
+        $this->message = ($atHub ? 'ON HOLD · keep it at the hub. ' : 'ON HOLD · put it in H. ').($hold ? \App\Support\Boxes\Holds::line($hold) : '');
+        $this->route = $atHub ? null : ['kind' => 'check', 'code' => \App\Support\Boxes\Holds::SECTION, 'name' => 'On hold · put it in H', 'color' => '#8a5a00', 'why' => $made->count() > 1 ? 'All '.$made->count().' boxes of this customer are on hold' : null];
+        $this->dispatch('ds-voice', text: $atHub ? 'On hold, keep it here.' : 'H. On hold.');
+        $this->dispatch('ds-scanner', paused: false);
+    }
+
     // ------------------------------------------------------------------ Part 61: Box says different
 
     public function openLabel(): void
@@ -486,7 +558,7 @@ class ScanApp extends Page
 
     protected function clearResult(): void
     {
-        $this->reset('status', 'message', 'invoiceId', 'missing', 'condition', 'note', 'boxPhoto', 'early', 'spot', 'route', 'setInfo', 'wrongHub', 'bypass', 'hubTrip', 'pickResult', 'which', 'needPhoto', 'labelOpen', 'labelSent');
+        $this->reset('status', 'message', 'invoiceId', 'missing', 'condition', 'note', 'boxPhoto', 'early', 'spot', 'route', 'setInfo', 'wrongHub', 'bypass', 'hubTrip', 'pickResult', 'which', 'needPhoto', 'labelOpen', 'labelSent', 'holdOpen', 'holdPhotos');
     }
 
     /** Board 58: two boxes with the scanned number still to do: ['code' => …, 'options' => [id, name, place, sender]]. */

@@ -92,6 +92,45 @@
         @php($list = $tab === 'bad' ? $bad : $miss)
         <section class="flex flex-col gap-3 rounded-2xl bg-white p-6 ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10">
             <div class="flex flex-wrap items-center gap-3"><b class="text-[20px] font-black">{{ $tab === 'bad' ? 'Mali ang setup' : 'Hindi pa naka-setup' }} · {{ $list->count() }}</b><small class="text-[13.5px] text-slate-500">{{ $tab === 'bad' ? 'May data, pero magkakaproblema sa trabaho. Unahin ang Mataas.' : 'Wala pang data. Kailangan bago ang go-live.' }}</small></div>
+            {{-- Part 66: Fix for me --}}
+            @php($mine = $fixes->where('sev', $tab))
+            @php($autoN = $mine->where('kind', 'auto')->count())
+            @php($pickN = $mine->where('kind', 'pick')->count())
+            @php($youN = $list->reject(fn ($p) => $mine->pluck('step')->contains($p['step']))->count())
+            <div class="flex flex-col gap-3 rounded-xl bg-[#fffaf0] p-4 ring-2 ring-[#f6be00]/70 dark:bg-[#f6be00]/10">
+                <div class="flex flex-wrap items-center gap-3">
+                    <b class="text-[16px]">Fix for me</b>
+                    <span class="rounded-lg bg-[#17895e]/10 px-2.5 py-1 text-[12.5px] font-bold text-[#17895e]">{{ $autoN }} by itself</span>
+                    <span class="rounded-lg bg-[#1d4fbf]/10 px-2.5 py-1 text-[12.5px] font-bold text-[#1d4fbf]">{{ $pickN }} need your choice</span>
+                    <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-[12.5px] font-bold text-slate-600 dark:bg-white/10 dark:text-slate-300">{{ $youN }} you do</span>
+                    <small class="flex-1 text-[12.5px] text-slate-500">Every fix is saved and done again after each Database refresh.</small>
+                    @if ($autoN)
+                        <button type="button" wire:click="fixAll" wire:confirm="Do the {{ $autoN }} fixes that need no choice?" class="h-10 rounded-xl bg-[#0e2433] px-4 text-[13.5px] font-bold text-white">Fix {{ $autoN }} now</button>
+                    @endif
+                </div>
+                @foreach ($mine as $f)
+                    <div class="flex flex-wrap items-center gap-3 rounded-lg bg-white px-3 py-2.5 ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10" wire:key="fix-{{ $f['id'] }}">
+                        <span class="flex min-w-[260px] flex-1 flex-col"><b class="text-[13.5px]">{{ $f['t'] }}</b><small class="text-[12.5px] text-[#17895e]">→ {{ $f['fix'] }}</small></span>
+                        @if ($f['kind'] === 'pick')
+                            <select wire:model="choices.{{ $f['id'] }}" class="h-9 rounded-lg border-slate-300 text-[13px] dark:bg-white/5" aria-label="Choice for {{ $f['t'] }}">
+                                <option value="">Choose…</option>
+                                @foreach ($f['options'] as $v => $label)<option value="{{ $v }}">{{ $label }}</option>@endforeach
+                            </select>
+                        @endif
+                        <span @class(['rounded-md px-2 py-0.5 text-[11.5px] font-bold', 'bg-[#17895e]/10 text-[#17895e]' => $f['kind'] === 'auto', 'bg-[#1d4fbf]/10 text-[#1d4fbf]' => $f['kind'] === 'pick'])>{{ $f['kind'] === 'auto' ? 'Automatic' : 'Choose' }}</span>
+                        <button type="button" wire:click="fixOne('{{ $f['id'] }}')" class="h-9 rounded-lg bg-[#17895e] px-3 text-[12.5px] font-bold text-white">Fix</button>
+                    </div>
+                @endforeach
+                @if ($savedFixes)
+                    <details class="text-[12.5px] text-slate-600 dark:text-slate-300"><summary class="cursor-pointer font-bold">Saved fixes · {{ count($savedFixes) }} (done again after every Database refresh)</summary>
+                        <ul class="mt-2 flex flex-col gap-1">
+                            @foreach ($savedFixes as $id => $sv)
+                                <li class="flex items-center gap-2"><code>{{ $id }}</code><span>{{ $sv['ref'] ?? '' }}{{ isset($sv['choice']) && $sv['choice'] ? ' → '.$sv['choice'] : '' }} · {{ $sv['by'] ?? '' }} {{ $sv['at'] ?? '' }}</span><button type="button" wire:click="forgetFix('{{ $id }}')" class="font-bold text-[#a3241b]">Forget</button></li>
+                            @endforeach
+                        </ul>
+                    </details>
+                @endif
+            </div>
             <div class="overflow-x-auto rounded-xl ring-1 ring-slate-200 dark:ring-white/10">
                 <table class="w-full min-w-[900px] text-left text-[13.5px]"><thead class="bg-[#f6f8fa] text-[12.5px] text-slate-500 dark:bg-white/5"><tr><th class="px-4 py-2.5">Gaano kalala</th><th class="px-4 py-2.5">Ano</th><th class="px-4 py-2.5">Bakit problema</th><th class="px-4 py-2.5">Hakbang</th><th></th></tr></thead>
                 <tbody>

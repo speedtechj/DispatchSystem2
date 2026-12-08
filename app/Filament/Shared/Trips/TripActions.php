@@ -75,11 +75,17 @@ class TripActions
             ->modalHeading(fn (Deliverylog $record) => 'Release the truck of trip '.$record->trip_number.'?')
             ->schema(fn (Deliverylog $record) => array_filter([
                 ($left = TripFlow::ready() ? TripFlow::left($record) : 0) ? Text::make($left.' '.str('box')->plural($left).' still on the trip (not delivered or returned). Normally the truck releases itself when they are done.') : null,
+                // Part 66: boxes never scanned at Load
+                ($nl = TripFlow::notLoaded($record)->count()) ? Text::make('⚠ '.$nl.' '.str('box')->plural($nl).' never scanned at Load: '.TripFlow::notLoaded($record)->limit(6)->pluck('invoice')->join(', ').($nl > 6 ? ' …' : '').'. Were they on the truck?') : null,
+                $nl ? \Filament\Forms\Components\Toggle::make('unload_unscanned')->label('They are still in the warehouse: take them off this trip (back on the floor)')->default(true)
+                    ->helperText('Off: they stay on this closed trip and show as “Trip over, not loaded” in Inventory › Why on floor.') : null,
                 Select::make('reason')->label('Why now')->options(TripFlow::RELEASE_REASONS)->default('done')->required(),
             ]))
             ->action(function (Deliverylog $record, array $data): void {
+                $off = ($data['unload_unscanned'] ?? false) ? TripFlow::unloadUnscanned($record) : 0;
                 TripFlow::release($record, $data['reason'] ?? 'done');
-                Notification::make()->title('Truck released · trip '.$record->trip_number.' closed')->success()->send();
+                Notification::make()->title('Truck released · trip '.$record->trip_number.' closed')
+                    ->body($off ? $off.' '.str('box')->plural($off).' not scanned at Load went back on the floor.' : null)->success()->send();
             });
     }
 }

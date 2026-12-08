@@ -79,8 +79,11 @@ class TripBoard extends Widget
             return;
         }
 
+        // Part 66: boxes never scanned at Load were not on the truck: back on the floor
+        $off = \App\Support\TripFlow::unloadUnscanned($trip);
         \App\Support\TripFlow::release($trip, 'done');
-        Notification::make()->title("Truck released from trip {$trip->trip_number}")->success()->send();
+        Notification::make()->title("Truck released from trip {$trip->trip_number}")
+            ->body($off ? $off.' '.str('box')->plural($off).' never scanned at Load went back on the floor.' : null)->success()->send();
     }
 
     protected function getViewData(): array

@@ -179,6 +179,29 @@ class TripFlow
         return Tripinvoice::query()->where(fn ($q) => $q->where('deliverylog_id', $trip->id)->orWhere('deliveryloghub_id', $trip->id));
     }
 
+    /** Part 66: boxes on the trip that were never scanned at Load (and not delivered). */
+    public static function notLoaded(Deliverylog $trip)
+    {
+        return Tripinvoice::query()->where('deliverylog_id', $trip->id)
+            ->where(fn ($q) => $q->where('is_loaded', false)->orWhereNull('is_loaded'))
+            ->where(fn ($q) => $q->where('is_delivered', false)->orWhereNull('is_delivered'));
+    }
+
+    /**
+     * Part 66: when a trip closes, the boxes never scanned at Load go back to the floor (off the trip),
+     * so they are not left as “Trip over, not loaded” in Why on floor. Returns how many.
+     */
+    public static function unloadUnscanned(Deliverylog $trip): int
+    {
+        $rows = static::notLoaded($trip)->get();
+        foreach ($rows as $row) {
+            \App\Models\Invoice::whereKey($row->invoice_id)->update(['is_assigned' => false]);
+            $row->delete(); // the Box history hook writes “taken off the trip”
+        }
+
+        return $rows->count();
+    }
+
     /** Boxes still to deliver or return. Boxes a partner hub received off this truck count as done. */
     public static function left(Deliverylog $trip): int
     {
