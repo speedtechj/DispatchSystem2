@@ -283,6 +283,9 @@
             flash: false,
             torchSupported: false,
             torchOn: false,
+            zoomSupported: false, // Part 63: 2× zoom for a label far away or high on the pile
+            zoomOn: false,
+            zoomMax: 1,
             paused: false,
             hard: false,
             typing: false,
@@ -410,7 +413,10 @@
                     try {
                         const caps = track.getCapabilities ? track.getCapabilities() : {};
                         this.torchSupported = !!caps.torch;
-                    } catch (e) { this.torchSupported = false; }
+                        this.zoomMax = caps.zoom && caps.zoom.max ? Number(caps.zoom.max) : 1;
+                        this.zoomSupported = this.zoomMax >= 1.5;
+                    } catch (e) { this.torchSupported = false; this.zoomSupported = false; }
+                    this.zoomOn = false;
                     this.torchOn = false;
                     let torchAt = 0;
                     try { torchAt = Number(localStorage.getItem(TORCH_KEY) || 0); } catch (e) {}
@@ -656,6 +662,14 @@
             },
 
             async turnTorchOn() { if (!this.torchOn) await this.toggleTorch(); },
+
+            // Part 63: 1× ↔ 2× (or the most the camera has)
+            async toggleZoom() {
+                const track = stream && stream.getVideoTracks()[0];
+                if (!track || !this.zoomSupported) return;
+                const want = this.zoomOn ? 1 : Math.min(2, this.zoomMax);
+                try { await track.applyConstraints({ advanced: [{ zoom: want }] }); this.zoomOn = !this.zoomOn; } catch (e) { this.zoomSupported = false; }
+            },
 
             // 📷 Take photo here: a still from the camera that is already on (no camera app)
             async snapPhoto() {

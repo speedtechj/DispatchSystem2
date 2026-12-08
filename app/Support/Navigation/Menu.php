@@ -48,6 +48,7 @@ class Menu
             'Pages\\BoxPhotos' => ['Boxes', 'Box photos', 7],
             'Pages\\SectionCounts' => ['Boxes', 'Section counts', 8],
             'Pages\\BoxHistory' => ['Boxes', 'Box history', 5],
+            'Pages\\Voice' => ['Settings · messages & AI', 'Voice', 9],
             'Pages\\LabelChecks' => ['Boxes', 'Box labels to check', 6],
 
             'Resources\\Deliverylogs\\DeliverylogResource' => ['Trips & delivery', 'Delivery trips', 1],
@@ -128,6 +129,7 @@ class Menu
             'Pages\\BoxPhotos' => ['Boxes', 'Box photos', 7],
             'Pages\\SectionCounts' => ['Boxes', 'Section counts', 8],
             'Pages\\BoxHistory' => ['Boxes', 'Box history', 4],
+            'Pages\\Voice' => ['Settings & help', 'Voice', 4],
             'Pages\\LabelChecks' => ['Boxes', 'Box labels to check', 6],
 
             'Resources\\Deliverylogs\\DeliverylogResource' => ['Trips', 'Delivery trips', 1],
@@ -177,6 +179,7 @@ class Menu
             'Pages\\AddressesToCheck' => ['Delivery', null, 3],
             'Pages\\TrackBox' => ['Delivery', null, 4],
             'Pages\\BoxHistory' => ['Delivery', 'Box history', 4],
+            'Pages\\Voice' => ['Settings & help', 'Voice', 4],
             'Pages\\Chats' => ['Delivery', 'Chats', 9],
             'Pages\\MyArea' => ['Settings & help', 'My area', 0],
 

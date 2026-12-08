@@ -51,6 +51,13 @@
                 <p class="ds-sa__camtext" x-show="loading" x-cloak>Starting camera…</p>
                 <p class="ds-sa__camtext is-error" x-show="error" x-text="error" x-cloak></p>
                 <p class="ds-sa__camtext is-hint" x-show="hint && ! error" x-text="hint" x-cloak></p>
+                {{-- Part 63: torch, 2× zoom for far labels, type the number when the label is torn --}}
+                <div class="ds-so__tools">
+                    <button type="button" x-show="torchSupported" x-cloak x-on:click="toggleTorch()" x-bind:class="{ 'is-on': torchOn }" aria-label="Torch">🔦</button>
+                    <button type="button" x-show="zoomSupported" x-cloak x-on:click="toggleZoom()" x-bind:class="{ 'is-on': zoomOn }" aria-label="Zoom" x-text="zoomOn ? '2×' : '1×'">1×</button>
+                    <button type="button" x-on:click="$root.querySelector('.ds-sa__type input')?.focus()" aria-label="Type the box number">⌨️</button>
+                </div>
+                <p class="ds-so__aim" x-show="scanning" x-cloak>Hold the label inside the box · it scans by itself</p>
                 <div class="ds-sa__controls">
                     <label class="ds-sa__type">
                         <input type="text" x-model="manualCode" x-on:keydown.enter.prevent="submitManual()" placeholder="Type or use a handheld scanner" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Box number">
@@ -70,6 +77,7 @@
                 <button type="button" class="ds-sa__back" wire:click="back" aria-label="Back">‹</button>
                 <span class="ds-sa__bartext"><small>🛣️ Sort to trips</small><strong>{{ $mine->count() }} {{ Str::plural('trip', $mine->count()) }} · {{ $mine->pluck('name')->join(', ') }}</strong></span>
                 <span class="ds-sa__count"><strong>{{ $mine->sum('boxes') }}</strong><small>on the trucks</small></span>
+                @include('filament.voice.mute')
                 @include('filament.chat.bubble', ['url' => \App\Filament\Scan\Pages\Chat::getUrl()])
             </header>
             <div class="ds-so__chips">
@@ -81,10 +89,17 @@
             @if ($res && ! $bad)
                 <div @class(['ds-so__sheet', 'is-ok' => $res['kind'] === 'ok', 'is-warn' => $res['kind'] !== 'ok']) style="{{ $res['kind'] === 'ok' && $res['color'] ? '--c: '.$res['color'] : '' }}" wire:key="so-res-{{ $n }}">
                     <span class="ds-so__grab"></span>
-                    <small>{{ $res['code'] }}</small>
-                    <b>{{ $res['big'] }}</b>
+                    <small>{{ $res['code'] }}{{ $res['kind'] === 'ok' ? ' · ✓ sorted' : '' }}</small>
+                    @if ($res['kind'] === 'ok')<small class="ds-so__take">Take it to</small>@endif
+                    <b @class(['ds-so__route' => $res['kind'] === 'ok'])>{{ $res['kind'] === 'ok' && ! empty($res['rname']) ? $res['rname'] : $res['big'] }}</b>
                     <span>{{ $res['sub'] }}</span>
-                    @if ($res['combo'])<span class="ds-so__combo">📦📦 {{ $res['combo'] }}</span>@endif
+                    @if (! empty($res['set']))
+                        <span @class(['ds-so__set', 'is-done' => $res['set']['left'] === 0])>
+                            <b>{{ $res['set']['left'] === 0 ? '✓ Set complete · '.$res['set']['total'].' of '.$res['set']['total'] : 'Box '.$res['set']['on'].' of '.$res['set']['total'].' · '.$res['set']['name'] }}</b>
+                            <small>{{ $res['set']['left'] === 0 ? 'All of '.$res['set']['name'].'\'s boxes are on this trip' : $res['set']['left'].' more '.Str::plural('box', $res['set']['left']).' of this set still in the pile'.($res['set']['where'] ? ' · '.$res['set']['where'] : '') }}</small>
+                            <span class="ds-so__dots">@foreach ($res['set']['dots'] as $d)<i @class(['is-'.$d['state']])>{{ $d['n'] }}{{ $d['state'] === 'ok' ? ' ✓' : ($d['state'] === 'now' ? ' now' : '') }}</i>@endforeach</span>
+                        </span>
+                    @elseif ($res['combo'])<span class="ds-so__combo">📦📦 {{ $res['combo'] }}</span>@endif
                     <button type="button" wire:click="ok">{{ $res['btn'] }}</button>
                 </div>
             @endif
@@ -93,7 +108,7 @@
                 <div class="ds-so__stop" wire:key="so-bad-{{ $n }}" role="alertdialog" aria-label="Not allowed">
                     <span class="ds-so__x"><svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
                     <b class="ds-so__no">NOT ALLOWED</b>
-                    <span class="ds-so__sound">🔊 beep-beep-beep · 📳 vibrate</span>
+                    <span class="ds-so__sound">🔊 “Not allowed. Put it back.” · 📳 vibrate</span>
                     <small>{{ $res['code'] }}</small>
                     <b class="ds-so__why">{{ $res['big'] }}</b>
                     <span>{{ $res['sub'] }}</span>
@@ -110,6 +125,16 @@
         <section class="ds-sa__screen ds-so__done" wire:key="so-done">
             <button type="button" class="ds-sa__pill" wire:click="back"><span aria-hidden="true">‹</span> Back to sorting</button>
             <header class="ds-sa__title ds-sa__title--help"><span><small>🛣️ Sort to trips</small><strong>Load the trucks in this order</strong></span></header>
+            @if ($sets->isNotEmpty())
+                <div class="ds-so__sets">
+                    <b>⚠ {{ $sets->count() }} {{ Str::plural('set', $sets->count()) }} not complete</b>
+                    <small>Do not let the truck leave without these boxes.</small>
+                    @foreach ($sets as $c)
+                        <span wire:key="so-set-{{ $c['inv'] }}"><strong>{{ $c['name'] }} · {{ $c['inv'] }} · {{ $c['have'] }} of {{ $c['total'] }}{{ $c['trip'] ? ' · '.$c['trip'] : '' }}</strong>
+                            @foreach ($c['missing'] as $m)<small>Missing {{ $m['inv'] }} · {{ $m['where'] }}</small>@endforeach</span>
+                    @endforeach
+                </div>
+            @endif
             <p class="ds-so__lead">The last stop goes on the truck first, so the first stop is at the door. Then use Load truck as usual.</p>
             @foreach ($stops as $i => $s)
                 <div class="ds-so__load" wire:key="so-l-{{ $s['info']['id'] }}">

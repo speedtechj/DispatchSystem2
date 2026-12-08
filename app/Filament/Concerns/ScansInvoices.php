@@ -64,6 +64,29 @@ trait ScansInvoices
         } finally {
             \App\Support\Boxes\BoxEvents::$quiet = false;
         }
+        // Part 62: say the result (a page in a panel; the Scan app says it itself)
+        if ($text = $this->voiceText()) {
+            $this->dispatch('ds-voice', text: $text);
+        }
+    }
+
+    /** Part 62: the words for the last result ("C B, Cebu", "Received", "Already scanned"), or null. */
+    public function voiceText(): ?string
+    {
+        if (! $this->lastStatus || ! in_array($this->lastStatus, ['success', 'warning', 'danger'], true)) {
+            return null;
+        }
+        $route = property_exists($this, 'route') ? $this->route : null;
+        $sec = null;
+        if (is_array($route) && ! empty($route['code'])) {
+            $kind = $route['kind'] ?? 'area';
+            $sec = ['code' => $route['code'], 'kind' => in_array($kind, ['truck', 'check'], true) ? $kind : 'area',
+                'name' => $kind === 'truck' ? ($route['trip'] ?? ($route['name'] ?? '')) : ($route['name'] ?? null),
+                'spot' => is_string($route['spot'] ?? null) ? $route['spot'] : null];
+        }
+
+        return \App\Support\Voice\Voice::phrase(\Illuminate\Support\Facades\Auth::user(), \App\Support\Boxes\BoxEvents::stationStep($this), $this->lastStatus,
+            ['section' => $sec, 'message' => (string) $this->lastMessage]);
     }
 
     /** Which one? → the receiver was picked: scan that box. */

@@ -260,6 +260,7 @@ class Dashboard extends BaseDashboard
         if (! $this->driverTrip()->trip) {
             $this->wrongText = "You're not on a trip right now.";
             $this->sheet = 'wrong';
+            $this->sayDriver('not_yours');
 
             return;
         }
@@ -283,6 +284,7 @@ class Dashboard extends BaseDashboard
             $this->wrongText = "{$code} is not on your truck. Keep it aside and tell the office.";
             $this->sheet = 'wrong';
             $this->dispatch('driver-app-buzz', ok: false);
+            $this->sayDriver('not_yours');
 
             return;
         }
@@ -290,6 +292,7 @@ class Dashboard extends BaseDashboard
             $this->wrongText = "{$code} is already delivered.";
             $this->sheet = 'wrong';
             $this->dispatch('driver-app-buzz', ok: false);
+            $this->sayDriver('already');
 
             return;
         }
@@ -463,6 +466,18 @@ class Dashboard extends BaseDashboard
         $this->photos = []; // they belong to the box now
         $this->reset('boxId', 'sheet', 'reason', 'note', 'upload');
         $this->dispatch('driver-app-buzz', ok: true);
+        // Part 62: "Delivered, 2 left here" (boxes of the same receiver still on the truck)
+        $key = $box->invdata?->set_key;
+        $left = $key ? $this->driverTrip()->boxes()->where('is_delivered', false)->whereHas('invdata', fn ($q) => $q->where('set_key', $key))->count() : 0;
+        $this->sayDriver('delivered', ['left' => $left]);
+    }
+
+    /** Part 62: the driver's phone says it (only after a scan or a tap, never while driving). */
+    protected function sayDriver(string $what, array $ctx = []): void
+    {
+        if ($text = \App\Support\Voice\Voice::driver(Auth::user(), $what, $ctx)) {
+            $this->dispatch('ds-voice', text: $text);
+        }
     }
 
     /** Undo on the green bar right after delivering. */

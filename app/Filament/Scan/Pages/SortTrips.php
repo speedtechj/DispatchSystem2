@@ -91,6 +91,15 @@ class SortTrips extends Page
         $this->n++;
         $bad = in_array($this->res['kind'], Sorter::BAD, true);
         $this->dispatch('ds-sort-result', kind: $bad ? 'bad' : ($this->res['kind'] === 'ok' ? 'ok' : 'warn'));
+        // Part 62: say the route ("M M South, set complete") or "Not allowed. Put it back."
+        $ok = $this->res['kind'] === 'ok';
+        $text = \App\Support\Voice\Voice::phrase(Auth::user(), 'sort', $ok ? 'success' : ($bad ? 'danger' : 'warning'), [
+            'route' => $this->res['rname'] ?? ltrim((string) $this->res['big'], '➜ '), 'set' => $this->res['set'] ?? null,
+            'not_allowed' => $bad, 'message' => $this->res['kind'] === 'dup' ? 'already' : (string) ($this->res['sub'] ?? ''),
+        ]);
+        if ($text) {
+            $this->dispatch('ds-voice', text: $text);
+        }
         $this->dispatch('ds-scanner', paused: $bad);
     }
 
@@ -112,6 +121,12 @@ class SortTrips extends Page
     {
         $this->screen = 'done';
         $this->res = null;
+        // Part 63: warn by voice when a customer's boxes are not all on the trip
+        $n = Sorter::incompleteSets($this->picked)->count();
+        $v = \App\Support\Voice\Voice::forUser(Auth::user());
+        if ($n && \App\Support\Voice\Voice::speaks($v, 'sort', true)) {
+            $this->dispatch('ds-voice', text: $v['lang'] === 'tl' ? $n.' set ang kulang' : $n.' '.str('set')->plural($n).' not complete');
+        }
     }
 
     protected function getViewData(): array
@@ -128,6 +143,7 @@ class SortTrips extends Page
             'suggest' => $this->screen === 'pick' ? SortAi::tripsToOpen($u, $info->values()->all(), $waiting) : null,
             'stops' => $this->screen === 'done' ? $open->whereIn('id', $this->picked)->sortBy(fn ($t) => array_search((int) $t->id, $this->picked, true))
                 ->map(fn ($t) => ['info' => $info[(int) $t->id], 'stops' => Sorter::loadOrder($t)])->values() : collect(),
+            'sets' => $this->screen === 'done' ? Sorter::incompleteSets($this->picked) : collect(),
             'homeUrl' => ScanApp::getUrl(),
             'bad' => $this->res && in_array($this->res['kind'], Sorter::BAD, true),
             'scanner' => ScanModes::scanner('sortScan', 1500),

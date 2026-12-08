@@ -172,11 +172,11 @@ it('runs Sort to trips in the Scan app: pick the trips, scan, NOT ALLOWED blocks
     Livewire::test(ScanApp::class)->call('loadHome')->assertSee('Sort to trips')->assertSee('Scan any box on top');
     $page = Livewire::test(SortTrips::class)->assertSee('Which trips are you filling?')->assertSee('MM-South')->assertDontSee('Dock 1')
         ->set('tick', [])->call('toggle', $b->id)->call('toggle', $a->id)->call('start')->assertSet('screen', 'scan')->assertSet('picked', [$b->id, $a->id])
-        ->call('sortScan', 'APP001')->assertSee('➜ MM-South')->assertDontSee('DOCK')->assertDispatched('ds-sort-result', kind: 'ok')
+        ->call('sortScan', 'APP001')->assertSee('Take it to')->assertSee('MM-South')->assertDontSee('DOCK')->assertDispatched('ds-sort-result', kind: 'ok')
         ->call('sortScan', 'APP002')->assertSee('NOT ALLOWED')->assertSee('Not for these trips')->assertDispatched('ds-scanner', paused: true)
         ->call('sortScan', 'APP003'); // blocked until OK
     expect(Invoice::where('invoice', 'APP003')->value('is_assigned'))->toBeFalsy();
-    $page->call('ok')->call('sortScan', 'APP003')->assertSee('➜ Cavite');
+    $page->call('ok')->call('sortScan', 'APP003')->assertSee('Take it to')->assertSee('Cavite');
     $page->call('done')->assertSee('Load the trucks in this order')->assertSee('Load Pasay');
     expect(Sorter::selection($this->user))->toBe([$b->id, $a->id]);
 });
@@ -235,4 +235,72 @@ it('shows only trips of the user own warehouse routes when two warehouses share 
     expect(Sorter::openTrips($this->user)->pluck('id')->all())->toBe([$cavTrip->id])
         ->and(Sorter::openTrips($tarlacUser)->pluck('id')->all())->toBe([$tarTrip->id])
         ->and(Sorter::select($this->user, [$cavTrip->id, $tarTrip->id]))->toBe([$cavTrip->id]);
+});
+
+it('Part 63: a customer set shows its dots, says set complete by voice, and Done lists the sets not complete (Part 62 voice)', function () {
+    $trip = routeTrip($this, $this->south->id, $this->t1->id);
+    $a = ($this->box)('Metro Manila', 'Parañaque', 'SET-1', ['receiver_mobile_no' => '09170009999', 'receiver_name' => 'Juan Cruz']);
+    $b = ($this->box)('Metro Manila', 'Parañaque', 'SET-2', ['receiver_mobile_no' => '09170009999', 'receiver_name' => 'Juan Cruz']);
+    $c = ($this->box)('Metro Manila', 'Parañaque', 'SET-3', ['receiver_mobile_no' => '09170009999', 'receiver_name' => 'Juan Cruz', 'is_verified' => false]);
+    Filament::setCurrentPanel(Filament::getPanel('scan'));
+
+    $page = Livewire::test(SortTrips::class)->set('tick', [$trip->id])->call('start')->call('sortScan', 'SET-1');
+    expect($page->get('res.set.total'))->toBe(3)->and($page->get('res.set.left'))->toBe(2)
+        ->and(collect($page->get('res.set.dots'))->pluck('state')->all())->toBe(['now', 'wait', 'wait'])
+        ->and($page->get('res.set.where'))->toContain('not unloaded yet');
+    $page->assertSee('Box 1 of 3 · Juan Cruz')->assertDispatched('ds-voice', text: 'M M South, 2 more in the set');
+
+    $page->call('sortScan', 'SET-2')->assertDispatched('ds-voice', text: 'M M South, 1 more in the set');
+    $page->call('done')->assertSee('1 set not complete')->assertSee('Missing SET-3 · not unloaded yet')
+        ->assertDispatched('ds-voice', text: '1 set not complete');
+
+    $c->forceFill(['is_verified' => true])->save();
+    $page->call('back')->call('start')->call('sortScan', 'SET-3');
+    expect($page->get('res.set.left'))->toBe(0);
+    $page->assertSee('Set complete · 3 of 3')->assertDispatched('ds-voice', text: 'M M South, set complete');
+    expect(Sorter::incompleteSets([$trip->id]))->toBeEmpty();
+
+    // not allowed: by voice too
+    ($this->box)('Laguna', 'Calamba', 'NOROUTE-1');
+    $page->call('ok')->call('sortScan', 'NOROUTE-1')->assertDispatched('ds-voice', text: 'Not allowed. Put it back.');
+});
+
+it('Part 62: Voice settings per warehouse and hub, spelled codes, section words, and the Scan app says the section', function () {
+    expect(\App\Support\Voice\Voice::spell('CB'))->toBe('C B')->and(\App\Support\Voice\Voice::spell('DVO1'))->toBe('D V O 1')
+        ->and(\App\Support\Voice\Voice::spell('MM-South'))->toBe('M M South')->and(\App\Support\Voice\Voice::short('All area of Cebu'))->toBe('Cebu')
+        ->and(\App\Support\Voice\Voice::short('Iloilo area'))->toBe('Iloilo');
+
+    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    $this->get(\App\Filament\Warehouse\Pages\Voice::getUrl())->assertOk()->assertSee('Scans that speak')->assertSee('C B, Cebu');
+    Livewire::test(\App\Filament\Warehouse\Pages\Voice::class)->set('s.lang', 'tl')->set('s.steps.pick', false)->call('save');
+    $v = \App\Support\Voice\Voice::forUser($this->user);
+    expect($v['lang'])->toBe('tl')->and($v['steps']['pick'])->toBeFalse()
+        ->and(\App\Support\Voice\Voice::phrase($this->user, 'pick', 'success'))->toBeNull()
+        ->and(\App\Support\Voice\Voice::phrase($this->user, 'unload', 'success', ['section' => ['code' => 'CB', 'name' => 'All area of Cebu', 'kind' => 'area']]))->toBe('Sa C B, Cebu')
+        ->and(\App\Support\Voice\Voice::phrase($this->user, 'unload', 'warning', ['message' => 'CV1 was already verified by Mark']))->toBe('Na-scan na')
+        ->and(\App\Support\Voice\Voice::config($this->user)['lang'])->toBe('fil-PH');
+
+    // the hub (Company) and the Admin default are separate
+    $hubUser = User::where('email', 'warehouse@example.com')->firstOrFail()->replicate()->fill(['email' => 'p62-hub@example.com']);
+    $hubUser->warehouse_id = null;
+    $hubUser->save();
+    expect(\App\Support\Voice\Voice::forUser($hubUser)['lang'])->toBe('en')
+        ->and(\App\Support\Voice\Voice::driver($hubUser, 'delivered', ['left' => 2]))->toBe('Delivered, 2 left here')
+        ->and(\App\Support\Voice\Voice::driver($hubUser, 'delivered', ['left' => 0]))->toBe('Delivered, stop done');
+    $this->actingAs(User::where('email', 'admin@example.com')->firstOrFail());
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Livewire::test(\App\Filament\Pages\Voice::class)->set('s.on', false)->call('save');
+    expect(\App\Support\Voice\Voice::forUser($hubUser)['on'])->toBeFalse()
+        ->and(\App\Support\Voice\Voice::forUser($this->user)['on'])->toBeTrue(); // Cavite saved its own
+
+    // the Scan app says the section after an unload scan
+    $this->actingAs($this->user);
+    \App\Models\Boxes\WhSection::create(['warehouse_id' => $this->wh->id, 'code' => 'CB', 'name' => 'All area of Cebu', 'kind' => 'area', 'provinces' => ['Cebu'], 'color' => '#1d6fb8']);
+    \App\Support\Boxes\Sections::forget();
+    $cont = \App\Models\Container::where('warehouse_id', $this->wh->id)->firstOrFail()->replicate()->fill(['container_no' => 'V62', 'is_unloaded' => false, 'is_active' => true]);
+    $cont->save();
+    ($this->box)('Cebu', 'Mandaue', 'V62-1', ['container_id' => $cont->id, 'is_verified' => false, 'is_assigned' => false]);
+    Filament::setCurrentPanel(Filament::getPanel('scan'));
+    Livewire::test(ScanApp::class)->call('open', 'unload')->call('pick', $cont->id)->call('scan', 'V62-1')
+        ->assertSet('status', 'success')->assertDispatched('ds-voice', text: 'Sa C B, Cebu');
 });

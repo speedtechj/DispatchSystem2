@@ -476,6 +476,10 @@ class ScanApp extends Page
             ? ['kind' => 'area', 'code' => $sec->code, 'name' => $sec->name, 'color' => $sec->color, 'why' => 'Box says '.\App\Support\Boxes\LabelChecks::saysText($row).($row->boxes > 1 ? ' · the other '.($row->boxes - 1).' '.str('box')->plural($row->boxes - 1).' with this number also go here' : '').' · office told']
             : null;
         $this->message = 'Box says different · office told';
+        $s = \App\Support\Voice\Voice::forUser(Auth::user());
+        if ($sec && \App\Support\Voice\Voice::speaks($s, 'unload')) {
+            $this->dispatch('ds-voice', text: \App\Support\Voice\Voice::sectionWords(['code' => $sec->code, 'kind' => 'area', 'name' => null], ['names' => false] + $s, $s['lang'] === 'tl').($s['lang'] === 'tl' ? ', alam na ng office' : ', office told'));
+        }
         $this->dispatch('ds-scanner', paused: false);
         $this->dispatch('scan-app-result', status: 'warning');
     }
@@ -752,6 +756,10 @@ class ScanApp extends Page
         }
         if ($this->mode === 'pick') {
             $this->pickSeq++;
+        }
+        // Part 62: say it ("C B, Cebu", "Loaded", "Already scanned")
+        if (method_exists($station, 'voiceText') && ($text = $station->voiceText())) {
+            $this->dispatch('ds-voice', text: $text);
         }
 
         if ($this->status === 'success') {

@@ -115,7 +115,7 @@ class Sorter
     {
         $code = Str::upper(trim($code));
         $out = fn (string $kind, string $big, string $sub, array $more = []) => static::record($u, $code, $kind, $more + ['big' => $big, 'sub' => $sub]) + ['kind' => $kind, 'code' => $code, 'big' => $big, 'sub' => $sub,
-            'combo' => $more['combo'] ?? null, 'btn' => $more['btn'] ?? 'OK, scan next', 'dock' => $more['dock'] ?? null, 'color' => $more['color'] ?? null, 'trip' => $more['trip'] ?? null];
+            'combo' => $more['combo'] ?? null, 'btn' => $more['btn'] ?? 'OK, scan next', 'dock' => $more['dock'] ?? null, 'color' => $more['color'] ?? null, 'trip' => $more['trip'] ?? null, 'set' => $more['set'] ?? null, 'rname' => $more['rname'] ?? null];
         if ($code === '') {
             return $out('unknown', 'Box not found', 'Scan the box sticker or type its number.', ['btn' => 'OK']);
         }
@@ -172,7 +172,7 @@ class Sorter
         app(TripAssignment::class)->addToDeliveryTrip($trip, [$box]);
 
         return $out('ok', '➜ '.($route?->name ?? $trip->trip_number), $tag.'. On trip '.$trip->trip_number.($trip->truck ? ' · truck '.$trip->truck->plate_no : '').'. Take it to the truck.',
-            $more + ['route' => $rid, 'trip' => (int) $trip->id, 'dock' => null, 'color' => $route?->color, 'combo' => static::comboText($box, $trip)]);
+            $more + ['route' => $rid, 'trip' => (int) $trip->id, 'dock' => null, 'color' => $route?->color, 'combo' => static::comboText($box, $trip), 'set' => static::setInfo($box, $trip), 'rname' => $route?->name]);
     }
 
     /** "INV00412: 1 of 3 boxes of this customer. Find 2 more (Section C · Parañaque)." */
@@ -193,6 +193,61 @@ class Sorter
         $where = $left->map(fn ($b) => $b->whSection ? 'Section '.$b->whSection->code : null)->filter()->unique()->join(', ');
 
         return 'Combo: '.count($on).' of '.$set->count().' boxes of this customer. Find '.$left->count().' more'.($where ? ' ('.$where.')' : '').'.';
+    }
+
+    /**
+     * Part 63: this customer's boxes (set) on this trip: total, on the trip, left in the pile, and one dot per box
+     * (ok = on the trip before, now = this scan, wait = still in the pile). Null for a box alone.
+     */
+    public static function setInfo(Invoice $box, Deliverylog $trip): ?array
+    {
+        if (! $box->set_key) {
+            return null;
+        }
+        $set = Invoice::with('whSection:id,code')->where('set_key', $box->set_key)->where(fn ($q) => $q->where('is_delivered', false)->orWhereNull('is_delivered'))->orderBy('id')->get();
+        if ($set->count() < 2) {
+            return null;
+        }
+        $on = Tripinvoice::where('deliverylog_id', $trip->id)->whereIn('invoice_id', $set->pluck('id'))->pluck('invoice_id')->flip();
+        $left = $set->reject(fn ($b) => isset($on[$b->id]));
+
+        return [
+            'name' => Str::title((string) $box->receiver_name),
+            'total' => $set->count(),
+            'on' => count($on),
+            'left' => $left->count(),
+            'dots' => $set->values()->map(fn ($b, $i) => ['n' => $i + 1, 'state' => $b->id === $box->id ? 'now' : (isset($on[$b->id]) ? 'ok' : 'wait')])->all(),
+            'where' => $left->map(fn ($b) => $b->whSection ? 'section '.$b->whSection->code : (! $b->is_verified ? 'not unloaded yet' : null))->filter()->unique()->join(', '),
+        ];
+    }
+
+    /**
+     * Part 63: at Done, the sets on these trips that are not complete, with where the missing boxes were last seen.
+     *
+     * @return Collection<int, array{name: string, inv: string, have: int, total: int, trip: string, missing: list<array{inv: string, where: string}>}>
+     */
+    public static function incompleteSets(array $tripIds): Collection
+    {
+        if (! $tripIds) {
+            return collect();
+        }
+        $tis = Tripinvoice::with('deliverylog:id,trip_number')->whereIn('deliverylog_id', $tripIds)->get(['invoice_id', 'deliverylog_id']);
+        $on = Invoice::whereIn('id', $tis->pluck('invoice_id'))->whereNotNull('set_key')->get(['id', 'invoice', 'set_key', 'receiver_name']);
+        if ($on->isEmpty()) {
+            return collect();
+        }
+        $tripOf = $tis->mapWithKeys(fn ($t) => [$t->invoice_id => $t->deliverylog?->trip_number]);
+        $all = Invoice::with('whSection:id,code')->whereIn('set_key', $on->pluck('set_key')->unique())
+            ->where(fn ($q) => $q->where('is_delivered', false)->orWhereNull('is_delivered'))->get()->groupBy('set_key');
+
+        return $on->groupBy('set_key')->map(function ($have, $key) use ($all, $tripOf) {
+            $every = $all[$key] ?? collect();
+            $missing = $every->reject(fn ($b) => $have->contains('id', $b->id));
+
+            return ['name' => Str::title((string) $have->first()->receiver_name), 'inv' => $have->first()->invoice, 'have' => $have->count(), 'total' => $every->count(),
+                'trip' => (string) ($tripOf[$have->first()->id] ?? ''),
+                'missing' => $missing->map(fn ($b) => ['inv' => $b->invoice, 'where' => $b->whSection ? 'last seen in section '.$b->whSection->code : (! $b->is_verified ? 'not unloaded yet' : 'not in a section')])->values()->all()];
+        })->filter(fn ($c) => $c['total'] > $c['have'])->sortByDesc(fn ($c) => $c['total'] - $c['have'])->values();
     }
 
     /** Take back the person's last box put on a trip (↶ Undo). */

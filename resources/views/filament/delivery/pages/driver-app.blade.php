@@ -35,6 +35,7 @@
                 @if ($chat)
                     @include('filament.chat.bubble', ['url' => \App\Filament\Delivery\Pages\Chat::getUrl(), 'n' => $chat['unread']])
                 @endif
+                @include('filament.voice.mute')
                 <button type="button" class="ds-sa__help" x-on:click="$dispatch('open-help')" aria-label="Help">?</button>
                 @include('filament.partials.app-me', ['initials' => $initials, 'name' => trim(($user?->first_name ?? '').' '.($user?->last_name ?? '')), 'place' => $trip ? 'Trip '.$trip->trip_number : 'Driver app', 'avatarClass' => 'is-green'])
             </header>
