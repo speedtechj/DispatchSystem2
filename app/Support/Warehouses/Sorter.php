@@ -6,6 +6,9 @@ use App\Models\Deliverylog;
 use App\Models\Invoice;
 use App\Models\Tripinvoice;
 use App\Models\User;
+use App\Models\Whdeliverylog;
+use App\Models\Whtripinvoice;
+use App\Support\Hubs\HubAreas;
 use App\Models\Warehouses\SortScan;
 use App\Services\TripAssignment;
 use App\Support\BoxSizes;
@@ -24,7 +27,19 @@ use Illuminate\Support\Str;
  */
 class Sorter
 {
-    public const BAD = ['wrong_route', 'no_route', 'other_trip', 'delivered', 'unknown', 'not_here', 'not_unloaded', 'locked', 'hold'];
+    public const BAD = ['wrong_route', 'no_route', 'other_trip', 'delivered', 'unknown', 'not_here', 'not_unloaded', 'locked', 'hold', 'wrong_kind'];
+
+    /** Part 68: what the picker fills. Direct = Cavite's own route trips; Hub = trips to a hub or partner hub; Warehouse = trips to another warehouse. */
+    public const KINDS = ['direct' => 'Direct', 'hub' => 'Hub', 'wh' => 'Warehouse'];
+
+    public const WH_COLOR = '#0f9fb5';
+
+    protected static ?bool $kindCol = null;
+
+    public static function kind(?string $k): string
+    {
+        return isset(static::KINDS[$k]) ? $k : 'direct';
+    }
 
     public static function ready(): bool
     {
@@ -34,12 +49,29 @@ class Sorter
     /** May this person sort? A warehouse person whose warehouse has routes. */
     public static function allowed(?User $u): bool
     {
-        return $u && static::ready() && $u->warehouse_id && $u->logistichub_id && Routes::has((int) $u->warehouse_id);
+        if (! $u || ! static::ready() || ! $u->warehouse_id || ! $u->logistichub_id) {
+            return false;
+        }
+
+        // Part 68: also without routes, when a trip to a hub or to another warehouse is open
+        return Routes::has((int) $u->warehouse_id) || static::openTrips($u, 'hub')->isNotEmpty() || static::openTrips($u, 'wh')->isNotEmpty();
     }
 
     /** Open route trips of the person's warehouse: direct, with a route, not locked, not on the road. */
-    public static function openTrips(User $u): Collection
+    public static function openTrips(User $u, string $kind = 'direct'): Collection
     {
+        $kind = static::kind($kind);
+        if ($kind === 'hub') {
+            // trips of this hub that another hub (own or partner) delivers
+            return Deliverylog::with('truck')->where('logistichub_id', $u->logistichub_id)->whereNotNull('assigned_to')->whereColumn('assigned_to', '!=', 'logistichub_id')
+                ->where('is_active', true)->where(fn ($q) => $q->where('is_lock', false)->orWhereNull('is_lock'))
+                ->when(Schema::hasColumn('deliverylogs', 'taken_at'), fn ($q) => $q->whereNull('taken_at'))
+                ->orderBy('departure_date')->orderBy('id')->get();
+        }
+        if ($kind === 'wh') {
+            return Whdeliverylog::with('truck', 'warehouse:id,name')->where('user_whid', $u->warehouse_id)->where('is_active', true)
+                ->where(fn ($q) => $q->where('is_lock', false)->orWhereNull('is_lock'))->orderBy('departure_date')->orderBy('id')->get();
+        }
         // Part 58d: only trips whose route belongs to the user's own warehouse, so two warehouses on one hub never mix
         $routeIds = \App\Models\Warehouses\WarehouseRoute::where('warehouse_id', (int) $u->warehouse_id)->pluck('id');
 
@@ -49,42 +81,83 @@ class Sorter
             ->orderBy('departure_date')->orderBy('id')->get();
     }
 
-    /** What the picker sees of a trip. */
-    public static function info(Deliverylog $t): array
+    /** All open trips of every kind (the number on the Scan app card). */
+    public static function openCount(User $u): int
     {
+        return collect(array_keys(static::KINDS))->sum(fn ($k) => static::openTrips($u, $k)->count());
+    }
+
+    /** What the picker sees of a trip. */
+    public static function info(Deliverylog|Whdeliverylog $t): array
+    {
+        if ($t instanceof Whdeliverylog) {
+            return ['id' => (int) $t->id, 'number' => (string) $t->trip_number, 'route' => null, 'name' => 'To '.($t->warehouse?->name ?? 'warehouse'), 'color' => static::WH_COLOR,
+                'plate' => $t->truck?->plate_no, 'cap' => static::cap($t), 'space' => static::spaceOn($t), 'kind' => 'wh', 'to' => (int) $t->warehouse_id,
+                'boxes' => Whtripinvoice::where('whdeliverylog_id', $t->id)->where('is_unloaded', false)->count(), 'date' => $t->departure_date ? \Illuminate\Support\Carbon::parse($t->departure_date)->format('D, M j') : null];
+        }
+        if ($t->assigned_to && (int) $t->assigned_to !== (int) $t->logistichub_id) {
+            $hub = (int) $t->assigned_to;
+
+            return ['id' => (int) $t->id, 'number' => (string) $t->trip_number, 'route' => null, 'name' => HubAreas::name($hub), 'color' => HubAreas::color($hub),
+                'plate' => $t->truck?->plate_no, 'cap' => static::cap($t), 'space' => static::spaceOn($t), 'kind' => 'hub', 'to' => $hub,
+                'boxes' => Tripinvoice::where('deliverylog_id', $t->id)->count(), 'date' => $t->departure_date?->format('D, M j')];
+        }
         $r = Routes::ofTrip($t);
         $space = static::spaceOn($t);
 
         return ['id' => (int) $t->id, 'number' => (string) $t->trip_number, 'route' => $r?->id, 'name' => $r?->name ?? 'Route', 'color' => $r?->color ?? '#64748b',
-            'plate' => $t->truck?->plate_no, 'cap' => static::cap($t), 'space' => $space, 'boxes' => Tripinvoice::where('deliverylog_id', $t->id)->count(),
+            'plate' => $t->truck?->plate_no, 'cap' => static::cap($t), 'space' => $space, 'kind' => 'direct', 'to' => $r?->id, 'boxes' => Tripinvoice::where('deliverylog_id', $t->id)->count(),
             'date' => $t->departure_date?->format('D, M j')];
     }
 
-    public static function cap(Deliverylog $t): int
+    public static function cap(Deliverylog|Whdeliverylog $t): int
     {
         return $t->truck ? TruckSpace::usable($t->truck, CityTrips::DEFAULT_CAPACITY) : CityTrips::DEFAULT_CAPACITY;
     }
 
     /** Space taken on a trip (box sizes when they are on, else 1 a box). */
-    public static function spaceOn(Deliverylog $t): float
+    public static function spaceOn(Deliverylog|Whdeliverylog $t): float
     {
+        if ($t instanceof Whdeliverylog) {
+            return (float) DB::table('whtripinvoices')->join('invoices', 'invoices.id', '=', 'whtripinvoices.invoice_id')->where('whtripinvoices.whdeliverylog_id', $t->id)
+                ->where('whtripinvoices.is_unloaded', false)->pluck('invoices.boxtype')->sum(fn ($b) => BoxSizes::spaceOf($b));
+        }
         return (float) DB::table('tripinvoices')->join('invoices', 'invoices.id', '=', 'tripinvoices.invoice_id')->where('tripinvoices.deliverylog_id', $t->id)
             ->pluck('invoices.boxtype')->sum(fn ($b) => BoxSizes::spaceOf($b));
     }
 
     /** The trips this person is filling now (kept for the day). */
-    public static function selection(User $u): array
+    public static function selection(User $u, string $kind = 'direct'): array
     {
-        return array_values(array_map('intval', (array) Cache::get('sort.open.'.$u->id, [])));
+        return array_values(array_map('intval', (array) Cache::get(static::selKey($u, $kind), [])));
     }
 
-    public static function select(User $u, array $ids): array
+    public static function select(User $u, array $ids, string $kind = 'direct'): array
     {
-        $ok = static::openTrips($u)->pluck('id')->map(fn ($i) => (int) $i)->all();
+        $ok = static::openTrips($u, $kind)->pluck('id')->map(fn ($i) => (int) $i)->all();
         $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn ($i) => in_array($i, $ok, true))));
-        Cache::put('sort.open.'.$u->id, $ids, now()->endOfDay());
+        Cache::put(static::selKey($u, $kind), $ids, now()->endOfDay());
 
         return $ids;
+    }
+
+    /** Direct keeps its old key, so a picker sorting during the update keeps the trips. */
+    protected static function selKey(User $u, string $kind): string
+    {
+        $kind = static::kind($kind);
+
+        return 'sort.open.'.$u->id.($kind === 'direct' ? '' : '.'.$kind);
+    }
+
+    /** The kind the picker used last today (Direct when none). */
+    public static function lastKind(User $u): string
+    {
+        return static::kind(Cache::get('sort.kind.'.$u->id));
+    }
+
+    public static function rememberKind(User $u, string $kind): void
+    {
+        Cache::put('sort.kind.'.$u->id, static::kind($kind), now()->endOfDay());
     }
 
     /** @deprecated Part 58c: no docks any more. Kept so old callers still work. */
@@ -100,18 +173,18 @@ class Sorter
      *
      * @return array{kind: string, code: string, big: string, sub: string, combo: ?string, btn: string, dock: ?int, color: ?string, trip: ?int}
      */
-    public static function scan(User $u, array $ids, string $code): array
+    public static function scan(User $u, array $ids, string $code, string $kind = 'direct'): array
     {
         // Part 60: this scan writes its own Box history event; the model hooks stay quiet meanwhile
         \App\Support\Boxes\BoxEvents::$quiet = true;
         try {
-            return static::scanBox($u, $ids, $code);
+            return static::scanBox($u, $ids, $code, static::kind($kind));
         } finally {
             \App\Support\Boxes\BoxEvents::$quiet = false;
         }
     }
 
-    protected static function scanBox(User $u, array $ids, string $code): array
+    protected static function scanBox(User $u, array $ids, string $code, string $kind = 'direct'): array
     {
         $code = Str::upper(trim($code));
         $out = fn (string $kind, string $big, string $sub, array $more = []) => static::record($u, $code, $kind, $more + ['big' => $big, 'sub' => $sub]) + ['kind' => $kind, 'code' => $code, 'big' => $big, 'sub' => $sub,
@@ -126,7 +199,7 @@ class Sorter
         }
         $where = trim(Str::title((string) $box->receiver_city).', '.Str::title((string) $box->receiver_province), ', ');
         $tag = $box->invoice.' · '.Str::limit((string) $box->receiver_name, 22).' · '.$where;
-        $more = ['invoice' => $box->id, 'province' => $box->receiver_province, 'city' => $box->receiver_city];
+        $more = ['invoice' => $box->id, 'province' => $box->receiver_province, 'city' => $box->receiver_city, 'kind' => $kind];
         $back = $box->whSection ? 'Section '.$box->whSection->code.' · '.$box->whSection->name : 'its place in the warehouse';
         if ($box->is_delivered) {
             return $out('delivered', 'Delivered already', $tag.'. Give it to the office.', $more + ['btn' => 'OK, I\'ll give it to the office']);
@@ -136,7 +209,15 @@ class Sorter
             return $out('hold', 'ON HOLD', $tag.'. '.\App\Support\Boxes\Holds::line($hold).'. Put it in section H.', $more + ['btn' => 'OK, I\'ll put it aside']);
         }
         $on = Tripinvoice::with('deliverylog')->where('invoice_id', $box->id)->whereHas('deliverylog')->latest('id')->first();
-        if ($on && in_array((int) $on->deliverylog_id, $ids, true)) {
+        // Part 68: a box already on a warehouse trip (not unloaded yet)
+        $onWh = Whtripinvoice::with('whdeliverylog')->where('invoice_id', $box->id)->whereHas('whdeliverylog')->where('is_unloaded', false)->latest('id')->first();
+        if ($kind === 'wh' && $onWh && in_array((int) $onWh->whdeliverylog_id, $ids, true)) {
+            return $out('dup', '↺ Already scanned', 'It is on '.static::info($onWh->whdeliverylog)['name'].' already. Nothing changed.', $more + ['wh' => (int) $onWh->whdeliverylog_id]);
+        }
+        if ($onWh) {
+            return $out('other_trip', 'On another trip', $tag.' is on warehouse trip '.$onWh->whdeliverylog?->trip_number.'. Put it back: '.$back.'.', $more + ['btn' => 'OK, I\'ll put it back']);
+        }
+        if ($kind !== 'wh' && $on && in_array((int) $on->deliverylog_id, $ids, true)) {
             $info = static::info($on->deliverylog);
 
             return $out('dup', '↺ Already scanned', 'It is on '.$info['name'].' already. Nothing changed.', $more + ['trip' => (int) $on->deliverylog_id]);
@@ -150,7 +231,13 @@ class Sorter
         if (! $box->is_verified) {
             return $out('not_unloaded', 'Not unloaded yet', $tag.' was not scanned at Unload container. Unload it first.', $more + ['btn' => 'OK']);
         }
+        if ($kind !== 'direct') {
+            return static::scanTo($u, $ids, $box, $kind, $out, $more, $tag, $where, $back);
+        }
         $rid = Routes::routeIdFor((int) $u->warehouse_id, $box->receiver_province, $box->receiver_city);
+        if (! $rid && ($other = static::goesBy($u, $box, 'direct'))) {
+            return $out('wrong_kind', 'Not Direct · goes by '.$other, $tag.' goes by '.$other.'. Put it back: '.$back.'. Sort it when '.Str::before($other, ' ·').' is chosen.', $more + ['btn' => 'OK, I\'ll put it back']);
+        }
         if (! $rid) {
             return $out('no_route', 'No route for '.(Str::title((string) $box->receiver_city) ?: 'this city'), $tag.' is on no route. Put it aside; the office is told.', $more + ['btn' => 'OK, I\'ll put it aside']);
         }
@@ -177,6 +264,68 @@ class Sorter
 
         return $out('ok', '➜ '.($route?->name ?? $trip->trip_number), $tag.'. On trip '.$trip->trip_number.($trip->truck ? ' · truck '.$trip->truck->plate_no : '').'. Take it to the truck.',
             $more + ['route' => $rid, 'trip' => (int) $trip->id, 'dock' => null, 'color' => $route?->color, 'combo' => static::comboText($box, $trip), 'set' => static::setInfo($box, $trip), 'rname' => $route?->name]);
+    }
+
+    /**
+     * Part 68: Hub and Warehouse. The box goes to the open trip of its hub (Hub areas) or of the warehouse its
+     * section goes to (the box's assigned warehouse, as in Warehouse load). Anything else is NOT ALLOWED.
+     */
+    protected static function scanTo(User $u, array $ids, Invoice $box, string $kind, \Closure $out, array $more, string $tag, string $where, string $back): array
+    {
+        $to = $kind === 'hub' ? HubAreas::hubOf($box) : ($box->whSection?->to_warehouse_id ? (int) $box->whSection->to_warehouse_id : null);
+        $label = static::KINDS[$kind];
+        if (! $to) {
+            $other = static::goesBy($u, $box, $kind);
+            if ($other) {
+                return $out('wrong_kind', 'Not '.$label.' · goes by '.$other, $tag.' goes by '.$other.'. Put it back: '.$back.'. Sort it when '.Str::before($other, ' ·').' is chosen.', $more + ['btn' => 'OK, I\'ll put it back']);
+            }
+            $why = $kind === 'hub' ? 'No hub covers '.($where ?: 'this place').' (Hub areas).' : 'Its section goes to no other warehouse.';
+
+            return $out('no_route', $kind === 'hub' ? 'No hub for '.(Str::title((string) $box->receiver_city) ?: 'this city') : 'Not for another warehouse', $tag.'. '.$why.' Put it aside; the office is told.', $more + ['btn' => 'OK, I\'ll put it aside']);
+        }
+        $trips = ($kind === 'wh' ? Whdeliverylog::with('truck', 'warehouse:id,name') : Deliverylog::with('truck'))->whereIn('id', $ids)->get()
+            ->sortBy(fn ($t) => array_search((int) $t->id, $ids, true))->values();
+        $mine = $trips->filter(fn ($t) => (int) ($kind === 'wh' ? $t->warehouse_id : $t->assigned_to) === $to)->values();
+        $name = $kind === 'wh' ? 'To '.(\App\Models\Warehouse::whereKey($to)->value('name') ?? 'warehouse') : HubAreas::name($to);
+        if ($mine->isEmpty()) {
+            $open = $trips->map(fn ($t) => static::info($t)['name'])->unique()->join(', ') ?: 'none';
+
+            return $out('wrong_route', 'Not for these trips', $where.' goes to '.$name.'. The open trips are '.$open.'. Put it back: '.$back.'.', $more + ['btn' => 'OK, I\'ll put it back']);
+        }
+        $size = BoxSizes::spaceOf($box->boxtype);
+        $trip = $mine->first(fn ($t) => static::spaceOn($t) + $size <= static::cap($t));
+        if (! $trip) {
+            $t = $mine->first();
+
+            return $out('full', '⚠ Truck full: '.$name, static::spaceOn($t).' / '.static::cap($t).' space on '.($t->truck?->plate_no ?? 'the truck').'. Put it aside for the next trip, or ask the office for one more trip.',
+                $more + [$kind === 'wh' ? 'wh' : 'trip' => (int) $t->id, 'btn' => 'OK, I\'ll put it aside']);
+        }
+        if ($kind === 'wh') {
+            app(TripAssignment::class)->addToWarehouseTrip($trip, [$box]);
+        } else {
+            app(TripAssignment::class)->addToDeliveryTrip($trip, [$box]);
+        }
+        $info = static::info($trip);
+
+        return $out('ok', '➜ '.$name, $tag.'. On trip '.$trip->trip_number.($trip->truck ? ' · truck '.$trip->truck->plate_no : '').'. Take it to the truck.',
+            $more + [$kind === 'wh' ? 'wh' : 'trip' => (int) $trip->id, 'dock' => null, 'color' => $info['color'], 'rname' => $name,
+                'combo' => $kind === 'wh' ? null : static::comboText($box, $trip), 'set' => $kind === 'wh' ? null : static::setInfo($box, $trip)]);
+    }
+
+    /** Part 68: where else the box goes ("Hub · Baguio Hub"), for a box that is not for the kind being sorted. */
+    public static function goesBy(User $u, Invoice $box, string $not): ?string
+    {
+        if ($not !== 'direct' && ($rid = Routes::routeIdFor((int) $u->warehouse_id, $box->receiver_province, $box->receiver_city))) {
+            return 'Direct · '.(Routes::find((int) $u->warehouse_id, $rid)?->name ?? 'route');
+        }
+        if ($not !== 'hub' && ($hub = HubAreas::hubOf($box))) {
+            return 'Hub · '.HubAreas::name($hub);
+        }
+        if ($not !== 'wh' && ($to = $box->whSection?->to_warehouse_id)) {
+            return 'Warehouse · '.(\App\Models\Warehouse::whereKey($to)->value('name') ?? 'another warehouse');
+        }
+
+        return null;
     }
 
     /** "INV00412: 1 of 3 boxes of this customer. Find 2 more (Section C · Parañaque)." */
@@ -261,6 +410,18 @@ class Sorter
         if (! $last) {
             return null;
         }
+        if (! empty($last->whdeliverylog_id)) { // Part 68: off the warehouse trip
+            $row = Whtripinvoice::with('whdeliverylog')->where('invoice_id', $last->invoice_id)->where('whdeliverylog_id', $last->whdeliverylog_id)->where('is_unloaded', false)->first();
+            if ($row && ! $row->is_loaded) {
+                $row->delete();
+                Invoice::whereKey($last->invoice_id)->update(['wh_is_assigned' => false]);
+            }
+            $last->update(['undone_at' => now()]);
+            \App\Support\Boxes\BoxEvents::log($last->invoice_id, 'undo', 'Sort undone', ['user' => $u, 'code' => $last->code, 'result' => 'warn', 'ref_type' => 'wh_trip', 'ref_id' => $last->whdeliverylog_id,
+                'detail' => 'Taken off '.($row?->whdeliverylog?->trip_number ? 'warehouse trip '.$row->whdeliverylog->trip_number : 'the warehouse trip')]);
+
+            return $last->code;
+        }
         $ti = Tripinvoice::with('deliverylog')->where('invoice_id', $last->invoice_id)->where('deliverylog_id', $last->deliverylog_id)->first();
         if ($ti && ! $ti->is_loaded) {
             app(TripAssignment::class)->removeFromDeliveryTrip($ti);
@@ -275,12 +436,14 @@ class Sorter
     protected static function record(User $u, string $code, string $kind, array $more): array
     {
         SortScan::create(['user_id' => $u->id, 'warehouse_id' => $u->warehouse_id, 'logistichub_id' => $u->logistichub_id, 'invoice_id' => $more['invoice'] ?? null,
-            'code' => Str::limit($code, 60, ''), 'deliverylog_id' => $more['trip'] ?? null, 'route_id' => $more['route'] ?? null, 'result' => $kind,
+            'code' => Str::limit($code, 60, ''), 'deliverylog_id' => $more['trip'] ?? null, 'route_id' => $more['route'] ?? null, 'result' => $kind]
+            + ((static::$kindCol ??= Schema::hasColumn('sort_scans', 'kind')) ? ['kind' => $more['kind'] ?? 'direct', 'whdeliverylog_id' => $more['wh'] ?? null] : []) + [
             'province' => isset($more['province']) ? Str::limit((string) $more['province'], 120, '') : null, 'city' => isset($more['city']) ? Str::limit((string) $more['city'], 120, '') : null]);
         if ($code !== '') {
             $ok = $kind === 'ok';
             \App\Support\Boxes\BoxEvents::log($more['invoice'] ?? null, 'sort', $ok ? 'Sorted to '.ltrim((string) ($more['big'] ?? ''), '➜ ') : 'Sort refused · '.($more['big'] ?? $kind),
-                ['user' => $u, 'code' => $code, 'result' => $ok ? 'ok' : (in_array($kind, ['full', 'dup'], true) ? 'warn' : 'bad'), 'detail' => $more['sub'] ?? null, 'ref_type' => isset($more['trip']) ? 'trip' : null, 'ref_id' => $more['trip'] ?? null]);
+                ['user' => $u, 'code' => $code, 'result' => $ok ? 'ok' : (in_array($kind, ['full', 'dup'], true) ? 'warn' : 'bad'), 'detail' => $more['sub'] ?? null,
+                    'ref_type' => isset($more['trip']) ? 'trip' : (isset($more['wh']) ? 'wh_trip' : null), 'ref_id' => $more['trip'] ?? $more['wh'] ?? null]);
         }
 
         return [];

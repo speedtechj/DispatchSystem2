@@ -17,7 +17,14 @@
             <a href="{{ $homeUrl }}" class="ds-sa__pill"><span aria-hidden="true">‹</span> Back</a>
             <header class="ds-sa__title ds-sa__title--help"><span><small>🛣️ Sort to trips</small><strong>Which trips are you filling?</strong></span>
                 <button type="button" class="ds-sa__help" x-on:click="$dispatch('open-help', { slug: 'scan-tips' })" aria-label="Help">?</button></header>
-            <p class="ds-so__lead">Tick every trip you fill now. Then take any box off the top of the pile and scan it. The screen tells you which route it goes to.</p>
+            {{-- Part 68: what you fill now --}}
+            <div class="ds-so__kinds" role="tablist" aria-label="Trips to fill">
+                @foreach ($kinds as $k)
+                    <button type="button" role="tab" wire:click="setKind(@js($k['key']))" aria-selected="{{ $kind === $k['key'] ? 'true' : 'false' }}" @class(['is-on' => $kind === $k['key']]) wire:key="so-k-{{ $k['key'] }}">
+                        <b>{{ $k['label'] }}</b><small>{{ $k['n'] }} {{ Str::plural('trip', $k['n']) }}</small></button>
+                @endforeach
+            </div>
+            <p class="ds-so__lead">{{ ['direct' => 'Trips on your routes: your trucks deliver to the customer.', 'hub' => 'Trips going to a hub or partner hub: they deliver.', 'wh' => 'Trips going to another warehouse.'][$kind] }} Tick every trip you fill now, then scan any box off the pile. A box for another kind is put back.</p>
 
             @if ($suggest && ($suggest['missing'] || $suggest['open']))
                 <div class="ds-so__suggest">
@@ -35,7 +42,7 @@
                         <small>{{ $t['plate'] ? 'Truck '.$t['plate'] : 'No truck yet' }} · {{ $t['boxes'] }} {{ Str::plural('box', $t['boxes']) }} · {{ \App\Support\BoxSizes::fmt($t['space']) }}/{{ $t['cap'] }} space{{ $t['date'] ? ' · '.$t['date'] : '' }}</small></span>
                 </button>
             @empty
-                <div class="ds-sa__note">No open route trips. The office makes them in Plan trips › 🛣️ By route, or New trip by hand with a route.</div>
+                <div class="ds-sa__note">{{ ['direct' => 'No open route trips. The office makes them in Plan trips › 🛣️ By route, or New trip by hand with a route.', 'hub' => 'No open trips to a hub. The office makes them in New trip (deliver by: a hub).', 'wh' => 'No open trips to another warehouse. The office makes them in Warehouse trips.'][$kind] }}</div>
             @endforelse
 
             <button type="button" class="ds-sa__primary ds-so__start" wire:click="start" @disabled(! $tick) x-on:click="window.dsWarmCamera && window.dsWarmCamera(@js($scanner['formats']))">Start sorting ({{ count($tick) }} {{ Str::plural('trip', count($tick)) }})</button>
@@ -75,7 +82,7 @@
 
             <header class="ds-sa__bar">
                 <button type="button" class="ds-sa__back" wire:click="back" aria-label="Back">‹</button>
-                <span class="ds-sa__bartext"><small>🛣️ Sort to trips</small><strong>{{ $mine->count() }} {{ Str::plural('trip', $mine->count()) }} · {{ $mine->pluck('name')->join(', ') }}</strong></span>
+                <span class="ds-sa__bartext"><small>🛣️ Sort to trips</small><strong>{{ $kindLabel }} · {{ $mine->count() }} {{ Str::plural('trip', $mine->count()) }} · {{ $mine->pluck('name')->join(', ') }}</strong></span>
                 <span class="ds-sa__count"><strong>{{ $mine->sum('boxes') }}</strong><small>on the trucks</small></span>
                 @include('filament.voice.mute')
                 @include('filament.chat.bubble', ['url' => \App\Filament\Scan\Pages\Chat::getUrl()])

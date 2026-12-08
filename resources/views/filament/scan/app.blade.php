@@ -35,8 +35,8 @@
                     $tiles = collect($modes)->map(fn ($m, $key) => $m + ['key' => $key, 'n' => (int) ($waiting[$key] ?? 0)] + \App\Support\ScanModes::look($key));
                     // Part 57: Sort to trips (warehouse with routes) opens its own screen
                     if (\App\Support\Warehouses\Sorter::allowed(auth()->user())) {
-                        $sortN = \App\Support\Warehouses\Sorter::openTrips(auth()->user())->count();
-                        $sortTile = ['key' => 'sort', 'label' => 'Sort to trips', 'sub' => 'Scan any box on top · it goes to its trip', 'icon' => 'sort', 'n' => $sortN,
+                        $sortN = \App\Support\Warehouses\Sorter::openCount(auth()->user()); // Part 68: direct, hub and warehouse trips
+                        $sortTile = ['key' => 'sort', 'label' => 'Sort to trips', 'sub' => 'Direct, hub or warehouse trips · scan any box', 'icon' => 'sort', 'n' => $sortN,
                             'url' => \App\Filament\Scan\Pages\SortTrips::getUrl(), 'group' => 'Daily work', 'color' => '#f2c94c'];
                         $after = $tiles->has('pick') ? 'pick' : 'unload';
                         $tiles = $tiles->flatMap(fn ($t, $k) => $k === $after ? [$k => $t, 'sort' => $sortTile] : [$k => $t]);

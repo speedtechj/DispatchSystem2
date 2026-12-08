@@ -208,6 +208,20 @@ class Routes extends Page
         }
     }
 
+    /** Part 68: the hub that also covers a place (Hub areas), so Sort to trips can go Direct or Hub. */
+    protected function hubOf(): \Closure
+    {
+        $map = \App\Support\Hubs\HubAreas::ready() ? \App\Support\Hubs\HubAreas::map() : [];
+        $mine = (int) $this->hub();
+
+        return function (?string $province, ?string $city) use ($map, $mine): ?string {
+            $p = \App\Support\Hubs\HubAreas::pKey($province);
+            $hub = ($city ? ($map[$p.'|'.\App\Support\Hubs\HubAreas::cKey($city).'|'] ?? null) : null) ?? ($map[$p.'||'] ?? null);
+
+            return $hub && $hub !== $mine ? \App\Support\Hubs\HubAreas::name($hub) : null;
+        };
+    }
+
     protected function getViewData(): array
     {
         $wh = $this->wh();
@@ -227,6 +241,7 @@ class Routes extends Page
             'whName' => Warehouse::whereKey($wh)->value('name') ?? 'Warehouse',
             'dayNames' => RouteList::DAYS, 'colors' => RouteList::COLORS,
             'daysText' => fn ($r) => RouteList::daysText($r),
+            'hubOf' => $this->hubOf(),
         ];
     }
 }

@@ -39,6 +39,10 @@ class SortTrips extends Page
     #[Locked]
     public ?array $res = null;
 
+    /** Part 68: Direct (routes), Hub (to a hub or partner hub) or Warehouse (to another warehouse) */
+    #[Locked]
+    public string $kind = 'direct';
+
     #[Locked]
     public int $n = 0;
 
@@ -54,11 +58,35 @@ class SortTrips extends Page
 
     public function mount(): void
     {
-        $this->picked = Sorter::selection(Auth::user());
-        $open = Sorter::openTrips(Auth::user())->pluck('id')->map(fn ($i) => (int) $i)->all();
+        $u = Auth::user();
+        $this->kind = Sorter::lastKind($u);
+        if (Sorter::openTrips($u, $this->kind)->isEmpty()) { // start on a kind that has trips
+            $this->kind = collect(array_keys(Sorter::KINDS))->first(fn ($k) => Sorter::openTrips($u, $k)->isNotEmpty()) ?? 'direct';
+        }
+        $this->load();
+    }
+
+    /** The trips picked for this kind today, or the first 3 open ones ticked. */
+    protected function load(): void
+    {
+        $this->picked = Sorter::selection(Auth::user(), $this->kind);
+        $open = Sorter::openTrips(Auth::user(), $this->kind)->pluck('id')->map(fn ($i) => (int) $i)->all();
         $this->picked = array_values(array_filter($this->picked, fn ($i) => in_array($i, $open, true)));
         $this->tick = $this->picked ?: array_slice($open, 0, 3);
         $this->screen = $this->picked ? 'scan' : 'pick';
+    }
+
+    public function setKind(string $kind): void
+    {
+        if (! isset(Sorter::KINDS[$kind]) || $kind === $this->kind) {
+            return;
+        }
+        $this->kind = $kind;
+        Sorter::rememberKind(Auth::user(), $kind);
+        $this->res = null;
+        $this->load();
+        $this->screen = 'pick';
+        $this->tick = $this->picked ?: $this->tick;
     }
 
     public function toggle(int $id): void
@@ -68,7 +96,8 @@ class SortTrips extends Page
 
     public function start(): void
     {
-        $this->picked = Sorter::select(Auth::user(), $this->tick);
+        $this->picked = Sorter::select(Auth::user(), $this->tick, $this->kind);
+        Sorter::rememberKind(Auth::user(), $this->kind);
         if ($this->picked) {
             $this->screen = 'scan';
             $this->res = null;
@@ -87,7 +116,7 @@ class SortTrips extends Page
         if (! $this->picked || ($this->res && in_array($this->res['kind'], Sorter::BAD, true))) {
             return; // NOT ALLOWED: the picker must tap OK first
         }
-        $this->res = Sorter::scan(Auth::user(), $this->picked, $code);
+        $this->res = Sorter::scan(Auth::user(), $this->picked, $code, $this->kind);
         $this->n++;
         $bad = in_array($this->res['kind'], Sorter::BAD, true);
         $this->dispatch('ds-sort-result', kind: $bad ? 'bad' : ($this->res['kind'] === 'ok' ? 'ok' : 'warn'));
@@ -122,7 +151,7 @@ class SortTrips extends Page
         $this->screen = 'done';
         $this->res = null;
         // Part 63: warn by voice when a customer's boxes are not all on the trip
-        $n = Sorter::incompleteSets($this->picked)->count();
+        $n = $this->kind === 'wh' ? 0 : Sorter::incompleteSets($this->picked)->count();
         $v = \App\Support\Voice\Voice::forUser(Auth::user());
         if ($n && \App\Support\Voice\Voice::speaks($v, 'sort', true)) {
             $this->dispatch('ds-voice', text: $v['lang'] === 'tl' ? $n.' set ang kulang' : $n.' '.str('set')->plural($n).' not complete');
@@ -132,18 +161,21 @@ class SortTrips extends Page
     protected function getViewData(): array
     {
         $u = Auth::user();
-        $open = Sorter::openTrips($u);
-        $info = $open->mapWithKeys(fn (Deliverylog $t) => [(int) $t->id => Sorter::info($t)]);
-        $waiting = Routes::waiting((int) $u->warehouse_id, $u->logistichub_id ? (int) $u->logistichub_id : null);
+        $open = Sorter::openTrips($u, $this->kind);
+        $info = $open->mapWithKeys(fn ($t) => [(int) $t->id => Sorter::info($t)]);
+        $direct = $this->kind === 'direct';
+        $waiting = $direct ? Routes::waiting((int) $u->warehouse_id, $u->logistichub_id ? (int) $u->logistichub_id : null) : [];
 
         return [
             'open' => $info->values(), 'info' => $info,
             'mine' => collect($this->picked)->map(fn ($id) => $info[$id] ?? null)->filter()->values(),
             'waiting' => $waiting,
-            'suggest' => $this->screen === 'pick' ? SortAi::tripsToOpen($u, $info->values()->all(), $waiting) : null,
+            'suggest' => $direct && $this->screen === 'pick' ? SortAi::tripsToOpen($u, $info->values()->all(), $waiting) : null,
             'stops' => $this->screen === 'done' ? $open->whereIn('id', $this->picked)->sortBy(fn ($t) => array_search((int) $t->id, $this->picked, true))
-                ->map(fn ($t) => ['info' => $info[(int) $t->id], 'stops' => Sorter::loadOrder($t)])->values() : collect(),
-            'sets' => $this->screen === 'done' ? Sorter::incompleteSets($this->picked) : collect(),
+                ->map(fn ($t) => ['info' => $info[(int) $t->id], 'stops' => $t instanceof Deliverylog ? Sorter::loadOrder($t) : []])->values() : collect(),
+            'sets' => $this->screen === 'done' && $this->kind !== 'wh' ? Sorter::incompleteSets($this->picked) : collect(),
+            'kinds' => collect(Sorter::KINDS)->map(fn ($label, $k) => ['key' => $k, 'label' => $label, 'n' => Sorter::openTrips($u, $k)->count()])->values(),
+            'kindLabel' => Sorter::KINDS[$this->kind],
             'homeUrl' => ScanApp::getUrl(),
             'bad' => $this->res && in_array($this->res['kind'], Sorter::BAD, true),
             'scanner' => ScanModes::scanner('sortScan', 1500),

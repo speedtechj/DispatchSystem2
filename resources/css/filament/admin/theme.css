@@ -6818,3 +6818,11 @@ html[data-app-theme="light"] .ds-sa__scan .ds-sa__sheet { --sa-text: #0e2433; --
 .ds-hd__row input { flex: 1; }
 .ds-hd__row small { font-weight: 400; color: #8796a3; }
 .ds-hd__cam { display: flex; align-items: center; justify-content: center; height: 2.8rem; border-radius: 0.8rem; font-weight: 800; background: #0e2433; color: #fff; cursor: pointer; }
+
+/* Part 68: Sort to trips · Direct / Hub / Warehouse */
+.ds-so__kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 16px; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); margin: 4px 0 6px; }
+.ds-so__kinds button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 9px 4px; border-radius: 12px; color: var(--sa-text); }
+.ds-so__kinds button b { font-size: 15px; }
+.ds-so__kinds button small { font-size: 11.5px; opacity: .75; }
+.ds-so__kinds button.is-on { background: #f6be00; color: #0e2433; }
+.ds-rt__hub { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 6px; background: #efe7ff; color: #5b34c7; font-size: 11px; font-style: normal; font-weight: 700; }

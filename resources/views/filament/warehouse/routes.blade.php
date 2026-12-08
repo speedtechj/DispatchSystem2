@@ -60,12 +60,12 @@
                         @foreach ($pp['cities'] as $ck => $c)
                             @php($own = $c['route'])
                             <button type="button" wire:click="toggleCity(@js($pp['province']), @js($c['city']))" @class(['ds-rt__city', 'is-mine' => $selRoute && $own === $selRoute->id, 'is-other' => $own && (! $selRoute || $own !== $selRoute->id), 'is-none' => ! $own && ! $pp['route']])>
-                                <em>{{ $selRoute && $own === $selRoute->id ? '✓' : ($own ? '●' : '+') }}</em>{{ $c['city'] }} <small>{{ $c['n'] }}</small>
+                                <em>{{ $selRoute && $own === $selRoute->id ? '✓' : ($own ? '●' : '+') }}</em>{{ $c['city'] }} <small>{{ $c['n'] }}</small>@if ($h = $hubOf($pp['province'], $c['city']))<i class="ds-rt__hub" title="Also covered by {{ $h }} (Hub areas). Sort to trips: Direct or Hub.">⇢ {{ $h }}</i>@endif
                                 @if ($own && isset($byId[$own]) && (! $selRoute || $own !== $selRoute->id))<small style="color: {{ $byId[$own]->color }}">{{ $byId[$own]->name }}</small>@endif
                             </button>
                         @endforeach
                     </span>
-                    <small class="ds-te__hint">✓ on this route · ● on another route (tap to move it here) · + no route yet. A city is on one route only.</small>
+                    <small class="ds-te__hint">✓ on this route · ● on another route (tap to move it here) · + no route yet · ⇢ a hub also covers it (Sort to trips: Direct or Hub). A city is on one route only.</small>
                 @elseif (empty($places))
                     <small class="ds-te__hint">No boxes are waiting in this warehouse now. Type a place below.</small>
                 @endif

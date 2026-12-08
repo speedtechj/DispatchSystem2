@@ -169,7 +169,7 @@ it('runs Sort to trips in the Scan app: pick the trips, scan, NOT ALLOWED blocks
     ($this->box)('Batangas', 'Lipa', 'APP002');
     ($this->box)('Cavite', 'Imus', 'APP003');
 
-    Livewire::test(ScanApp::class)->call('loadHome')->assertSee('Sort to trips')->assertSee('Scan any box on top');
+    Livewire::test(ScanApp::class)->call('loadHome')->assertSee('Sort to trips')->assertSee('Direct, hub or warehouse trips'); // Part 68
     $page = Livewire::test(SortTrips::class)->assertSee('Which trips are you filling?')->assertSee('MM-South')->assertDontSee('Dock 1')
         ->set('tick', [])->call('toggle', $b->id)->call('toggle', $a->id)->call('start')->assertSet('screen', 'scan')->assertSet('picked', [$b->id, $a->id])
         ->call('sortScan', 'APP001')->assertSee('Take it to')->assertSee('MM-South')->assertDontSee('DOCK')->assertDispatched('ds-sort-result', kind: 'ok')
@@ -206,6 +206,9 @@ it('shows the office the live view, suggests a route for a no-route box, and wri
 it('keeps Sort to trips and By route out of other panels and warehouses without routes', function () {
     WarehouseRoute::query()->update(['is_active' => false]);
     Routes::forget();
+    // Part 68: Sort also shows for trips to a hub or another warehouse; none open here
+    Deliverylog::query()->update(['is_active' => false]);
+    \App\Models\Whdeliverylog::query()->update(['is_active' => false]);
     expect(Sorter::allowed($this->user))->toBeFalse();
     Livewire::test(PlanTrips::class)->assertDontSee('By route');
 });
