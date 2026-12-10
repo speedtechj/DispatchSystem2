@@ -55,6 +55,12 @@ class ConnectorLink extends Model
         return $this->hasMany(ConnectorEvent::class);
     }
 
+    /** Part 71: the consolidator's name for messages. */
+    public function consolidatorName(): string
+    {
+        return (string) ($this->consolidator?->company_name ?? 'the consolidator');
+    }
+
     public function isPaired(): bool
     {
         return filled($this->key_id) && filled($this->secret);

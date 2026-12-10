@@ -381,6 +381,7 @@ class DbRefresh
             }
         }
         AppSetting::put('dev.test_mode', ! $final);
+        AppSetting::put('dev.test_mode_at', $final ? null : now()->toIso8601String()); // Part 71: shown in Send check and System status
         if (Schema::hasTable('connector_links')) {
             $mine = array_map('intval', (array) json_decode((string) AppSetting::get('dev.paused_links', '[]'), true));
             if ($final) {

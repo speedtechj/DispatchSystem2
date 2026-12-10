@@ -142,7 +142,7 @@ class Announcements
 
     public static function ack(int $id, User $u): void
     {
-        DB::table('announcement_reads')->where('announcement_id', $id)->where('user_id', $u->id)->update(['read_at' => DB::raw('coalesce(read_at, CURRENT_TIMESTAMP)'), 'acked_at' => now()]);
+        DB::table('announcement_reads')->where('announcement_id', $id)->where('user_id', $u->id)->update(['read_at' => DB::raw('coalesce(read_at, '.DB::getPdo()->quote(now()->toDateTimeString()).')'), 'acked_at' => now()]);
     }
 
     /** The ones this person sent (the office sees all). */

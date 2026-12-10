@@ -284,6 +284,58 @@
                 @if (! $paired)
                     <p class="rounded-xl bg-[#f6f8fa] p-4 text-[14px] text-slate-600">Not paired yet. Statuses of {{ $cur->company_name }} are not kept until the connector is paired.</p>
                 @else
+                    {{-- Part 71 (board 107): why it is not sent, and one button --}}
+                    @php($bad = collect($check)->where('state', 'bad')->count())
+                    @php($warn = collect($check)->where('state', 'warn')->count())
+                    @php($holdN = (int) \App\Models\Connectors\ConnectorEvent::where('connector_link_id', $link->id)->where('state', 'hold')->where('send_after', '<=', now())->count())
+                    <div x-data="{ open: {{ $bad || $holdN ? 'true' : 'false' }} }" @class(['ds-sc', 'is-bad' => $bad, 'is-warn' => ! $bad && $warn, 'is-ok' => ! $bad && ! $warn])>
+                        <div class="ds-sc__head">
+                            <span class="ds-sc__dot">{{ $bad ? '!' : ($warn ? '!' : '✓') }}</span>
+                            <span class="ds-sc__title">
+                                <b>{{ $bad ? 'Send check: hindi naipapadala · '.$bad.' '.($bad === 1 ? 'dahilan' : 'dahilan') : ($warn ? 'Send check: naipapadala, pero may babala' : 'Send check: kusang naipapadala') }}</b>
+                                <small>{{ $holdN ? $holdN.' status ang lampas na sa 10-min hold at hindi pa naipapadala.' : ($bad ? 'Ayusin ang mga ✗ sa ibaba, o pindutin ang button.' : 'Lahat ng tinitingnan ay pasado.') }}</small>
+                            </span>
+                            <button type="button" x-on:click="open = ! open" class="ds-sc__ghost" x-text="open ? 'Hide' : 'Details'">Details</button>
+                            <button type="button" wire:click="$refresh" class="ds-sc__ghost">↻ Check again</button>
+                            <button type="button" wire:click="fixAndSend" wire:loading.attr="disabled" class="ds-sc__go">⚡ Ayusin at i-send ngayon</button>
+                        </div>
+                        @if ($askTestOff)
+                            <div class="ds-sc__ask">
+                                <b>I-off ang Test mode?</b>
+                                <span>Maipapadala sa CMS ng mga consolidator ang mga status ({{ $holding['hold'] }} naka-hold, {{ $holding['waiting'] }} naghihintay) at tuloy ulit ang SMS sa mga customer. Makikita nila ito.</span>
+                                <label><input type="checkbox" wire:model.live="realWork"> Totoong trabaho na ang mga scan sa bagong system</label>
+                                <span class="flex gap-2"><button type="button" wire:click="cancelTestOff" class="ds-sc__ghost">Cancel</button><button type="button" wire:click="fixAndSend" @disabled(! $realWork) class="ds-sc__go">I-off at i-send</button></span>
+                            </div>
+                        @endif
+                        <div x-show="open" x-cloak class="ds-sc__rows">
+                            @foreach ($check as $c)
+                                <div class="ds-sc__row" wire:key="sc-{{ $c['key'] }}">
+                                    <span @class(['ds-sc__mark', 'is-'.$c['state']])>{{ $c['state'] === 'ok' ? '✓' : ($c['state'] === 'warn' ? '!' : '✗') }}</span>
+                                    <span class="ds-sc__name"><b>{{ $c['name'] }}</b><small>{{ $c['now'] }}</small></span>
+                                    <span class="ds-sc__why">{{ $c['why'] }}</span>
+                                    <span class="ds-sc__fix">
+                                        @if ($c['fix'] === 'test' && $c['state'] === 'bad')<button type="button" wire:click="$set('askTestOff', true)">I-off</button>
+                                        @elseif ($c['fix'] === 'retry')<button type="button" wire:click="tryNow">Retry</button>
+                                        @elseif ($c['fix'] === 'health')<button type="button" wire:click="checkHealth">Check</button>
+                                        @elseif ($c['fix'] === 'map')<button type="button" wire:click="setTab('map')">Open</button>
+                                        @endif
+                                    </span>
+                                </div>
+                            @endforeach
+                            @php($cron = collect($check)->firstWhere('key', 'cron'))
+                            @php($cronLine = 'cd '.base_path().' && '.PHP_BINDIR.'/php artisan schedule:run >> /dev/null 2>&1')
+                            @if ($cron && $cron['state'] !== 'ok')
+                                <div class="ds-sc__cron" x-data="{ copied: false }">
+                                    <b>Cron sa server (Plesk › Scheduled Tasks, bawat minuto):</b>
+                                    <code>{{ $cronLine }}</code>
+                                    <button type="button" x-on:click="navigator.clipboard.writeText(@js($cronLine)); copied = true" x-text="copied ? 'Copied' : 'Copy'">Copy</button>
+                                </div>
+                            @endif
+                        </div>
+                        @if ($lastFix)
+                            <div class="ds-sc__result">✓ {{ collect($lastFix['done'])->push(($lastFix['sent'] ?? 0).' sent, '.($lastFix['saved'] ?? 0).' saved in their CMS')->join(' · ') }}{{ $lastFix['error'] ? ' · '.$lastFix['error'] : '' }}</div>
+                        @endif
+                    </div>
                     @if ($link->state === 'paused')
                         <div class="flex flex-wrap items-center gap-3 rounded-xl bg-[#d64236]/8 px-4 py-3 ring-1 ring-[#d64236]/25">
                             <b class="text-[#a5281f]">⏸ Paused by itself</b>

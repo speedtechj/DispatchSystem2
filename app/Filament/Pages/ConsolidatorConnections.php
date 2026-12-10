@@ -655,6 +655,42 @@ class ConsolidatorConnections extends Page
             : Notification::make()->title($link->isPush() ? "Sent {$r['sent']} · {$r['saved']} saved in their CMS" : 'Ready for their connector (pull)')->success()->send();
     }
 
+    /** Part 71: the person ticked that the scans are real work (needed to turn Test mode off). */
+    public bool $realWork = false;
+
+    public bool $askTestOff = false;
+
+    /** Part 71 (board 107): fix what the app can fix, then send what is due now. */
+    public function fixAndSend(): void
+    {
+        $link = $this->link();
+        if (! $link?->isPaired()) {
+            return;
+        }
+        if (\App\Support\Dev\TestMode::on() && ! $this->realWork) {
+            $this->askTestOff = true; // the tick comes first
+
+            return;
+        }
+        $r = \App\Support\Connectors\SendCheck::fixAndSend($link, Auth::user(), $this->realWork);
+        $this->askTestOff = false;
+        $this->realWork = false;
+        $this->lastFix = $r;
+        $line = collect($r['done'])->push($link->isPush() ? "{$r['sent']} sent, {$r['saved']} saved in their CMS" : 'ready for their connector (pull)')->join(' · ');
+        $r['error']
+            ? Notification::make()->title('Hindi pa naipadala lahat')->body(($r['done'] ? collect($r['done'])->join(' · ').' · ' : '').$r['error'])->warning()->send()
+            : Notification::make()->title('Naipadala')->body($line)->success()->send();
+    }
+
+    public function cancelTestOff(): void
+    {
+        $this->askTestOff = false;
+        $this->realWork = false;
+    }
+
+    /** @var array<string, mixed>|null the last result of Ayusin at i-send ngayon */
+    public ?array $lastFix = null;
+
     public function tryNow(): void
     {
         $link = $this->link();
@@ -816,6 +852,9 @@ class ConsolidatorConnections extends Page
             'aiMap' => Ai::switchedOn('conn_map'),
             'aiWhy' => Ai::switchedOn('conn_why'),
             'scheduleOk' => (int) \Illuminate\Support\Facades\Cache::get('connectors.schedule.seen', 0) > time() - 600,
+            // Part 71: Send check (Outbox)
+            'check' => $this->tab === 'outbox' && $link?->isPaired() ? \App\Support\Connectors\SendCheck::rows($link) : [],
+            'testMode' => \App\Support\Dev\TestMode::on(), 'holding' => $this->tab === 'outbox' ? \App\Support\Dev\TestMode::holding() : ['links' => 0, 'hold' => 0, 'waiting' => 0],
         ] + match ($this->tab) {
             'map' => $this->mapView($link),
             'outbox' => $this->outboxView($link),

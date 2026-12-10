@@ -64,12 +64,37 @@ class SystemStatus extends Page
         Notification::make()->title('Bukas na ulit ang system.')->success()->send();
     }
 
+    /** Part 71 (board 106): Test mode off and on by hand. */
+    public bool $askTest = false;
+
+    public bool $realWork = false;
+
+    public function testOff(): void
+    {
+        if (! $this->realWork) {
+            $this->askTest = true;
+
+            return;
+        }
+        \App\Support\Dev\TestMode::turnOff(Auth::user(), 'Developer › System status');
+        $this->askTest = false;
+        $this->realWork = false;
+        Notification::make()->title('Test mode OFF')->body('Tuloy na ang pagpapadala ng status sa mga consolidator at ng SMS.')->success()->send();
+    }
+
+    public function testOn(): void
+    {
+        \App\Support\Dev\TestMode::turnOn(Auth::user(), 'Developer › System status');
+        Notification::make()->title('Test mode ON')->body('Hindi muna nagpapadala ng status at SMS.')->warning()->send();
+    }
+
     protected function getViewData(): array
     {
         $s = SystemSwitch::state();
         $off = SystemSwitch::isOff();
 
         return [
+            'testMode' => \App\Support\Dev\TestMode::on(), 'testSince' => \App\Support\Dev\TestMode::since(), 'holding' => \App\Support\Dev\TestMode::holding(),
             'ready' => Dev::ready(), 'state' => $s, 'off' => $off, 'pending' => ! $off && $s['mode'] === 'pending', 'road' => SystemSwitch::onRoad(),
             'history' => Dev::ready() ? DevEvent::with('user:id,first_name')->where('kind', 'like', 'system_%')->latest('id')->limit(8)->get() : collect(),
         ];

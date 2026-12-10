@@ -1,7 +1,7 @@
 <x-filament-panels::page>
 <div class="flex flex-col gap-5 text-[#0e2433] dark:text-white">
     @php
-        $label = ['system_off' => ['OFF', 'text-[#d64236]'], 'system_on' => ['ON', 'text-[#17895e]'], 'system_pending' => ['MAMAYA', 'text-[#b97412]']];
+        $label = ['system_off' => ['OFF', 'text-[#d64236]'], 'system_on' => ['ON', 'text-[#17895e]'], 'system_pending' => ['MAMAYA', 'text-[#b97412]'], 'system_test_on' => ['TEST ON', 'text-[#b97412]'], 'system_test_off' => ['TEST OFF', 'text-[#17895e]']];
     @endphp
     <div @class(['flex flex-wrap items-center gap-4 rounded-2xl px-5 py-4 ring-1', 'bg-[#fde7e4] ring-[#d64236]/40' => $off, 'bg-[#fff1dc] ring-[#f0a93b]/50' => $pending, 'bg-[#17895e]/8 ring-[#17895e]/30' => ! $off && ! $pending])>
         <span @class(['grid size-12 shrink-0 place-items-center rounded-full text-[20px] font-black text-white', 'bg-[#d64236]' => $off, 'bg-[#f0a93b]' => $pending, 'bg-[#17895e]' => ! $off && ! $pending])>{{ $off ? '■' : ($pending ? '…' : '✓') }}</span>
@@ -21,6 +21,40 @@
             <button type="button" wire:click="ask" class="h-11 rounded-xl bg-[#d64236] px-5 text-[14px] font-black text-white">I-off ang buong system</button>
         @endif
     </div>
+
+    {{-- Part 71 (board 106): Test mode --}}
+    <div @class(['flex flex-wrap items-start gap-4 rounded-2xl px-5 py-4 ring-1', 'bg-[#fff1dc] ring-[#f0a93b]/50' => $testMode, 'bg-white ring-slate-200 dark:bg-white/5 dark:ring-white/10' => ! $testMode])>
+        <span @class(['grid size-12 shrink-0 place-items-center rounded-full text-[20px] font-black text-white', 'bg-[#d98a00]' => $testMode, 'bg-[#17895e]' => ! $testMode])>{{ $testMode ? '⏸' : '▶' }}</span>
+        <span class="flex min-w-0 flex-1 flex-col gap-1">
+            <span class="flex items-center gap-2"><b class="text-[19px] font-black">Test mode</b><span @class(['rounded-full px-2.5 py-0.5 text-[12px] font-extrabold', 'bg-[#d98a00] text-white' => $testMode, 'bg-slate-200 text-slate-700' => ! $testMode])>{{ $testMode ? 'ON' : 'OFF' }}</span></span>
+            <small class="text-[13.5px]">{{ $testMode ? 'Hindi nagpapadala ng status sa mga consolidator at ng SMS, para hindi makarating sa kanila ang test data.' : 'Tuloy ang pagpapadala ng status sa mga consolidator at ng SMS: totoong trabaho.' }}</small>
+            <span class="flex flex-wrap gap-2 pt-1 text-[12.5px] font-bold">
+                <span class="rounded-lg bg-white/80 px-2.5 py-1 ring-1 ring-black/10 dark:bg-white/10">{{ $holding['links'] }} {{ \Illuminate\Support\Str::plural('connection', $holding['links']) }} {{ $testMode ? 'waiting' : 'running' }}</span>
+                <span class="rounded-lg bg-white/80 px-2.5 py-1 ring-1 ring-black/10 dark:bg-white/10">{{ $holding['hold'] }} in hold · {{ $holding['waiting'] }} waiting</span>
+                <span class="rounded-lg bg-white/80 px-2.5 py-1 ring-1 ring-black/10 dark:bg-white/10">SMS {{ $testMode ? 'paused' : 'on' }}</span>
+            </span>
+            @if ($testMode && $testSince)<small class="text-[12px] text-slate-500">Naka-ON mula {{ \Illuminate\Support\Carbon::parse($testSince)->format('M j · g:i A') }}</small>@endif
+        </span>
+        @if ($testMode)
+            <button type="button" wire:click="$set('askTest', true)" class="h-11 self-center rounded-xl bg-[#0e2433] px-5 text-[14px] font-black text-white">I-off ang Test mode</button>
+        @else
+            <button type="button" wire:click="testOn" wire:confirm="I-on ulit ang Test mode? Hihinto ang pagpapadala ng status at SMS." class="h-11 self-center rounded-xl bg-white px-5 text-[14px] font-black ring-1 ring-slate-300 dark:bg-white/5">I-on ulit ang Test mode</button>
+        @endif
+    </div>
+    @if ($askTest && $testMode)
+        <div class="flex flex-col gap-3 rounded-2xl bg-white p-5 ring-2 ring-[#f6be00] dark:bg-white/5">
+            <b class="text-[17px]">I-off ang Test mode?</b>
+            <span class="text-[14px] text-slate-600 dark:text-slate-300">Gawin ito kapag totoong trabaho na ang ginagawa sa bagong system.</span>
+            <ul class="m-0 flex list-disc flex-col gap-1 pl-5 text-[14px]">
+                <li>Tuloy ang pagpapadala sa <b>{{ $holding['links'] }} {{ \Illuminate\Support\Str::plural('connection', $holding['links']) }}</b>.</li>
+                <li>Maipapadala sa CMS nila ang <b>{{ $holding['hold'] + $holding['waiting'] }} status</b> sa susunod na minuto, at makikita ng mga customer nila.</li>
+                <li>Tuloy ulit ang <b>SMS</b> sa mga customer.</li>
+                <li>Kapag nag-Test refresh ulit, babalik ang Test mode.</li>
+            </ul>
+            <label class="flex items-center gap-3 rounded-xl bg-[#fff8e6] px-4 py-3 text-[14px] font-bold ring-1 ring-[#f3d58a] dark:bg-white/5"><input type="checkbox" wire:model.live="realWork"> Totoong trabaho na ang mga scan sa bagong system</label>
+            <span class="flex justify-end gap-2"><button type="button" wire:click="$set('askTest', false)" class="rounded-xl bg-white px-4 py-2.5 text-[13.5px] font-bold ring-1 ring-slate-200 dark:bg-white/5">Cancel</button><button type="button" wire:click="testOff" @disabled(! $realWork) class="rounded-xl bg-[#0e2433] px-5 py-2.5 text-[13.5px] font-black text-white disabled:opacity-40">I-off ang Test mode</button></span>
+        </div>
+    @endif
 
     @if ($asking && ! $off && ! $pending)
         <div class="flex flex-col gap-3 rounded-2xl bg-[#fff6f5] p-5 ring-2 ring-[#d64236] dark:bg-white/5">
