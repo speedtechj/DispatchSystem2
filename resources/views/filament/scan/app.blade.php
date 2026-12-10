@@ -477,8 +477,30 @@
                                 </span>
                                 @error('holdType')<small class="ds-lc__err">{{ $message }}</small>@enderror
                                 <label class="ds-hd__row"><span>Until</span><input type="date" wire:model="holdUntil" min="{{ now()->toDateString() }}" aria-label="Until"><small>empty: until released</small></label>
-                                <label class="ds-hd__cam">📷 Take photo ({{ count($holdPhotos) }}/5)<input type="file" accept="image/*" capture="environment" multiple wire:model="holdPhotos" class="sr-only"></label>
-                                <small wire:loading wire:target="holdPhotos">Uploading…</small>
+                                {{-- Part 73 (board 110): the same big camera as Unload; one photo at a time, up to 5 --}}
+                                @if ($holdPhotos)
+                                    <span class="ds-hd__shots">
+                                        @foreach ($holdPhotos as $i => $hp)
+                                            <span class="ds-hd__shot" wire:key="hp-{{ $i }}">@if (method_exists($hp, 'temporaryUrl'))<img src="{{ $hp->temporaryUrl() }}" alt="Hold photo {{ $i + 1 }}">@endif<button type="button" wire:click="removeHoldPhoto({{ $i }})" aria-label="Remove photo {{ $i + 1 }}">✕</button></span>
+                                        @endforeach
+                                    </span>
+                                @endif
+                                <div x-data="{ busy: false,
+                                        async take() {
+                                            if (this.busy) return;
+                                            if (! window.dsTakePhoto) { this.$refs.file.value = ''; return this.$refs.file.click(); }
+                                            this.busy = true;
+                                            const f = await window.dsTakePhoto({ title: @js(($box->invoice ?? '').' · Hold · '.(count($holdPhotos) + 1).' of 5'), count: {{ count($holdPhotos) }}, auto: {{ (int) \App\Models\AppSetting::get('photos.auto_use', 3) }}, blurLimit: {{ (int) \App\Models\AppSetting::get('photos.blur_limit', 60) }} });
+                                            if (! f) { this.busy = false; return; }
+                                            const out = window.dsShrinkPhoto ? await window.dsShrinkPhoto(f) : f;
+                                            $wire.upload('holdShot', out, () => $wire.addHoldShot().then(() => { this.busy = false }), () => { this.busy = false });
+                                        } }">
+                                    <input type="file" accept="image/*" capture="environment" x-ref="file" class="hidden" x-on:change="const f = $event.target.files[0]; if (f) { busy = true; $wire.upload('holdShot', f, () => $wire.addHoldShot().then(() => { busy = false }), () => { busy = false }) }">
+                                    @if (count($holdPhotos) < 5)
+                                        <button type="button" class="ds-hd__cam" x-on:click="take()" x-bind:disabled="busy"><span x-show="! busy">📷 Take photo ({{ count($holdPhotos) }}/5)</span><span x-show="busy" x-cloak>Uploading…</span></button>
+                                        <small class="ds-hd__camtip">Big camera, same as Unload · tap to focus</small>
+                                    @endif
+                                </div>
                                 @error('holdPhotos')<small class="ds-lc__err">{{ $message }}</small>@enderror
                                 <input type="text" wire:model="holdNote" placeholder="Note · e.g. back on Dec 20" aria-label="Note">
                                 <button type="button" class="ds-sa__primary ds-lc__go" wire:click="saveHold" wire:target="saveHold,holdPhotos" wire:loading.attr="disabled">Save · put on hold</button>

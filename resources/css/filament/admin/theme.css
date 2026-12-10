@@ -5666,7 +5666,7 @@ button.ds-fu__tr:hover { background: rgb(0 0 0 / .025); }
 .ds-cht__err { color: var(--sa-bad); font-size: 0.78rem; }
 .ds-cht__busy { color: var(--sa-muted); font-size: 0.78rem; }
 .ds-cht__bar { display: flex; align-items: center; gap: 0.5rem; }
-.ds-cht__bar label { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; flex: none; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); font-size: 1.1rem; cursor: pointer; }
+.ds-cht__bar label, .ds-cht__bar .ds-cht__cambtn { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; flex: none; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); font-size: 1.1rem; cursor: pointer; }
 .ds-cht__bar input { flex: 1; min-width: 0; height: 2.75rem; border: 0; border-radius: 999px; padding: 0 1rem; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); color: var(--sa-text); font-size: 0.9rem; }
 .ds-cht__bar button { flex: none; height: 2.75rem; padding: 0 1.1rem; border-radius: 999px; background: var(--sa-gold); color: #0e2433; font-weight: 900; font-size: 0.9rem; }
 .ds-dr__chat { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; flex: none; background: rgb(246 190 0 / 0.14); color: var(--sa-gold); font-size: 1rem; position: relative; }
@@ -5731,7 +5731,7 @@ html[data-app-theme="light"] .ds-cht__sheet { background: #ffffff; }
 .ds-cht input, .ds-cht textarea, .ds-cht__search, .ds-cht__bar .ds-cht__field input { font-size: 16px !important; }
 .ds-cht__bar { gap: 0.4rem; }
 .ds-cht__bar button[type="submit"] { width: 2.75rem; padding: 0; display: grid; place-items: center; font-size: 1.15rem; }
-.ds-cht__bar label, .ds-cht__bar button.ds-cht__like { width: 2.5rem; height: 2.75rem; }
+.ds-cht__bar label, .ds-cht__bar .ds-cht__cambtn, .ds-cht__bar button.ds-cht__like { width: 2.5rem; height: 2.75rem; }
 .ds-cht__top { max-width: 100%; }
 .ds-cht__msg { max-width: 82%; }
 .ds-cht__pics img { max-width: 100%; }
@@ -6817,7 +6817,19 @@ html[data-app-theme="light"] .ds-sa__scan .ds-sa__sheet { --sa-text: #0e2433; --
 .ds-hd__row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; font-weight: 700; }
 .ds-hd__row input { flex: 1; }
 .ds-hd__row small { font-weight: 400; color: #8796a3; }
-.ds-hd__cam { display: flex; align-items: center; justify-content: center; height: 2.8rem; border-radius: 0.8rem; font-weight: 800; background: #0e2433; color: #fff; cursor: pointer; }
+.ds-hd__cam { display: flex; align-items: center; justify-content: center; height: 2.8rem; border-radius: 0.8rem; font-weight: 800; background: #f6be00; color: #0a1219; width: 100%; cursor: pointer; }
+.ds-hd__cam:disabled { opacity: .7; }
+.ds-hd__camtip { display: block; text-align: center; margin-top: 4px; color: var(--sa-mute, #5b6b78); font-size: .78rem; }
+.ds-hd__shots { display: flex; gap: 8px; flex-wrap: wrap; }
+.ds-hd__shot { position: relative; width: 58px; height: 58px; border-radius: 10px; overflow: hidden; background: #dde3e8; }
+.ds-hd__shot img { width: 100%; height: 100%; object-fit: cover; }
+.ds-hd__shot button { position: absolute; right: 2px; top: 2px; width: 22px; height: 22px; border-radius: 50%; background: #0e2433; color: #fff; font-size: 11px; font-weight: 900; }
+/* Part 73: chat 📷 · Take photo or Choose from gallery */
+.ds-cht__cam { position: relative; }
+.ds-cht__menu { position: absolute; left: 0; bottom: calc(100% + 10px); z-index: 30; width: 15rem; border-radius: 16px; background: #fff; color: #0e2433; box-shadow: 0 12px 30px rgb(14 36 51 / .25); overflow: hidden; text-align: left; }
+.ds-cht__menu > * { display: block; width: 100%; padding: .8rem 1rem; font-weight: 800; cursor: pointer; text-align: left; }
+.ds-cht__menu > * + * { border-top: 1px solid #eef2f5; }
+.ds-cht__menu small { display: block; font-weight: 500; color: #5b6b78; }
 
 /* Part 68: Sort to trips · Direct / Hub / Warehouse */
 .ds-so__kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 16px; background: var(--sa-glass); box-shadow: inset 0 0 0 1px var(--sa-line); margin: 4px 0 6px; }
@@ -6891,3 +6903,8 @@ html[data-app-theme="light"] .ds-sa__scan .ds-sa__sheet { --sa-text: #0e2433; --
 .fi-ta-row.ds-iss-new { background: #fffbea; }
 .dark .fi-ta-row.ds-iss-new { background: rgb(246 190 0 / .08); }
 .ds-snap__issue { grid-column: 1 / -1; margin: 0; padding: 6px 10px; border-radius: 10px; background: #fff1dc; color: #8a5a00; font-size: 12.5px; font-weight: 800; }
+
+/* Part 73: chat camera menu over the bar's button style */
+.ds-cht__bar .ds-cht__cambtn { padding: 0; font-size: 1.1rem; }
+.ds-cht__bar .ds-cht__menu button { display: block; width: 100%; height: auto; padding: .8rem 1rem; border-radius: 0; background: #fff; color: #0e2433; font-size: .95rem; font-weight: 800; text-align: left; }
+.ds-cht__bar .ds-cht__menu button:active { background: #f3f5f7; }

@@ -151,6 +151,9 @@ class ScanApp extends Page
     /** @var array<int, TemporaryUploadedFile> */
     public array $holdPhotos = [];
 
+    /** Part 73: one photo from the big camera, added to $holdPhotos. */
+    public $holdShot = null;
+
     public static function getRoutePath(Panel $panel): string
     {
         return '/';
@@ -454,7 +457,7 @@ class ScanApp extends Page
         $this->holdOpen = true;
         $this->labelOpen = false;
         $this->holdType = $this->holdTypes()->first()?->id;
-        $this->reset('holdUntil', 'holdNote', 'holdPhotos');
+        $this->reset('holdUntil', 'holdNote', 'holdPhotos', 'holdShot');
         $this->resetErrorBag();
         $this->dispatch('ds-scanner', paused: true);
     }
@@ -464,6 +467,25 @@ class ScanApp extends Page
         $this->holdOpen = false;
         $this->reset('holdPhotos');
         $this->dispatch('ds-scanner', paused: false);
+    }
+
+    public function addHoldShot(): void
+    {
+        if (! $this->holdShot) {
+            return;
+        }
+        $this->validate(['holdShot' => 'image|max:8192'], [], ['holdShot' => 'photo']);
+        if (count($this->holdPhotos) < 5) {
+            $this->holdPhotos[] = $this->holdShot;
+        }
+        $this->holdShot = null;
+        $this->resetErrorBag('holdPhotos');
+    }
+
+    public function removeHoldPhoto(int $i): void
+    {
+        unset($this->holdPhotos[$i]);
+        $this->holdPhotos = array_values($this->holdPhotos);
     }
 
     public function saveHold(): void

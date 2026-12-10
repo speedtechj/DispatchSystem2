@@ -5,6 +5,8 @@
  * when the big white button is pressed. Tap to focus, pinch or 1×/2× to zoom, ⚡ torch where the phone
  * allows it. It borrows the stream the barcode scanner already has (no second camera); the scanner rests
  * while it is open. Resolves a File, or null when Back is pressed.
+ * window.dsTakePhoto({ title, note, count, auto, blurLimit })  Part 73 (board 110): the big camera and the
+ * sharpness check together, the same everywhere (hold, chat, driver). Resolves a File, or null on Back.
  * window.dsSharpness(file)  how sharp a photo is (variance of the Laplacian on a small grey copy).
  */
 (function () {
@@ -93,7 +95,7 @@
                 const torchBtn = el('button', 'dspc__btn', '⚡ Off'); torchBtn.type = 'button';
                 top.append(back, title);
                 if (caps.torch) top.append(torchBtn);
-                const guide = el('div', 'dspc__guide'); guide.append(el('span', '', 'Fit the whole box · lapit sa sira'));
+                const guide = el('div', 'dspc__guide'); guide.append(el('span', '', opts.note || 'Fit the whole box · lapit sa sira'));
                 const tip = el('div', 'dspc__tip', 'Tap the box to focus · hold steady');
                 const focus = el('div', 'dspc__focus');
                 const flash = el('div', 'dspc__flash');
@@ -174,5 +176,14 @@
                 });
             });
         },
+    };
+
+    window.dsTakePhoto = async function (o = {}) {
+        for (;;) {
+            const f = await window.dsPhotoCam.open({ title: o.title || 'Photo', note: o.note, count: o.count || 0 });
+            if (! f) return null;
+            const said = window.dsPhotoCheck ? await window.dsPhotoCheck(f, { auto: o.auto ?? 3, sharp: true, blurLimit: o.blurLimit ?? 60 }) : 'use';
+            if (said === 'use') return f;
+        }
     };
 })();

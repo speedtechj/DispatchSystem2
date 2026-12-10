@@ -87,5 +87,11 @@
                 const small = await Promise.all(files.map((f) => window.dsShrinkPhoto(f)));
                 this.$wire.uploadMultiple('incoming', small, () => { this.busy = false; }, () => { this.busy = false; });
             },
+            // Part 73 (board 110): the same big camera and sharpness check as Unload
+            async camera() {
+                if (! window.dsTakePhoto) return;
+                const f = await window.dsTakePhoto({ title: 'Chat', note: 'Hold steady · tap to focus', auto: @js((int) \App\Models\AppSetting::get('photos.auto_use', 3)), blurLimit: @js((int) \App\Models\AppSetting::get('photos.blur_limit', 60)) });
+                if (f) this.pick({ target: { files: [f], value: '' } });
+            },
         }));
 </script>

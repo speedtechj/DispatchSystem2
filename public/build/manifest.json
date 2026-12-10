@@ -48,12 +48,12 @@
     "src": "node_modules/@fontsource/archivo/files/archivo-latin-900-normal.woff2"
   },
   "resources/css/app.css": {
-    "file": "assets/app-l1FwlVNW.css",
+    "file": "assets/app-C4wP2BrA.css",
     "src": "resources/css/app.css",
     "isEntry": true
   },
   "resources/css/filament/admin/theme.css": {
-    "file": "assets/theme-Ctwi7ZAn.css",
+    "file": "assets/theme-ku6htaTz.css",
     "src": "resources/css/filament/admin/theme.css",
     "isEntry": true
   },

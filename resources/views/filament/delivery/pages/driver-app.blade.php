@@ -5,7 +5,15 @@
     $initials = mb_strtoupper(mb_substr($user?->first_name ?? '', 0, 1).mb_substr($user?->last_name ?? '', 0, 1)) ?: '·';
     $photoJs = "{ busy: false, failed: false, pct: 0,
         view(i, urls) { window.dsPhotoViewer && window.dsPhotoViewer.open(urls, i, { onDelete: (k) => \$wire.removePhoto(k), onRetake: (k) => \$wire.removePhoto(k).then(() => this.take()) }) },
-        take() { this.failed = false; window.dispatchEvent(new CustomEvent('ds-scanner', { detail: { release: true } })); this.\$refs.file.value = ''; this.\$refs.file.click() },
+        async take() {
+            this.failed = false;
+            if (window.dsTakePhoto) { /* Part 73 (board 110): the same big camera and sharpness check as Unload */
+                if (this.busy) return;
+                const f = await window.dsTakePhoto({ title: ".\Illuminate\Support\Js::from('Photo'.(isset($box) && $box ? ' · '.$box->invoice : '')).", note: 'The house, the box at the door, the receiver', auto: ".(int) \App\Models\AppSetting::get('photos.auto_use', 3).", blurLimit: ".(int) \App\Models\AppSetting::get('photos.blur_limit', 60)." });
+                if (f) this.send({ target: { files: [f] } });
+                return;
+            }
+            window.dispatchEvent(new CustomEvent('ds-scanner', { detail: { release: true } })); this.\$refs.file.value = ''; this.\$refs.file.click() },
         async send(e) {
             const files = [...e.target.files]; if (! files.length) return;
             for (const file of files) {
