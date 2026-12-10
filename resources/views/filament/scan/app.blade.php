@@ -509,14 +509,18 @@
                                 mine() { return window.dsPhotos ? window.dsPhotos.of(this.inv).filter((i) => ! this.rendered.includes(i.serverId)) : [] },
                                 info() { return { invoiceId: this.inv, code: this.code, condition: $wire.condition, note: $wire.note, url: @js(route('scan.box-photo')) } },
                                 async here() {
-                                    if (this.busy || ! window.dsScanner) return; this.busy = true; this.msg = null;
-                                    const f = await window.dsScanner.snapPhoto();
-                                    if (! f) { this.busy = false; this.msg = 'The camera is off. Use Camera app.'; return; }
-                                    // Board 68: the photo big first · Retake or Use photo (used by itself after the set seconds)
-                                    const said = window.dsPhotoCheck ? await window.dsPhotoCheck(f, { auto: {{ (int) \App\Models\AppSetting::get('photos.auto_use', 3) }} }) : 'use';
+                                    if (this.busy) return; this.busy = true; this.msg = null;
+                                    // Part 72 (board 108): the big camera over everything; the photo is taken only on the white button
+                                    if (! window.dsPhotoCam) { this.busy = false; return this.app(); }
+                                    const cond = { good: 'Good', damaged: 'Damaged', wet: 'Wet', open: 'Open' }[$wire.condition] || '';
+                                    for (;;) {
+                                        const f = await window.dsPhotoCam.open({ title: this.code + (cond ? ' · ' + cond : ''), count: this.mine().length + this.rendered.length });
+                                        if (! f) { this.msg = 'Not saved. Tap Take photo again.'; break; }
+                                        // Board 68: the photo big first · sharpness check · Retake or Use photo (used by itself only when sharp)
+                                        const said = window.dsPhotoCheck ? await window.dsPhotoCheck(f, { auto: {{ (int) \App\Models\AppSetting::get('photos.auto_use', 3) }}, sharp: true, blurLimit: {{ (int) \App\Models\AppSetting::get('photos.blur_limit', 60) }} }) : 'use';
+                                        if (said === 'use') { window.dsPhotos.add(f, this.info()); $wire.photoQueued(this.inv); break; }
+                                    }
                                     this.busy = false;
-                                    if (said === 'use') { window.dsPhotos.add(f, this.info()); $wire.photoQueued(this.inv) }
-                                    else this.msg = 'Not saved. Aim and tap Take photo here again.';
                                 },
                                 app() { window.dispatchEvent(new CustomEvent('ds-scanner', { detail: { release: true } })); this.$refs.file.value = ''; this.$refs.file.click() },
                                 picked(e) { const f = e.target.files[0]; if (f) { window.dsPhotos.add(f, this.info()); $wire.photoQueued(this.inv) } } }">
@@ -527,10 +531,16 @@
                             <template x-for="it in mine()" :key="it.id">
                                 <span class="ds-sa__shot" x-bind:data-ds-photo="it.failed ? null : it.thumb" x-on:click="it.failed && window.dsPhotos.retry(it)"><img :src="it.thumb" alt="Photo"><b :class="{ 'is-done': it.done, 'is-bad': it.failed }" x-text="it.failed ? 'Retry' : (it.done ? '✓' : it.p + '%')"></b></span>
                             </template>
-                            <button type="button" class="ds-snap__here" x-on:click="here()" x-bind:disabled="busy">📷 Take photo here</button>
+                            <button type="button" class="ds-snap__here" x-on:click="here()" x-bind:disabled="busy">📷 Take photo</button>
                             <button type="button" class="ds-snap__app" x-on:click="app()">Camera app<small>close-up</small></button>
-                            <p class="ds-snap__note" x-text="msg || (mine().length ? 'Uploads in the back. You can scan the next box now.' : (['damaged', 'wet', 'open'].includes($wire.condition) ? 'Damaged: take a photo. Camera app for a close-up with flash.' : (@js((bool) $needPhoto) ? 'Photo required · Take photo here uses the camera that is already on. More photos are fine.' : 'Photo optional · Take photo here uses the camera that is already on.')))"></p>
+                            <p class="ds-snap__note" x-text="msg || (mine().length ? 'Uploads in the back. You can scan the next box now.' : (['damaged', 'wet', 'open'].includes($wire.condition) ? 'Damaged: take a photo. Camera app for a close-up with flash.' : (@js((bool) $needPhoto) ? 'Photo required · Take photo opens the big camera: aim, tap to focus, then the white button. More photos are fine.' : 'Photo optional · Take photo opens the big camera: aim, tap to focus, then the white button.')))"></p>
+
                         </div>
+                        {{-- Part 72: a photo that is not Good made an Invoice issue --}}
+                        <span class="hidden" x-data x-on:ds-photo-issue.window="$wire.$refresh()"></span>
+                            @if (\App\Support\Boxes\DamageIssues::ready() && ($madeIssue = \App\Models\Invoiceissue::where('invoice_id', $box->id)->where('source', 'like', 'scan:%')->where('created_at', '>=', now()->subDay())->latest('id')->first()))
+                                <p class="ds-snap__issue">→ Invoice issue made · {{ $madeIssue->boxissue?->issue_type ?? 'issue' }} · the office is told</p>
+                            @endif
                     @endif
                     <button type="button" @class(['ds-sa__primary', 'is-light' => $this->photosOn() && ! $needPhoto]) wire:click="dismiss">{{ $needPhoto ? 'Take a photo first' : 'Scan next box' }}</button>
                 </div>

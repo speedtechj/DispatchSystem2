@@ -45,4 +45,17 @@ protected static ?string $navigationLabel = 'Invoice Issue';
           //  'edit' => EditInvoiceissue::route('/{record}/edit'),
         ];
     }
+
+    /** Part 72: how many new issues nobody in the office opened yet. */
+    public static function getNavigationBadge(): ?string
+    {
+        $n = \App\Support\Boxes\DamageIssues::newCount();
+
+        return $n ? (string) $n : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'warning';
+    }
 }

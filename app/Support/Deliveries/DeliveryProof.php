@@ -80,7 +80,7 @@ class DeliveryProof
                 'boxissue_id' => $type->id, 'user_id' => $s->user_id,
                 'remarks' => 'Delivered damaged: '.$s->damageText().'. Received by '.$s->recipient_name.($s->relationship ? ' ('.strtolower($s->relationship).')' : '').', who saw the damage and signed.',
                 'attachment_pic' => array_values((array) ($box?->delivery_picture ?? [])),
-            ]);
+            ] + (\App\Support\Boxes\DamageIssues::ready() ? ['source' => 'driver'] : [])); // Part 72: NEW in Invoice issues
             $s->update(['invoiceissue_id' => $issue->id]);
         }
         MakeSignedReceipt::dispatch($s->id)->afterCommit();

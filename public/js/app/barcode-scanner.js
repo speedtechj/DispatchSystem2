@@ -211,7 +211,7 @@
         xhr.upload.onprogress = (e) => { if (e.lengthComputable) item.p = Math.min(99, Math.round(e.loaded / e.total * 100)); };
         xhr.onload = () => {
             if (xhr.status >= 200 && xhr.status < 300) {
-                try { item.serverId = JSON.parse(xhr.responseText).id; } catch (e) {}
+                try { const j = JSON.parse(xhr.responseText); item.serverId = j.id; if (j.issue) window.dispatchEvent(new CustomEvent('ds-photo-issue', { detail: { invoiceId: item.invoiceId } })); } catch (e) {}
                 item.p = 100; item.done = true; item.failed = false; item.file = null;
             } else if (xhr.status >= 500 && tries < 3) setTimeout(() => sendPhoto(item, tries + 1), 2000 * (tries + 1));
             else { item.failed = true; try { item.why = JSON.parse(xhr.responseText).message; } catch (e) {} }
@@ -669,6 +669,11 @@
                 if (!track || !this.zoomSupported) return;
                 const want = this.zoomOn ? 1 : Math.min(2, this.zoomMax);
                 try { await track.applyConstraints({ advanced: [{ zoom: want }] }); this.zoomOn = !this.zoomOn; } catch (e) { this.zoomSupported = false; }
+            },
+
+            // Part 72: the big photo camera borrows the stream that is already on (no second camera, no new permission)
+            liveStream() {
+                return stream && stream.active ? stream : null;
             },
 
             // 📷 Take photo here: a still from the camera that is already on (no camera app)

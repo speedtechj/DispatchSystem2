@@ -28,6 +28,13 @@ class ListInvoiceissues extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            // Part 72: take the NEW mark off every new issue at once
+            \Filament\Actions\Action::make('seenAll')->label('✓ Mark all seen')->color('gray')
+                ->visible(fn () => \App\Support\Boxes\DamageIssues::newCount() > 0)
+                ->action(function () {
+                    $n = \App\Support\Boxes\DamageIssues::seenAll(auth()->user());
+                    \Filament\Notifications\Notification::make()->title($n.' marked seen')->success()->send();
+                }),
             CreateAction::make()
                 ->createAnother(false)
                 ->successNotification(null)

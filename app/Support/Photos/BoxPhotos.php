@@ -54,6 +54,8 @@ class BoxPhotos
         ]);
 
         PhotoCheck::queueBoxPhoto($photo);
+        // Part 72: not Good (Damaged, Wet, Open) makes an Invoice issue by itself
+        \App\Support\Boxes\DamageIssues::fromPhoto($photo, $user);
 
         return $photo;
     }

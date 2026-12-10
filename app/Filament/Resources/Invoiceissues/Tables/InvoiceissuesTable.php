@@ -17,7 +17,15 @@ class InvoiceissuesTable
     public static function configure(Table $table): Table
     {
         return $table
+            // Part 72 (board 109): new damage from the Scan app, driver or AI first, NEW until someone opens it
+            ->modifyQueryUsing(fn ($query) => \App\Support\Boxes\DamageIssues::ready()
+                ? $query->orderByRaw('CASE WHEN invoiceissues.source IS NOT NULL AND invoiceissues.seen_at IS NULL THEN 0 ELSE 1 END') : $query)
+            ->recordClasses(fn ($record) => $record->source && ! $record->seen_at ? 'ds-iss-new' : null)
             ->columns([
+                TextColumn::make('is_new')
+                    ->label('')
+                    ->getStateUsing(fn ($record) => $record->source && ! $record->seen_at ? 'NEW' : null)
+                    ->badge()->color('warning'),
                 TextColumn::make('invoice')
                     ->searchable()
                     ->sortable(),
@@ -29,6 +37,11 @@ class InvoiceissuesTable
                 TextColumn::make('boxissue.issue_type')
                     ->numeric()
                     ->sortable(),
+                TextColumn::make('source')
+                    ->label('From')
+                    ->placeholder('—')
+                    ->formatStateUsing(fn ($state) => \App\Support\Boxes\DamageIssues::sourceLabel($state))
+                    ->description(fn ($record) => $record->remarks ? \Illuminate\Support\Str::limit($record->remarks, 60) : null),
                 // Part 65
                 TextColumn::make('hold_status')
                     ->label('⏸ Hold')
@@ -55,7 +68,10 @@ class InvoiceissuesTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])->defaultSort('created_at', 'desc')
             ->filters([
-                //
+                \Filament\Tables\Filters\Filter::make('new')->label('✨ New damage')->toggle()
+                    ->query(fn ($query) => \App\Support\Boxes\DamageIssues::newOnes($query)),
+                \Filament\Tables\Filters\Filter::make('scan')->label('📷 From Scan app')->toggle()
+                    ->query(fn ($query) => $query->where('invoiceissues.source', 'like', 'scan:%')),
             ])
             ->recordActions([
                 IssueHelperAction::make(),

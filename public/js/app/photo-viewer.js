@@ -27,6 +27,7 @@
 .dspv__bar.is-3{grid-template-columns:repeat(3,1fr)}.dspv__bar.is-4{grid-template-columns:repeat(4,1fr)}
 .dspv__strip{display:flex;gap:.45rem;overflow-x:auto;padding:.55rem 1rem 0}.dspv__strip button{flex:none;width:4.2rem;height:3.1rem;border-radius:.45rem;overflow:hidden;opacity:.45;padding:0}.dspv__strip button.is-on{opacity:1;box-shadow:0 0 0 3px #f6be00}.dspv__strip img{width:100%;height:100%;object-fit:cover}
 .dspv__btn.is-on{background:#f6be00;color:#0a1219}a.dspv__btn{display:flex;align-items:center;justify-content:center;text-decoration:none}.dspv__bar.is-2{grid-template-columns:1fr 1.4fr}.dspv__bar.is-1{grid-template-columns:1fr}
+.dspv__btn.is-retake{background:#f6be00;color:#0a1219}.dspv__sharp{padding:.25rem .7rem;border-radius:99px;font-size:.8rem;font-weight:900}.dspv__sharp.is-wait{background:rgb(255 255 255/.12)}.dspv__sharp.is-ok{background:#17895e;color:#fff}.dspv__sharp.is-bad{background:#c4321f;color:#fff}
 .dspv__btn{height:3.3rem;border-radius:1rem;background:rgb(255 255 255/.1);color:#fff;font-weight:800;font-size:1rem}
 .dspv__btn.is-use{background:#3ddc97;color:#0a1219}.dspv__btn.is-del{background:rgb(200 55 45/.28);color:#ff8a80}
 [data-ds-photo]{cursor:zoom-in}`;
@@ -219,11 +220,37 @@
             use.addEventListener('click', () => done('use'));
             keyHandler = (e) => { if (e.key === 'Escape') done('retake'); if (e.key === 'Enter') done('use'); };
             document.addEventListener('keydown', keyHandler);
-            if (left > 0) {
-                cd.textContent = `Uses it in ${left} s`;
-                timer = setInterval(() => { left -= 1; if (left <= 0) done('use'); else cd.textContent = `Uses it in ${left} s`; }, 1000);
-            } else {
+            const countdown = () => {
+                if (left > 0) {
+                    cd.textContent = `Uses it in ${left} s`;
+                    timer = setInterval(() => { left -= 1; if (left <= 0) done('use'); else cd.textContent = `Uses it in ${left} s`; }, 1000);
+                } else {
+                    cd.style.display = 'none';
+                }
+            };
+            // Part 72: sharpness check first. Blurry = red, never used by itself, Retake is the big button.
+            if (opts.sharp && window.dsSharpness) {
+                const tag = el('span', 'dspv__sharp is-wait', 'Checking…');
+                top.append(tag);
                 cd.style.display = 'none';
+                window.dsSharpness(file).then((r) => {
+                    if (!stage.isConnected) return;
+                    const v = r && r.variance;
+                    const limit = Number(opts.blurLimit || 60);
+                    if (v == null) { tag.remove(); cd.style.display = ''; countdown(); return; }
+                    const score = Math.max(1, Math.min(100, Math.round(v / 3)));
+                    if (v < limit) {
+                        tag.className = 'dspv__sharp is-bad'; tag.textContent = `⚠ Malabo · ${score}/100`;
+                        top.querySelector('b').textContent = 'Malabo ang litrato: Retake';
+                        re.className = 'dspv__btn is-retake'; use.className = 'dspv__btn'; use.textContent = 'Use anyway';
+                        bar.insertBefore(use, re);
+                    } else {
+                        tag.className = 'dspv__sharp is-ok'; tag.textContent = `✓ Malinaw · ${score}/100`;
+                        cd.style.display = ''; countdown();
+                    }
+                });
+            } else {
+                countdown();
             }
         });
     };

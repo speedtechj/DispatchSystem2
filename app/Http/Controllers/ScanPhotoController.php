@@ -40,6 +40,7 @@ class ScanPhotoController extends Controller
         $invoice = Invoice::findOrFail((int) $data['invoice_id']);
         $photo = BoxPhotos::store($request->file('photo'), $step, $invoice, $station->photoContext(), $user, $data['condition'] ?? null, $data['note'] ?? null);
 
-        return response()->json(['id' => $photo->id]);
+        // Part 72: tell the phone when a photo that is not Good made (or joined) an Invoice issue
+        return response()->json(['id' => $photo->id, 'issue' => $photo->condition && $photo->condition !== 'good']);
     }
 }

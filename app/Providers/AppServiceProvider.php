@@ -141,6 +141,8 @@ class AppServiceProvider extends ServiceProvider
             Js::make('driver-offline', resource_path('js/driver-offline.js')),
             // Check photos: full screen with zoom, and Use photo / Retake right after a photo (board 68).
             Js::make('photo-viewer', resource_path('js/photo-viewer.js')),
+            // Part 72: the big photo camera (board 108): taken only when the white button is pressed.
+            Js::make('photo-camera', resource_path('js/photo-camera.js')),
             // The receiver signs on the driver's phone (Part 44).
             Js::make('sign-pad', resource_path('js/sign-pad.js')),
             // Table searches wait for Enter or the scanner (Part 45).

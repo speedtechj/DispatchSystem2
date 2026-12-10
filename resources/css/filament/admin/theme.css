@@ -6886,3 +6886,8 @@ html[data-app-theme="light"] .ds-sa__scan .ds-sa__sheet { --sa-text: #0e2433; --
 .ds-sc__cron code { padding: 2px 6px; border-radius: 6px; background: #fff; font-size: 12px; word-break: break-all; }
 .ds-sc__cron button { margin-left: auto; height: 28px; padding: 0 10px; border-radius: 8px; font-weight: 700; background: #fff; box-shadow: inset 0 0 0 1px #cbd5e1; }
 .ds-sc__result { padding: 8px 12px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px #b9e0cd; font-size: 13.5px; font-weight: 700; }
+
+/* Part 72: new damage in Invoice issues */
+.fi-ta-row.ds-iss-new { background: #fffbea; }
+.dark .fi-ta-row.ds-iss-new { background: rgb(246 190 0 / .08); }
+.ds-snap__issue { grid-column: 1 / -1; margin: 0; padding: 6px 10px; border-radius: 10px; background: #fff1dc; color: #8a5a00; font-size: 12.5px; font-weight: 800; }

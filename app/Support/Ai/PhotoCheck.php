@@ -122,7 +122,7 @@ class PhotoCheck
                     'user_id' => $by->id,
                     'remarks' => trim('AI photo check: '.$check->label().'. '.$check->note.' ('.AiPhotoCheck::stepLabel($check->step).')'),
                     'attachment_pic' => $copy ? [$copy] : [],
-                ]);
+                ] + (\App\Support\Boxes\DamageIssues::ready() ? ['source' => 'ai'] : [])); // Part 72
             }
             $check->update(['decision' => 'damaged', 'decided_by' => $by->id, 'decided_at' => now(), 'invoiceissue_id' => $issue?->id]);
 

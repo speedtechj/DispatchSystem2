@@ -13,6 +13,7 @@ class Invoiceissue extends Model
             'attachment_pic' => 'array',
             'hold_until' => 'date', // Part 65
             'released_at' => 'datetime',
+            'seen_at' => 'datetime', // Part 72
         ];
     }
      public function container()
