@@ -10,11 +10,13 @@ class Suggest
     /** code => [words that should be there, words that must not] */
     public const WORDS = [
         'ds.unloaded' => [['unload', 'unloaded', 'warehouse', 'philippine', 'ph'], ['2nd', '3rd', 'transfer', 'return']],
+        'ds.transfer_out' => [['transit', 'transfer', 'loaded', 'hub', 'warehouse', 'way'], ['arrived', 'delivered', 'port', 'island']],
         'ds.transfer' => [['transfer', 'transferred', 'hub', 'warehouse'], ['shipping', 'port', 'inter', 'island']],
         'ds.return_to_warehouse' => [['return', 'returned', 'warehouse'], ['hub', 'unloaded', 'unload', 'philippine']],
         'ds.to_port' => [['shipping', 'line', 'port', 'transfer'], ['arrived']],
         'ds.sailing' => [['transit', 'sailing', 'vessel', 'shipped'], ['arrived']],
         'ds.arrived_port' => [['arrived', 'port'], ['philippine', 'warehouse']],
+        'ds.partner_out' => [['transit', 'local', 'partner', 'hub', 'loaded', 'way'], ['arrived', 'delivered', 'port']],
         'ds.partner_hub' => [['inter', 'island', 'transferred', 'hub', 'arrived'], ['shipping', 'port', 'return']],
         'ds.load.1' => [['loaded', 'load', 'truck', 'delivery', 'out'], ['2nd', '3rd', 'second', 'third', 'attempt']],
         'ds.load.2' => [['loaded', 'truck', '2nd', 'second', 'attempt', 're'], ['3rd', 'third']],

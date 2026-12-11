@@ -20,11 +20,15 @@ class Codes
      */
     public const ALL = [
         'ds.unloaded' => ['Unload container', 'Warehouse', 'warehouse', 'hold'],
+        // Part 77 (board 116): loaded for another warehouse or own hub (warehouse trip: 10-minute hold; hub trip: when the truck leaves)
+        'ds.transfer_out' => ['Transfer · loaded (to warehouse / hub)', 'Warehouse', 'hub', 'hold'],
         'ds.transfer' => ['Transfer to warehouse / hub', 'Warehouse', 'hub', 'hold'],
         'ds.return_to_warehouse' => ['Return to warehouse', 'Warehouse', 'warehouse', 'hold'],
         'ds.to_port' => ['Sea shipment · to port', 'Sea shipment', 'island', 'hold'],
         'ds.sailing' => ['Sea shipment · sailing', 'Sea shipment', 'island', 'now'],
         'ds.arrived_port' => ['Sea shipment · arrived', 'Sea shipment', 'island', 'now'],
+        // Part 77 (board 116): loaded on the truck to a partner hub (sent when the truck leaves)
+        'ds.partner_out' => ['Loaded for partner hub', 'Partner hub', 'partner', 'trip'],
         'ds.partner_hub' => ['Arrived at partner hub', 'Partner hub', 'partner', 'hold'],
         'ds.load.1' => ['Load on truck · 1st try', 'Delivery', null, 'trip'],
         'ds.load.2' => ['Load on truck · 2nd try', 'Delivery', null, 'trip'],
@@ -44,11 +48,13 @@ class Codes
      */
     public const STANDARD = [
         'ds.unloaded' => 'Arrived at Philippine Warehouse',
+        'ds.transfer_out' => 'In transit to provincial hub',
         'ds.transfer' => 'Arrived at provincial hub',
         'ds.return_to_warehouse' => 'Returned to warehouse',
         'ds.to_port' => 'Preparing for inter-island shipment',
         'ds.sailing' => 'Shipped to island (in transit by sea)',
         'ds.arrived_port' => 'Arrived at island port',
+        'ds.partner_out' => 'In transit to local hub',
         'ds.partner_hub' => 'Arrived at local hub',
         'ds.load.1' => 'Out for delivery',
         'ds.load.2' => 'Out for delivery (2nd attempt)',

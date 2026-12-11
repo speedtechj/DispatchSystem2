@@ -38,7 +38,12 @@ class ScanPhotoController extends Controller
             return response()->json(['message' => 'Photos are off for this scan.'], 403);
         }
         $invoice = Invoice::findOrFail((int) $data['invoice_id']);
-        $photo = BoxPhotos::store($request->file('photo'), $step, $invoice, $station->photoContext(), $user, $data['condition'] ?? null, $data['note'] ?? null);
+        // Part 78 (board 117): a photo of a box verified before (the phone hung) is marked "added later"
+        $note = $data['note'] ?? null;
+        if (! empty($ok['later'])) {
+            $note = trim(($note ? $note.' · ' : '').'added later');
+        }
+        $photo = BoxPhotos::store($request->file('photo'), $step, $invoice, $station->photoContext(), $user, $data['condition'] ?? null, $note);
 
         // Part 72: tell the phone when a photo that is not Good made (or joined) an Invoice issue
         return response()->json(['id' => $photo->id, 'issue' => $photo->condition && $photo->condition !== 'good']);

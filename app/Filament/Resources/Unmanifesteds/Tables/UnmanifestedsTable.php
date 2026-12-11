@@ -22,6 +22,7 @@ class UnmanifestedsTable
                     ->sortable(),
                 TextColumn::make('container.consolidator.company_name')
                     ->sortable(),
+                \App\Filament\Shared\Mail\UnmanifestedEmailActions::column(), // Part 78
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()
@@ -36,6 +37,7 @@ class UnmanifestedsTable
             ])
             ->recordActions([
 
+                ...\App\Filament\Shared\Mail\UnmanifestedEmailActions::actions(), // Part 78: Review & send · Send now · Cancel · Try again
                 ViewAction::make(),
                 // TODO: not built yet — hidden so it can't dump debug output to users.
                 Action::make('Send Email')

@@ -49,6 +49,8 @@
             <button type="submit" class="h-10 shrink-0 rounded-xl px-4 text-[0.85rem] font-extrabold transition"
                     x-bind:class="draft.trim().length >= 3 ? 'bg-[#0e2433] text-white dark:bg-white dark:text-[#0e2433]' : 'bg-black/5 text-black/35 dark:bg-white/10 dark:text-white/40'">🔍 Search</button>
         </form>
+        {{-- Part 78 (board 117) --}}
+        <div class="flex justify-end">{{ $this->addPhotoAction }}</div>
 
         @if ($match === 'short')
             <section class="ds-bp__empty">

@@ -277,6 +277,15 @@
                 </div>
             @endif
 
+            {{-- Part 78 (board 117): the unmanifested box was recorded --}}
+            @if ($unmDone && ! $status)
+                @php([$unmT, $unmM] = array_pad(explode('|', $unmDone, 2), 2, ''))
+                <div class="ds-um__done" wire:key="umdone">
+                    <b>{{ $unmT }}</b>
+                    @if ($unmM !== '')<p class="ds-snap__mail">{{ $unmM }}</p>@endif
+                </div>
+            @endif
+
             @if ($which)
                 @include('filament.partials.which-box', ['which' => $which, 'phone' => true, 'choose' => 'chooseBox', 'cancel' => 'skipBox'])
             @endif
@@ -375,14 +384,23 @@
                     @endif
                     <button type="button" class="ds-sa__secondary" wire:click="cancelBypass">Cancel</button>
                 </div>
-            @elseif ($status === 'success' && $box)
-                <div class="ds-sa__sheet is-ok" wire:key="ok-{{ $invoiceId }}-{{ $sessionScans }}">
+            @elseif (($status === 'success' || $addPhoto) && $box)
+                <div @class(['ds-sa__sheet', 'is-ok' => ! $addPhoto, 'is-warn' => $addPhoto]) wire:key="ok-{{ $invoiceId }}-{{ $sessionScans }}{{ $addPhoto ? '-later' : '' }}">
                     <span class="ds-sa__grab"></span>
+                    @if ($addPhoto)
+                        {{-- Part 78 (board 117): verified before, the phone hung: add the photo now --}}
+                        <div class="ds-sa__hit ds-ap">
+                            <span class="ds-sa__mark is-warn">↺</span>
+                            <span><strong>{{ $box->invoice }}</strong><small>{{ $message }}</small></span>
+                        </div>
+                        <p class="ds-ap__note">{{ $shots->isEmpty() ? 'No photo yet for this box.' : $shots->count().' '.\Illuminate\Support\Str::plural('photo', $shots->count()).' already.' }} Add one now: saved as the Unload photo, marked “added later”. Not counted again.</p>
+                    @else
                     <div class="ds-sa__hit">
                         <span class="ds-sa__mark is-ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
                         <span><strong>{{ $box->invoice }}</strong><small>{{ $def['ok'] }}@if (preg_match('/ · (\d+) of (\d+)/', (string) $message, $sameM)) <b class="ds-which__of">{{ $sameM[1] }} of {{ $sameM[2] }} with this number</b>@endif</small></span>
                         @if ($boxSize && $boxSize['space'] != 1)<em class="ds-sa__size">{{ $boxSize['name'] }} · takes {{ \App\Support\BoxSizes::fmt($boxSize['space']) }} space</em>@elseif ($box->boxtype)<em>{{ $box->boxtype }}</em>@endif
                     </div>
+                    @endif
                     @if ($this->mode === 'count')<p class="ds-sa__msg">{{ $message }}</p>@endif
                     @if (\App\Support\Chat\Chats::ready())
                         <a href="{{ \App\Filament\Scan\Pages\Chat::getUrl(['box' => $box->invoice]) }}" class="ds-sa__boxchat">💬 Chat tungkol sa box na ito</a>
@@ -436,7 +454,7 @@
                         <span>{{ mb_strtoupper(mb_substr($box->receiver_name ?? '?', 0, 2)) }}</span>
                         <span><strong>{{ \Illuminate\Support\Str::title($box->receiver_name) }}</strong><small>{{ collect([$box->receiver_barangay, $box->receiver_city, $this->mode === 'unload' ? $box->receiver_province : null])->filter()->map(fn ($p) => \Illuminate\Support\Str::title($p))->join(', ') }}</small></span>
                     </div>
-                    @if ($this->mode === 'unload' && \App\Support\Boxes\LabelChecks::ready())
+                    @if ($this->mode === 'unload' && ! $addPhoto && \App\Support\Boxes\LabelChecks::ready())
                         @if ($labelOpen)
                             <div class="ds-lc" wire:key="lc-{{ $invoiceId }}">
                                 <b>What is different on the box?</b>
@@ -635,7 +653,42 @@
                     </div>
                     <p class="ds-sa__msg">{{ $message }}</p>
                     @if ($missing && $this->mode === 'unload')
-                        {{ $this->unmanifestedAction }}
+                        {{-- Part 78 (board 117): big camera + note; the email goes to the container's consolidator --}}
+                        @if (! $unmOpen)
+                            <button type="button" class="ds-sa__primary" wire:click="openUnm">📦 Record as unmanifested</button>
+                        @else
+                            @php($unmCon = ($unmC = \App\Models\Container::query()->find($this->choice)) && $unmC->consolidator_id ? \App\Models\Consolidator::whereKey($unmC->consolidator_id)->value('company_name') : null)
+                            <div class="ds-lc ds-hd ds-um" wire:key="um-{{ $missing }}">
+                                <b>Unmanifested box {{ $missing }}</b>
+                                <small>{{ $unmC?->container_no }}{{ $unmCon ? ' · email goes to '.$unmCon.' (the container\'s consolidator)' : ' · no consolidator on this container: recorded, no email' }}</small>
+                                @if ($unmPhotos)
+                                    <span class="ds-hd__shots">
+                                        @foreach ($unmPhotos as $i => $up)
+                                            <span class="ds-hd__shot" wire:key="up-{{ $i }}">@if (method_exists($up, 'temporaryUrl'))<img src="{{ $up->temporaryUrl() }}" alt="Photo {{ $i + 1 }}">@endif<button type="button" wire:click="removeUnmPhoto({{ $i }})" aria-label="Remove photo {{ $i + 1 }}">✕</button></span>
+                                        @endforeach
+                                    </span>
+                                @endif
+                                <div x-data="{ busy: false,
+                                        async take() {
+                                            if (this.busy) return;
+                                            if (! window.dsTakePhoto) { this.$refs.file.value = ''; return this.$refs.file.click(); }
+                                            this.busy = true;
+                                            const f = await window.dsTakePhoto({ title: @js($missing.' · Unmanifested · '.(count($unmPhotos) + 1)), note: 'The label first, then the box', count: {{ count($unmPhotos) }}, auto: {{ (int) \App\Models\AppSetting::get('photos.auto_use', 3) }}, blurLimit: {{ (int) \App\Models\AppSetting::get('photos.blur_limit', 60) }} });
+                                            if (! f) { this.busy = false; return; }
+                                            const out = window.dsShrinkPhoto ? await window.dsShrinkPhoto(f) : f;
+                                            $wire.upload('unmShot', out, () => $wire.addUnmShot().then(() => { this.busy = false }), () => { this.busy = false });
+                                        } }">
+                                    <input type="file" accept="image/*" capture="environment" x-ref="file" class="hidden" x-on:change="const f = $event.target.files[0]; if (f) { busy = true; $wire.upload('unmShot', f, () => $wire.addUnmShot().then(() => { busy = false }), () => { busy = false }) }">
+                                    @if (count($unmPhotos) < 8)
+                                        <button type="button" class="ds-hd__cam" x-on:click="take()" x-bind:disabled="busy"><span x-show="! busy">📷 Take photo ({{ count($unmPhotos) }})</span><span x-show="busy" x-cloak>Uploading…</span></button>
+                                        <small class="ds-hd__camtip">Big camera · photo of the label first</small>
+                                    @endif
+                                </div>
+                                @error('unmPhotos')<small class="ds-lc__err">{{ $message }}</small>@enderror
+                                <textarea wire:model="unmNote" rows="2" maxlength="500" placeholder="Note · e.g. label torn, no sticker" aria-label="Note"></textarea>
+                                <button type="button" class="ds-sa__primary ds-lc__go" wire:click="saveUnm" wire:loading.attr="disabled" wire:target="saveUnm">Save</button>
+                            </div>
+                        @endif
                     @endif
                     <button type="button" class="ds-sa__secondary" wire:click="dismiss">Keep it aside, scan next</button>
                 </div>

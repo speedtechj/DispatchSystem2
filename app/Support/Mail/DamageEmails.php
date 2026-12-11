@@ -9,6 +9,7 @@ use App\Models\Consolidator;
 use App\Models\Container;
 use App\Models\Invoice;
 use App\Models\Invoiceissue;
+use App\Models\Unmanifested;
 use App\Models\Mail\DamageEmail;
 use App\Models\Mail\DamageEmailSetting;
 use App\Models\Mail\DamageEmailTemplate;
@@ -83,12 +84,152 @@ class DamageEmails
     }
 
     /** ['subject' => …, 'body' => …, 'own' => bool] */
-    public static function template(?int $consolidatorId): array
+    public static function template(?int $consolidatorId, string $kind = 'damage'): array
     {
-        $t = ($consolidatorId ? DamageEmailTemplate::firstWhere('consolidator_id', $consolidatorId) : null)
-            ?? DamageEmailTemplate::whereNull('consolidator_id')->first();
+        $q = fn () => DamageEmailTemplate::query()->when(static::kinds(), fn ($w) => $w->where('kind', $kind));
+        $t = ($consolidatorId ? $q()->where('consolidator_id', $consolidatorId)->first() : null)
+            ?? $q()->whereNull('consolidator_id')->first();
+        [$subject, $body] = $kind === 'unmanifested' ? [self::UNM_SUBJECT, self::UNM_BODY] : [self::DEFAULT_SUBJECT, self::DEFAULT_BODY];
 
-        return ['subject' => $t->subject ?? self::DEFAULT_SUBJECT, 'body' => $t->body ?? self::DEFAULT_BODY, 'own' => (bool) ($t?->consolidator_id && $t->consolidator_id === $consolidatorId)];
+        return ['subject' => $t->subject ?? $subject, 'body' => $t->body ?? $body, 'own' => (bool) ($t?->consolidator_id && $t->consolidator_id === $consolidatorId)];
+    }
+
+    /** Part 78: templates have a kind (damage, unmanifested). */
+    public static function kinds(): bool
+    {
+        static $has = null;
+
+        return $has ??= Schema::hasColumn('damage_email_templates', 'kind');
+    }
+
+    // ---------------------------------------------------------------- Part 78 (board 117): unmanifested box
+
+    public const UNM_SUBJECT = 'Unmanifested box {invoice} · {container}';
+
+    public const UNM_BODY = "Good day {consolidator} team,\n\nWhile unloading container {container} at {warehouse} on {date}, we found box {invoice}. It is not on the manifest of this container.\n\n{details}\n{photos}\n\nPlease tell us the details of this box. It is kept at the warehouse.\n\n{company}";
+
+    public static function unmanifestedOn(): bool
+    {
+        return (bool) AppSetting::get('damage_email.unmanifested', true);
+    }
+
+    /** Recorded in the Scan app: the email goes to the consolidator of the container. */
+    public static function queueUnmanifested(Unmanifested $u): ?DamageEmail
+    {
+        if (! static::ready() || ! Schema::hasColumn('damage_emails', 'unmanifested_id') || ! static::unmanifestedOn()) {
+            return null;
+        }
+        $cid = $u->consolidator_id ?: Container::query()->whereKey($u->container_id)->value('consolidator_id');
+        $base = ['invoiceissue_id' => 0, 'unmanifested_id' => $u->id, 'invoice' => $u->invoice, 'consolidator_id' => $cid ?: null, 'kind' => 'unm'];
+        if (! $cid) {
+            return DamageEmail::create($base + ['state' => 'off', 'error' => 'No consolidator on the container']);
+        }
+        $s = static::settingFor((int) $cid);
+        if (! $s->auto || blank($s->email_to)) {
+            return DamageEmail::create($base + ['state' => 'off', 'error' => blank($s->email_to) ? 'No email for this consolidator' : 'Auto email is off']);
+        }
+
+        return DamageEmail::create($base + [
+            'state' => $s->mode === 'check' ? 'check' : 'hold', 'to' => $s->email_to, 'cc' => static::cc(),
+            'send_after' => now()->addMinutes(static::wait()), 'writer' => 'template',
+        ]);
+    }
+
+    /** @return array<int, string> */
+    public static function unmPhotos(Unmanifested $u): array
+    {
+        return collect((array) $u->attachment_pic)->filter(fn ($p) => is_string($p) && $p !== '' && Storage::disk('public')->exists($p))->values()->all();
+    }
+
+    public static function unmFacts(Unmanifested $u): array
+    {
+        $c = Container::query()->find($u->container_id);
+        $cid = $u->consolidator_id ?: $c?->consolidator_id;
+        $wh = $c?->warehouse_id ? (string) \App\Models\Warehouse::query()->whereKey($c->warehouse_id)->value('name') : '';
+        $by = ($u->user_id ?? null) ? User::query()->find($u->user_id) : null;
+        $taken = $by ? trim($by->full_name ?? $by->first_name) : null;
+        $n = count(static::unmPhotos($u));
+
+        return [
+            '{invoice}' => (string) $u->invoice, '{container}' => (string) ($c?->container_no ?? '—'), '{warehouse}' => $wh ?: 'our warehouse',
+            '{condition}' => 'Unmanifested', '{condition_lower}' => 'unmanifested', '{note}' => (string) ($u->remarks ?? ''), '{receiver}' => '—',
+            '{taken_by}' => $taken ?: '—', '{date}' => ($u->created_at ?? now())->format('M j, Y g:i A'), '{step}' => 'Unload', '{step_words}' => 'unloaded container',
+            '{photos}' => $n ? $n.' '.Str::plural('photo', $n).' attached' : 'No photo',
+            '{details}' => collect(['Note' => $u->remarks, 'Scanned by' => $taken])->filter()->map(fn ($v, $k) => str_pad($k, 10).': '.$v)->join("\n"),
+            '{consolidator}' => $cid ? (string) Consolidator::whereKey($cid)->value('company_name') : 'the',
+            '{company}' => (string) config('mail.from.name', config('app.name')),
+        ];
+    }
+
+    public static function composeUnm(Unmanifested $u, ?int $cid): array
+    {
+        $t = static::template($cid, 'unmanifested');
+        $f = static::unmFacts($u);
+
+        return ['subject' => static::fill($t['subject'], $f), 'body' => static::fill($t['body'], $f), 'writer' => 'template'];
+    }
+
+    protected static function sendUnm(DamageEmail $e, ?User $by, ?array $edited): bool
+    {
+        $u = Unmanifested::query()->find($e->unmanifested_id);
+        if (! $u) {
+            $e->update(['state' => 'cancelled', 'error' => 'The unmanifested record was removed']);
+
+            return false;
+        }
+        if (EmailUsage::full()) {
+            $e->update(['state' => 'failed', 'error' => 'Gmail daily limit reached ('.EmailUsage::limit().'). Try again tomorrow.']);
+            EmailUsage::log('damage', $e->to, null, false, ['error' => $e->error, 'consolidator_id' => $e->consolidator_id, 'invoice' => $e->invoice]);
+
+            return false;
+        }
+        $msg = $edited ?? static::composeUnm($u, $e->consolidator_id);
+        $all = static::unmPhotos($u);
+        [$files, $left] = static::fit($all, (string) $e->invoice);
+        $note = $left ? $left.' more '.Str::plural('photo', $left).' did not fit in this email. Reply and we will send them.' : null;
+        try {
+            Mail::to(array_map('trim', explode(',', (string) $e->to)))
+                ->cc($e->cc ? array_map('trim', explode(',', $e->cc)) : [])
+                ->send((new DamageMail($msg['subject'], $msg['body'], $files, $note))->withSymfonyMessage(function ($m) use ($e) {
+                    $m->getHeaders()->addTextHeader('X-DS-Invoice', (string) $e->invoice);
+                    if ($e->consolidator_id) {
+                        $m->getHeaders()->addTextHeader('X-DS-Consolidator', (string) $e->consolidator_id);
+                    }
+                }));
+        } catch (Throwable $ex) {
+            $why = MailSettings::why($ex->getMessage(), MailSettings::mode());
+            $e->update(['state' => 'failed', 'error' => Str::limit($why, 290, ''), 'user_id' => $by?->id ?? $e->user_id, 'subject' => Str::limit($msg['subject'], 250, '')]);
+            EmailUsage::log('damage', $e->to, $msg['subject'], false, ['error' => $why, 'consolidator_id' => $e->consolidator_id, 'invoice' => $e->invoice]);
+
+            return false;
+        }
+        $e->update(['state' => 'sent', 'sent_at' => now(), 'error' => null, 'subject' => Str::limit($msg['subject'], 250, ''), 'writer' => 'template',
+            'photos' => count($files), 'photos_sent' => count($all), 'user_id' => $by?->id ?? $e->user_id]);
+        if ($by) {
+            Dev::log('unmanifested_email', ['invoice' => $e->invoice, 'to' => $e->to], 'done', $by);
+        }
+
+        return true;
+    }
+
+    public static function latestForUnm(int $unmanifestedId): ?DamageEmail
+    {
+        return static::ready() && Schema::hasColumn('damage_emails', 'unmanifested_id')
+            ? DamageEmail::where('unmanifested_id', $unmanifestedId)->latest('id')->first() : null;
+    }
+
+    /** "✉️ Email to STAR in 15 min" for one email row. */
+    public static function pendingLine(DamageEmail $e): ?string
+    {
+        if (! in_array($e->state, ['hold', 'check'], true)) {
+            return $e->state === 'off' ? 'No email: '.Str::lower((string) $e->error).'.' : null;
+        }
+        $who = $e->consolidator_id ? (string) Consolidator::whereKey($e->consolidator_id)->value('company_name') : 'the consolidator';
+        if ($e->state === 'check') {
+            return '✉️ Email to '.$who.' after the office checks';
+        }
+
+        return '✉️ Email to '.$who.' in '.max(1, (int) ceil(now()->diffInSeconds($e->send_after, false) / 60)).' min';
     }
 
     public static function consolidatorOf(Invoiceissue $i): ?int
@@ -218,6 +359,9 @@ class DamageEmails
         if (in_array($e->state, ['sent', 'cancelled'], true)) {
             return false;
         }
+        if ($e->unmanifested_id ?? null) {
+            return static::sendUnm($e, $by, $edited); // Part 78
+        }
         $issue = Invoiceissue::find($e->invoiceissue_id);
         if (! $issue) {
             $e->update(['state' => 'cancelled', 'error' => 'The issue was removed']);
@@ -326,7 +470,7 @@ class DamageEmails
             'sent' => ['✓ Emailed '.$who.' '.$e->sent_at?->format('g:i A').($e->kind === 'more' ? ' · more photos' : ''), 'success'],
             'failed' => ['✗ Not sent · '.Str::limit((string) $e->error, 40), 'danger'],
             'cancelled' => ['Cancelled', 'gray'],
-            'off' => ['Auto email off'.($who ? ' · '.$who : ''), 'gray'],
+            'off' => [$e->consolidator_id ? 'Auto email off'.($who ? ' · '.$who : '') : (string) ($e->error ?: 'Auto email off'), 'gray'],
             default => null,
         };
     }

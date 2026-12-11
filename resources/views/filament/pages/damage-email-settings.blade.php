@@ -16,10 +16,11 @@
         </label>
         <label class="flex min-w-[260px] flex-col gap-1 text-[13.5px] font-bold">Cc (optional)<input type="text" wire:model="cc" class="{{ $field }}" placeholder="ops@yourcompany.com">@error('cc')<span class="text-[12.5px] text-red-600">{{ $message }}</span>@enderror</label>
         <div class="flex flex-col gap-1 text-[13.5px] font-bold">Which
-            <div class="flex gap-2">@foreach ($conditions as $k => $n)<label class="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 font-bold dark:border-white/10"><input type="checkbox" wire:model="conds" value="{{ $k }}"> {{ $n }}</label>@endforeach</div>
+            <div class="flex gap-2">@foreach ($conditions as $k => $n)<label class="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 font-bold dark:border-white/10"><input type="checkbox" wire:model="conds" value="{{ $k }}"> {{ $n }}</label>@endforeach
+                <label class="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 font-bold dark:border-white/10"><input type="checkbox" wire:model="unm"> Unmanifested</label></div>
         </div>
         <button type="button" wire:click="saveGeneral" class="rounded-xl bg-[#0e2433] px-5 py-2.5 font-extrabold text-white dark:bg-white dark:text-[#0e2433]">Save</button>
-        <small class="w-full text-slate-500">Photos added during the wait go in the same email. If the box is marked Good during the wait, no email goes out.</small>
+        <small class="w-full text-slate-500">Unmanifested: the email goes to the consolidator of the container. Photos added during the wait go in the same email. If the box is marked Good during the wait, no email goes out.</small>
     </section>
 
     <section class="{{ $card }} flex flex-col gap-3">
@@ -43,7 +44,8 @@
 
     <section class="{{ $card }} flex flex-col gap-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <b class="text-[17px]">Edit template</b>
+            <span class="flex items-center gap-3"><b class="text-[17px]">Edit template</b>
+                <select wire:model.live="tplKind" class="{{ $field }}"><option value="damage">Damaged · Wet · Open</option><option value="unmanifested">Unmanifested</option></select></span>
             <select wire:model.live="tplFor" class="{{ $field }}">
                 <option value="">Default (all consolidators)</option>
                 @foreach ($names as $id => $n)<option value="{{ $id }}">{{ $n }}{{ in_array($id, $own) ? ' · own template' : '' }}</option>@endforeach

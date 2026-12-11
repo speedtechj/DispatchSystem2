@@ -278,6 +278,43 @@ abstract class BoxPhotosPage extends Page
             });
     }
 
+    /** Part 78 (board 117): ＋ Add photo from the office (the phone hung, or taken with another camera). */
+    public function addPhotoAction(): Action
+    {
+        return Action::make('addPhoto')->label('＋ Add photo')->color('warning')
+            ->visible(fn () => \Filament\Facades\Filament::getCurrentPanel()?->getId() !== 'company')
+            ->modalHeading('Add photos to a box')->modalSubmitActionLabel('Save photos')->modalWidth('xl')
+            ->fillForm(fn () => ['invoice' => trim($this->q), 'step' => 'unload', 'condition' => 'good'])
+            ->schema([
+                TextInput::make('invoice')->label('Invoice')->required()->maxLength(40),
+                \Filament\Forms\Components\Select::make('step')->label('Step')->options(collect(BoxPhoto::SHORT)->except('chat')->all())->required()->native(false),
+                ToggleButtons::make('condition')->label('Condition')->options(BoxPhoto::CONDITIONS)->inline()->required(),
+                \Filament\Forms\Components\FileUpload::make('photos')->label('Photos')->image()->multiple()->maxFiles(10)->maxSize(12288)->storeFiles(false)->required(),
+                TextInput::make('note')->label('Note')->placeholder('e.g. taken with another phone')->maxLength(200),
+            ])
+            ->action(function (array $data): void {
+                $code = \App\Support\InvoiceLookup::normalize((string) $data['invoice']);
+                $inv = Invoice::query()->where('invoice', $code)->latest('id')->first();
+                if (! $inv) {
+                    Notification::make()->title('No box '.$code)->body('Check the invoice number.')->danger()->send();
+
+                    return;
+                }
+                $user = Auth::user();
+                $ctx = ['container_id' => $inv->container_id, 'warehouse_id' => $user?->warehouse_id ?? $inv->warehouse_id];
+                $note = trim(($data['note'] ? $data['note'].' · ' : '').'added later from the office');
+                $n = 0;
+                foreach ((array) ($data['photos'] ?? []) as $file) {
+                    if ($file instanceof \Illuminate\Http\UploadedFile) {
+                        \App\Support\Photos\BoxPhotos::store($file, (string) $data['step'], $inv, $ctx, $user, (string) $data['condition'], $note);
+                        $n++;
+                    }
+                }
+                Notification::make()->title($n.' '.\Illuminate\Support\Str::plural('photo', $n).' added to box '.$inv->invoice)->success()->send();
+                $this->searchFor($inv->invoice);
+            });
+    }
+
     public function deleteAction(): Action
     {
         return Action::make('delete')

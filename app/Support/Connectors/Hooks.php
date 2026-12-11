@@ -30,6 +30,7 @@ class Hooks
         Whtripinvoice::saved(fn (Whtripinvoice $w) => static::safe(fn () => static::transferSaved($w)));
         Tripinvoice::saved(fn (Tripinvoice $t) => static::safe(fn () => static::tripBoxSaved($t)));
         Tripinvoice::deleted(fn (Tripinvoice $t) => static::safe(fn () => Recorder::cancelWaiting('load:'.$t->id)));
+        Whtripinvoice::deleted(fn (Whtripinvoice $w) => static::safe(fn () => Recorder::cancelWaiting('whload:'.$w->id))); // Part 77
         DeliveryAttempt::created(fn (DeliveryAttempt $a) => static::safe(fn () => static::notDelivered($a)));
         DeliveryReversal::created(fn (DeliveryReversal $r) => static::safe(fn () => static::undoDelivery($r)));
         Deliverylog::updated(function (Deliverylog $trip): void {
@@ -78,9 +79,12 @@ class Hooks
         }
     }
 
-    /** Warehouse transfer: the box was unloaded at the other warehouse. */
+    /** Warehouse transfer: loaded on the truck (Part 77), then unloaded at the other warehouse. */
     protected static function transferSaved(Whtripinvoice $w): void
     {
+        if ($w->wasChanged('is_loaded') || ($w->wasRecentlyCreated && ! $w->wasChanged() && $w->is_loaded)) {
+            static::transferLoaded($w);
+        }
         if (! $w->wasChanged('is_unloaded') || ! $w->is_unloaded) {
             return;
         }
@@ -94,6 +98,36 @@ class Hooks
             'user' => $w->user_id ? (int) $w->user_id : null, 'source' => 'transfer:'.$w->id,
             'trip' => $w->whdeliverylog?->trip_number, 'location' => $name,
         ]);
+    }
+
+    /** Part 77 (board 116): loaded on a warehouse trip → "In transit to provincial hub" (10-minute hold; taken off → nothing). */
+    protected static function transferLoaded(Whtripinvoice $w): void
+    {
+        if (! $w->is_loaded) {
+            Recorder::cancelWaiting('whload:'.$w->id);
+
+            return;
+        }
+        $inv = Invoice::query()->find($w->invoice_id);
+        if (! $inv || ! Recorder::linkIdFor($inv->location_code)) {
+            return;
+        }
+        $whId = $w->whdeliverylog?->warehouse_id ?? $w->warehouse_id;
+        $name = $whId ? Warehouse::query()->whereKey($whId)->value('name') : null;
+        Recorder::record($inv, 'ds.transfer_out', $name, [
+            'user' => $w->user_id ? (int) $w->user_id : null, 'source' => 'whload:'.$w->id,
+            'trip' => $w->whdeliverylog?->trip_number, 'location' => $name,
+        ]);
+    }
+
+    /** Part 77: a trip of this hub that another hub (own or partner) delivers: the box only goes TO that hub. */
+    public static function hubTripTarget(?Deliverylog $trip): ?Logistichub
+    {
+        if (! $trip || ! $trip->assigned_to || (int) $trip->assigned_to === (int) $trip->logistichub_id) {
+            return null;
+        }
+
+        return Logistichub::query()->find((int) $trip->assigned_to);
     }
 
     /** Load on truck (sent when the trip leaves) and Delivered. */
@@ -118,6 +152,17 @@ class Hooks
                 return;
             }
             $trip = $t->{$tripCol} ? Deliverylog::query()->find($t->{$tripCol}) : null;
+            // Part 77 (board 116): on a trip TO another hub, the box is in transit to that hub, not out for delivery
+            if ($col === 'is_loaded' && ($to = static::hubTripTarget($trip))) {
+                $ev = Recorder::record($i, $to->is_company ? 'ds.partner_out' : 'ds.transfer_out', $to->hub_name, [
+                    'source' => 'load:'.$t->id, 'trip' => $trip->trip_number, 'location' => $to->hub_name, 'state' => 'trip',
+                ]);
+                if ($ev && $ev->state === 'trip' && $trip->taken_at) {
+                    Recorder::tripLeft($trip); // the trip already left (box added on the road)
+                }
+
+                continue;
+            }
             $try = min(3, DeliveryAttempt::query()->where('invoice_id', $t->invoice_id)->count() + 1);
             $hub = $trip?->logistichub_id ? Logistichub::query()->whereKey($trip->logistichub_id)->value('hub_name') : null;
             $ev = Recorder::record($i, 'ds.load.'.$try, null, [

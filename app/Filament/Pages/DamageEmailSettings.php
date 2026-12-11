@@ -50,6 +50,12 @@ class DamageEmailSettings extends Page
     /** '' = default for all, or a consolidator id */
     public string $tplFor = '';
 
+    /** Part 78: which template: damage or unmanifested */
+    public string $tplKind = 'damage';
+
+    /** Part 78: email for unmanifested boxes too */
+    public bool $unm = true;
+
     public string $tplSubject = '';
 
     public string $tplBody = '';
@@ -73,6 +79,7 @@ class DamageEmailSettings extends Page
         $this->wait = (string) DamageEmails::wait();
         $this->cc = (string) DamageEmails::cc();
         $this->conds = DamageEmails::conditions();
+        $this->unm = DamageEmails::unmanifestedOn();
         foreach (Consolidator::query()->orderBy('company_name')->get(['id', 'email']) as $c) {
             $s = DamageEmailSetting::firstWhere('consolidator_id', $c->id);
             $this->rows[$c->id] = ['email_to' => (string) ($s?->email_to ?? $c->email ?? ''), 'auto' => (bool) ($s?->auto ?? false), 'mode' => $s?->mode ?? 'auto', 'writer' => $s?->writer ?? 'template'];
@@ -92,6 +99,7 @@ class DamageEmailSettings extends Page
         }], 'conds' => 'array|min:1']);
         AppSetting::put('damage_email.wait', (int) $this->wait);
         AppSetting::put('damage_email.cc', trim($this->cc) ?: null);
+        AppSetting::put('damage_email.unmanifested', $this->unm ? 1 : 0);
         AppSetting::put('damage_email.conditions', json_encode(array_values(array_intersect(array_keys(DamageEmails::CONDITIONS), $this->conds))));
         Notification::make()->title('Saved')->success()->send();
     }
@@ -128,8 +136,8 @@ class DamageEmailSettings extends Page
     public function loadTemplate(): void
     {
         $cid = $this->tplFor !== '' ? (int) $this->tplFor : null;
-        $own = DamageEmailTemplate::query()->when($cid, fn ($q) => $q->where('consolidator_id', $cid), fn ($q) => $q->whereNull('consolidator_id'))->first();
-        $t = $own ?? (object) DamageEmails::template(null);
+        $own = $this->tplQuery($cid)->first();
+        $t = $own ?? (object) DamageEmails::template(null, $this->tplKind);
         $this->tplSubject = (string) $t->subject;
         $this->tplBody = (string) $t->body;
         $this->resetErrorBag();
@@ -138,6 +146,19 @@ class DamageEmailSettings extends Page
     public function updatedTplFor(): void
     {
         $this->loadTemplate();
+    }
+
+    public function updatedTplKind(): void
+    {
+        $this->tplKind = $this->tplKind === 'unmanifested' ? 'unmanifested' : 'damage';
+        $this->showPreview = false;
+        $this->loadTemplate();
+    }
+
+    protected function tplQuery(?int $cid)
+    {
+        return DamageEmailTemplate::query()->when(DamageEmails::kinds(), fn ($q) => $q->where('kind', $this->tplKind))
+            ->when($cid, fn ($q) => $q->where('consolidator_id', $cid), fn ($q) => $q->whereNull('consolidator_id'));
     }
 
     public function addPlaceholder(string $p): void
@@ -151,14 +172,14 @@ class DamageEmailSettings extends Page
     {
         $this->validate(['tplSubject' => 'required|max:250', 'tplBody' => 'required|max:5000'], [], ['tplSubject' => 'subject', 'tplBody' => 'message']);
         $cid = $this->tplFor !== '' ? (int) $this->tplFor : null;
-        DamageEmailTemplate::updateOrCreate(['consolidator_id' => $cid], ['subject' => $this->tplSubject, 'body' => $this->tplBody]);
+        DamageEmailTemplate::updateOrCreate(['consolidator_id' => $cid] + (DamageEmails::kinds() ? ['kind' => $this->tplKind] : []), ['subject' => $this->tplSubject, 'body' => $this->tplBody]);
         Notification::make()->title('Template saved'.($cid ? ' for '.Consolidator::whereKey($cid)->value('company_name') : ''))->success()->send();
     }
 
     public function resetTemplate(): void
     {
         $cid = $this->tplFor !== '' ? (int) $this->tplFor : null;
-        DamageEmailTemplate::query()->when($cid, fn ($q) => $q->where('consolidator_id', $cid), fn ($q) => $q->whereNull('consolidator_id'))->delete();
+        $this->tplQuery($cid)->delete();
         $this->loadTemplate();
         Notification::make()->title($cid ? 'This consolidator uses the default template again' : 'Back to the default text')->success()->send();
     }
@@ -166,6 +187,15 @@ class DamageEmailSettings extends Page
     /** @return array{subject: string, body: string, photos: array}|null */
     public function preview(): ?array
     {
+        if ($this->tplKind === 'unmanifested') {
+            $u = \App\Models\Unmanifested::query()->latest('id')->first();
+            if (! $u) {
+                return null;
+            }
+            $f = DamageEmails::unmFacts($u);
+
+            return ['subject' => DamageEmails::fill($this->tplSubject, $f), 'body' => DamageEmails::fill($this->tplBody, $f), 'photos' => DamageEmails::unmPhotos($u), 'invoice' => $u->invoice];
+        }
         $issue = $this->previewIssue ? Invoiceissue::find($this->previewIssue) : null;
         if (! $issue) {
             return null;
@@ -203,7 +233,7 @@ class DamageEmailSettings extends Page
             'names' => $names, 'list' => $list, 'conditions' => DamageEmails::CONDITIONS, 'placeholders' => DamageEmails::PLACEHOLDERS,
             'aiOn' => Ai::switchedOn('issues'), 'mailMode' => MailSettings::mode(), 'mailOk' => MailSettings::status()['ok'],
             'preview' => $this->showPreview ? $this->preview() : null,
-            'own' => DamageEmailTemplate::whereNotNull('consolidator_id')->pluck('consolidator_id')->all(),
+            'own' => DamageEmailTemplate::whereNotNull('consolidator_id')->when(DamageEmails::kinds(), fn ($q) => $q->where('kind', $this->tplKind))->pluck('consolidator_id')->all(),
         ];
     }
 }

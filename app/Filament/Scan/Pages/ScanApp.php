@@ -64,6 +64,20 @@ class ScanApp extends Page
     #[Locked]
     public ?string $missing = null;
 
+    /** Part 78 (board 117): an already verified box scanned again in Unload: take the photo now (added later). */
+    public bool $addPhoto = false;
+
+    /** Part 78: Record as unmanifested with the big camera */
+    public bool $unmOpen = false;
+
+    public array $unmPhotos = [];
+
+    public $unmShot = null;
+
+    public string $unmNote = '';
+
+    public ?string $unmDone = null;
+
     /** Boxes returned on this screen (Return boxes counts them as it goes). */
     #[Locked]
     public int $returned = 0;
@@ -583,7 +597,7 @@ class ScanApp extends Page
 
     protected function clearResult(): void
     {
-        $this->reset('status', 'message', 'invoiceId', 'missing', 'condition', 'note', 'boxPhoto', 'early', 'spot', 'route', 'setInfo', 'wrongHub', 'bypass', 'hubTrip', 'pickResult', 'which', 'needPhoto', 'labelOpen', 'labelSent', 'holdOpen', 'holdPhotos');
+        $this->reset('status', 'message', 'invoiceId', 'missing', 'condition', 'note', 'boxPhoto', 'early', 'spot', 'route', 'setInfo', 'wrongHub', 'bypass', 'hubTrip', 'pickResult', 'which', 'needPhoto', 'labelOpen', 'labelSent', 'holdOpen', 'holdPhotos', 'addPhoto', 'unmOpen', 'unmPhotos', 'unmShot', 'unmNote');
     }
 
     /** Board 58: two boxes with the scanned number still to do: ['code' => …, 'options' => [id, name, place, sender]]. */
@@ -830,6 +844,7 @@ class ScanApp extends Page
         session()->forget('filament.notifications'); // this screen shows its own result
 
         $this->clearResult();
+        $this->unmDone = null;
         $this->status = $station->lastStatus;
         $this->message = $station->lastMessage;
         $this->invoiceId = $station->lastInvoiceId;
@@ -857,6 +872,16 @@ class ScanApp extends Page
         // Part 62: say it ("C B, Cebu", "Loaded", "Already scanned")
         if (method_exists($station, 'voiceText') && ($text = $station->voiceText())) {
             $this->dispatch('ds-voice', text: $text);
+        }
+
+        // Part 78 (board 117): already verified (the phone hung, no photo): may add a photo now, not counted again
+        if ($this->status === 'warning' && $this->mode === 'unload' && $this->invoiceId && $this->photosOn()
+            && ($v = Invoice::query()->whereKey($this->invoiceId)->first(['id', 'is_verified', 'verified_at'])) && $v->is_verified
+            && $v->verified_at && \Illuminate\Support\Carbon::parse($v->verified_at)->gte(now()->subDays(3))) {
+            $this->addPhoto = true;
+            $ok = collect(session('scan-app.photo-ok', []))->filter(fn ($x) => ($x['at'] ?? 0) > now()->subHours(2)->timestamp)->take(-40)->all();
+            $ok[$this->invoiceId] = ['mode' => $this->mode, 'choice' => $this->choice, 'at' => now()->timestamp, 'later' => true];
+            session(['scan-app.photo-ok' => $ok]);
         }
 
         if ($this->status === 'success') {
@@ -923,6 +948,7 @@ class ScanApp extends Page
 
     // ------------------------------------------------------------------ wrong box
 
+    /** Old modal kept for anyone who opens it; the phone now uses the sheet below (Part 78). */
     public function unmanifestedAction(): Action
     {
         return Action::make('unmanifested')
@@ -935,15 +961,79 @@ class ScanApp extends Page
             ])
             ->visible(fn () => filled($this->missing) && $this->mode === 'unload')
             ->action(function (array $data): void {
-                Unmanifested::create([
-                    'invoice' => $this->missing,
-                    'container_id' => $this->choice,
-                    'attachment_pic' => $data['attachment_pic'] ?? null,
-                    'remarks' => $data['remarks'] ?? null,
-                ]);
-                Notification::make()->title("Unmanifested box {$this->missing} recorded")->success()->send();
-                $this->clearResult();
+                $this->recordUnmanifested((array) ($data['attachment_pic'] ?? []), $data['remarks'] ?? null);
             });
+    }
+
+    // ------------------------------------------------------------------ Part 78 (board 117): unmanifested with the big camera
+
+    public function openUnm(): void
+    {
+        if (filled($this->missing) && $this->mode === 'unload') {
+            $this->unmOpen = true;
+            $this->unmDone = null;
+        }
+    }
+
+    public function addUnmShot(): void
+    {
+        if (! $this->unmShot) {
+            return;
+        }
+        $this->validate(['unmShot' => 'image|max:12288'], [], ['unmShot' => 'photo']);
+        if (count($this->unmPhotos) < 8) {
+            $this->unmPhotos[] = $this->unmShot;
+        }
+        $this->unmShot = null;
+        $this->resetErrorBag('unmPhotos');
+    }
+
+    public function removeUnmPhoto(int $i): void
+    {
+        unset($this->unmPhotos[$i]);
+        $this->unmPhotos = array_values($this->unmPhotos);
+    }
+
+    public function saveUnm(): void
+    {
+        if (! filled($this->missing) || $this->mode !== 'unload') {
+            return;
+        }
+        if (! $this->unmPhotos) {
+            $this->addError('unmPhotos', 'Take at least one photo (the label first).');
+
+            return;
+        }
+        $this->validate(['unmPhotos.*' => 'image|max:12288', 'unmNote' => 'nullable|string|max:500'], [], ['unmPhotos.*' => 'photo']);
+        $dir = \App\Support\Photos\Storage\PhotoFolders::dir('unmanifested');
+        $paths = [];
+        foreach ($this->unmPhotos as $f) {
+            $paths[] = $f->store($dir, 'public');
+        }
+        $this->recordUnmanifested($paths, $this->unmNote ?: null);
+    }
+
+    protected function recordUnmanifested(array $paths, ?string $note): void
+    {
+        $container = \App\Models\Container::query()->find($this->choice);
+        $row = Unmanifested::create(array_filter([
+            'invoice' => $this->missing,
+            'container_id' => $this->choice,
+            'attachment_pic' => array_values($paths) ?: null,
+            'remarks' => $note,
+            'consolidator_id' => \Illuminate\Support\Facades\Schema::hasColumn('unmanifesteds', 'consolidator_id') ? ($container?->consolidator_id ?: null) : null,
+            'user_id' => \Illuminate\Support\Facades\Schema::hasColumn('unmanifesteds', 'user_id') ? Auth::id() : null,
+        ], fn ($v) => $v !== null));
+        $mail = null;
+        try {
+            $mail = \App\Support\Mail\DamageEmails::queueUnmanifested($row);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+        $done = "✓ Unmanifested {$this->missing} recorded · ".count($paths).' '.\Illuminate\Support\Str::plural('photo', count($paths));
+        $this->clearResult();
+        $this->unmDone = $done.'|'.($mail ? (string) \App\Support\Mail\DamageEmails::pendingLine($mail) : '');
+        Notification::make()->title($done)->success()->send();
     }
 
     // ------------------------------------------------------------------ view
@@ -1038,7 +1128,7 @@ class ScanApp extends Page
             'pickGroups' => $pickGroups ?? [],
             'boxSize' => $box && BoxSizes::on() ? ['name' => BoxSizes::nameOfType($box->boxtype), 'space' => BoxSizes::spaceOf($box->boxtype)] : null,
             'conditions' => BoxPhoto::CONDITIONS,
-            'shots' => $this->status === 'success' ? $this->shots() : collect(),
+            'shots' => $this->status === 'success' || $this->addPhoto ? $this->shots() : collect(),
             ...$this->aiPhotoFlag(),
         ];
     }

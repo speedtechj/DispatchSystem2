@@ -6912,3 +6912,11 @@ html[data-app-theme="light"] .ds-sa__scan .ds-sa__sheet { --sa-text: #0e2433; --
 /* Part 75: Scan app · the damage email line */
 .ds-snap__mail { margin: 6px 0 0; padding: 10px 12px; border-radius: 12px; background: #eef5fb; color: #0e2433; font-weight: 700; font-size: .9rem; }
 .ds-snap__mail small { display: block; font-weight: 500; color: #5b6b78; }
+
+/* Part 78 (board 117): Add photo to a verified box · unmanifested sheet */
+.ds-sa__sheet.is-warn { border-top: 4px solid #f6be00; }
+.ds-sa__mark.is-warn { background: #fff4c6; color: #7a5a00; font-weight: 900; display: grid; place-items: center; }
+.ds-ap__note { margin: 4px 0 6px; padding: 10px 12px; border-radius: 12px; background: #f7f9fa; color: #5b6b78; font-size: .85rem; }
+.ds-um textarea { width: 100%; border: 1px solid #dde3e8; border-radius: 12px; padding: 8px 10px; font-size: .9rem; }
+.ds-um__done { margin: 10px 14px; padding: 12px 14px; border-radius: 14px; background: #e8f6ef; color: #0e2433; }
+.ds-um__done b { color: #1f8a5b; }
