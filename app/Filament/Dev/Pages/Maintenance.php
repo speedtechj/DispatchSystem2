@@ -18,6 +18,110 @@ use Illuminate\Support\Facades\Schema;
 class Maintenance extends Page
 {
     use DevOnly;
+    use \Livewire\WithFileUploads;
+
+    /** Part 83 (board 119): Fix columns from manifest. */
+    public string $fixSearch = '';
+
+    public ?int $fixContainer = null;
+
+    public $fixFile = null;
+
+    public ?string $fixPath = null;
+
+    public ?string $fixName = null;
+
+    /** @var list<string> */
+    public array $fixHeaders = [];
+
+    public $fixInvoiceCol = null;
+
+    public $fixReceiverCol = null;
+
+    /** @var array<string, ?int> */
+    public array $fixMap = [];
+
+    /** @var array<string, bool> */
+    public array $fixOn = [];
+
+    public ?array $fixPlan = null;
+
+    public bool $fixOnlyChanges = false;
+
+    public ?array $fixDone = null;
+
+    public function pickFixContainer(int $id): void
+    {
+        $this->fixContainer = $id;
+        $this->fixPlan = null;
+        $this->fixDone = null;
+    }
+
+    public function updatedFixFile(): void
+    {
+        $this->validate(['fixFile' => 'required|file|max:20480']);
+        $ext = strtolower($this->fixFile->getClientOriginalExtension());
+        try {
+            $this->fixName = $this->fixFile->getClientOriginalName();
+            $this->fixPath = $this->fixFile->storeAs('fix-columns', now()->format('YmdHis').'-'.\Illuminate\Support\Str::random(6).'.'.$ext, 'local');
+            $read = \App\Support\Manifest\FixColumns::read(\Illuminate\Support\Facades\Storage::disk('local')->path($this->fixPath), $ext);
+        } catch (\Throwable $e) {
+            $this->fixPath = null;
+            Notification::make()->title('Could not read the file')->body($e->getMessage())->danger()->send();
+
+            return;
+        }
+        $this->fixHeaders = $read['headers'];
+        $g = \App\Support\Manifest\FixColumns::guess($read['headers']);
+        $this->fixInvoiceCol = $g['invoice'];
+        $this->fixReceiverCol = $g['receiver_name'];
+        foreach (array_keys(\App\Support\Manifest\FixColumns::FIELDS) as $f) {
+            $this->fixMap[$f] = $g[$f] ?? null;
+            $this->fixOn[$f] = in_array($f, \App\Support\Manifest\FixColumns::DEFAULT_ON, true);
+        }
+        $this->fixPlan = null;
+        $this->fixDone = null;
+        $this->fixFile = null;
+    }
+
+    /** @return array{0: ?\App\Models\Container, 1: array} */
+    protected function fixBuild(): array
+    {
+        $c = $this->fixContainer ? \App\Models\Container::find($this->fixContainer) : null;
+        $map = collect($this->fixOn)->filter()->keys()->mapWithKeys(fn ($f) => [$f => $this->fixMap[$f] ?? null])->filter(fn ($v) => $v !== null && $v !== '')->map(fn ($v) => (int) $v)->all();
+        if (! $c || ! $this->fixPath || $this->fixInvoiceCol === null || $this->fixInvoiceCol === '' || ! $map) {
+            return [$c, []];
+        }
+        $ext = pathinfo($this->fixPath, PATHINFO_EXTENSION);
+        $rows = \App\Support\Manifest\FixColumns::read(\Illuminate\Support\Facades\Storage::disk('local')->path($this->fixPath), $ext)['rows'];
+
+        return [$c, \App\Support\Manifest\FixColumns::plan($c, $rows, (int) $this->fixInvoiceCol, $this->fixReceiverCol === null || $this->fixReceiverCol === '' ? null : (int) $this->fixReceiverCol, $map)];
+    }
+
+    public function previewFix(): void
+    {
+        [$c, $plan] = $this->fixBuild();
+        if (! $plan) {
+            Notification::make()->title('Pick the container, the file, the invoice column and at least one column to fix.')->warning()->send();
+
+            return;
+        }
+        $this->fixPlan = $plan;
+        $this->fixDone = null;
+    }
+
+    public function applyFix(): void
+    {
+        [$c, $plan] = $this->fixBuild();
+        if (! $plan || ! $this->fixPlan) {
+            return;
+        }
+        $n = \App\Support\Manifest\FixColumns::apply($c, $plan, \Illuminate\Support\Facades\Auth::user(), (string) $this->fixName);
+        $this->fixDone = ['n' => $n, 'fields' => collect($this->fixOn)->filter()->keys()->map(fn ($f) => \App\Support\Manifest\FixColumns::FIELDS[$f])->join(' and '),
+            'file' => $this->fixName, 'by' => \Illuminate\Support\Facades\Auth::user()?->first_name, 'at' => now()->format('g:i A')];
+        $this->fixPlan = null;
+        Notification::make()->title($n.' boxes fixed')->success()->send();
+    }
 
     protected string $view = 'filament.dev.maintenance';
 
@@ -95,6 +199,9 @@ class Maintenance extends Page
     protected function getViewData(): array
     {
         return [
+            'fixContainers' => \App\Models\Container::query()->when(trim($this->fixSearch) !== '', fn ($q) => $q->where('container_no', 'like', '%'.trim($this->fixSearch).'%'))
+                ->with(['consolidator:id,company_name'])->withCount('invoices')->latest('id')->take(6)->get(),
+            'fixPicked' => $this->fixContainer ? \App\Models\Container::withCount('invoices')->find($this->fixContainer) : null,
             'staleChecked' => rescue(fn () => ($v = \App\Models\AppSetting::get('dev.stale_checked')) ? \Illuminate\Support\Carbon::parse($v)->format('M j · g:i A') : null, null, false),
             'failed' => Schema::hasTable('failed_jobs') ? DB::table('failed_jobs')->count() : 0,
             'canDemo' => static::canDemo(),
