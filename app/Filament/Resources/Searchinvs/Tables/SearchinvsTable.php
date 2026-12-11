@@ -184,7 +184,7 @@ class SearchinvsTable
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-            ])->searchOnBlur()
+            ])->searchDebounce('800ms') // Part 80: was searchOnBlur, where Enter did not search
             ->persistSearchInSession()
             ->persistColumnSearchesInSession()
             ->filters([

@@ -27,7 +27,7 @@ protected static ?string $navigationLabel = 'Invoice Issue';
 
     public static function table(Table $table): Table
     {
-        return InvoiceissuesTable::configure($table)->searchOnBlur(); // Part 45: search when Enter is pressed, not on every key
+        return InvoiceissuesTable::configure($table)->searchDebounce('800ms'); // Part 80: search a moment after typing stops (on blur, Enter did not search with Livewire 4)
     }
 
     public static function getRelations(): array

@@ -150,7 +150,7 @@ class TripinvoicesRelationManager extends RelationManager
                         false => 'heroicon-o-x-circle',
                     }),
 
-            ])->searchOnBlur()
+            ])->searchDebounce('800ms') // Part 80: was searchOnBlur, where Enter did not search
             ->persistSearchInSession()
             ->persistColumnSearchesInSession()
             ->filters([
