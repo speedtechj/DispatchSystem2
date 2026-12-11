@@ -46,6 +46,17 @@ class AppServiceProvider extends ServiceProvider
         $this->app->afterResolving('mail.manager', fn () => \App\Support\Mail\MailSettings::apply());
         // Part 75 (board 112): count every email that leaves (Dev panel › Email › Usage)
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSent::class, [\App\Support\Mail\EmailUsage::class, 'sent']);
+        // Part 79: no email leaves as "Laravel": the sender name comes from Company info when the .env still has the default
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSending::class, function (\Illuminate\Mail\Events\MessageSending $e): void {
+            try {
+                $from = $e->message->getFrom();
+                if ($from && \App\Support\Branding::isDefaultName($from[0]->getName())) {
+                    $e->message->from(new \Symfony\Component\Mime\Address($from[0]->getAddress(), \App\Support\Branding::companyName()));
+                }
+            } catch (\Throwable) {
+                // never stop an email over its name
+            }
+        });
 
         // Part 60: Box history from the office and the Delivery app (scan stations write their own)
         \App\Support\Boxes\BoxEventHooks::register();

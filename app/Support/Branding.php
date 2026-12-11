@@ -30,6 +30,19 @@ class Branding
         return static::profile()?->company_name ?: config('app.name', 'Dispatch');
     }
 
+    /** Part 79: the sender name of every email. "Laravel" (the default .env) or empty means: use the name on Company info. */
+    public static function mailName(?string $name = null): string
+    {
+        $name = trim((string) ($name ?? config('mail.from.name')));
+
+        return static::isDefaultName($name) ? static::companyName() : $name;
+    }
+
+    public static function isDefaultName(?string $name): bool
+    {
+        return in_array(strtolower(trim((string) $name)), ['', 'laravel', 'example', '${app_name}'], true);
+    }
+
     public static function logoUrl(): ?string
     {
         $logo = static::profile()?->company_logo;

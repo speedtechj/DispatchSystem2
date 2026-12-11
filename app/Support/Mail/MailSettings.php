@@ -79,7 +79,7 @@ class MailSettings
             'mail.mailers.smtp.password' => $s->password,
             'mail.mailers.smtp.timeout' => 20,
             'mail.from.address' => $gmail ? $s->username : ($s->from_address ?: $s->username),
-            'mail.from.name' => $s->from_name ?: config('app.name'),
+            'mail.from.name' => \App\Support\Branding::mailName($s->from_name), // Part 79: Company info name when not set
         ]);
     }
 

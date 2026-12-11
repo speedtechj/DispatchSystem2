@@ -17,5 +17,5 @@
         <p style="color: #5b6b78">Oldest box: <b style="color: #0e2433">{{ $sum['oldest']['invoice'] }}</b> ({{ $sum['oldest']['name'] }}, {{ $sum['oldest']['place'] }}), {{ $sum['oldest']['total'] }} days since unload.</p>
     @endif
     <p><a href="{{ $url }}" style="display: inline-block; padding: 10px 16px; border-radius: 8px; background: #0e2433; color: #fff; text-decoration: none; font-weight: bold">Open Box aging</a></p>
-    <p style="font-size: 12px; color: #8a99a5">{{ config('app.name') }} · you get this because Box aging emails are on in Admin → Settings → Aging limits.</p>
+    <p style="font-size: 12px; color: #8a99a5">{{ \App\Support\Branding::companyName() }} · you get this because Box aging emails are on in Admin → Settings → Aging limits.</p>
 </div>

@@ -157,7 +157,7 @@ class DamageEmails
             '{photos}' => $n ? $n.' '.Str::plural('photo', $n).' attached' : 'No photo',
             '{details}' => collect(['Note' => $u->remarks, 'Scanned by' => $taken])->filter()->map(fn ($v, $k) => str_pad($k, 10).': '.$v)->join("\n"),
             '{consolidator}' => $cid ? (string) Consolidator::whereKey($cid)->value('company_name') : 'the',
-            '{company}' => (string) config('mail.from.name', config('app.name')),
+            '{company}' => \App\Support\Branding::mailName(), // Part 79
         ];
     }
 
@@ -304,7 +304,7 @@ class DamageEmails
             '{details}' => collect(['Receiver' => $receiver, 'Condition' => $cond.($p?->note ? ' · “'.$p->note.'”' : ''), 'Taken by' => $taken, 'Step' => $step])
                 ->filter()->map(fn ($v, $k) => str_pad($k, 10).': '.$v)->join("\n"),
             '{consolidator}' => $cid ? (string) Consolidator::whereKey($cid)->value('company_name') : 'the',
-            '{company}' => (string) config('mail.from.name', config('app.name')),
+            '{company}' => \App\Support\Branding::mailName(), // Part 79
         ];
     }
 

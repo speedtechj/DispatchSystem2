@@ -79,7 +79,7 @@ class Email extends Page
         $this->encryption = (string) ($s?->encryption ?: 'tls');
         $this->username = (string) ($s?->username ?? '');
         $this->from_address = (string) ($s?->from_address ?? '');
-        $this->from_name = (string) ($s?->from_name ?: config('app.name'));
+        $this->from_name = \App\Support\Branding::mailName($s?->from_name); // Part 79
         $this->password = '';
         $this->changePassword = blank($s?->password);
     }

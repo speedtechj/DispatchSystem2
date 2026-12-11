@@ -13,6 +13,6 @@
         @endforeach
     </table>
     @if ($senderName)
-        <p style="margin-top: 16px">— {{ $senderName }}, {{ config('app.name') }}</p>
+        <p style="margin-top: 16px">— {{ $senderName }}, {{ \App\Support\Branding::companyName() }}</p>
     @endif
 </div>
