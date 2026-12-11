@@ -112,6 +112,7 @@ class Menu
             'Pages\\SmsSettings' => ['Settings · messages & AI', null, 1],
             'Pages\\SmsLog' => ['Settings · messages & AI', null, 2],
             'Pages\\AiSettings' => ['Settings · messages & AI', 'AI settings', 3],
+            'Pages\\DamageEmailSettings' => ['Settings · messages & AI', 'Damage emails', 3],
             'Pages\\ChatSettings' => ['Settings · messages & AI', 'Chat', 5],
             'Pages\\Chats' => ['Trips & delivery', 'Chats', 9],
             'Pages\\AddressAi' => ['Settings · messages & AI', null, 4],

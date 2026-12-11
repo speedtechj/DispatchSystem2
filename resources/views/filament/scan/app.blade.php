@@ -562,6 +562,10 @@
                         <span class="hidden" x-data x-on:ds-photo-issue.window="$wire.$refresh()"></span>
                             @if (\App\Support\Boxes\DamageIssues::ready() && ($madeIssue = \App\Models\Invoiceissue::where('invoice_id', $box->id)->where('source', 'like', 'scan:%')->where('created_at', '>=', now()->subDay())->latest('id')->first()))
                                 <p class="ds-snap__issue">→ Invoice issue made · {{ $madeIssue->boxissue?->issue_type ?? 'issue' }} · the office is told</p>
+                                {{-- Part 75 (board 112): the damage email to the consolidator --}}
+                                @if ($mailLine = \App\Support\Mail\DamageEmails::pendingFor($box->id))
+                                    <p class="ds-snap__mail">{{ $mailLine }}<small>Photos you add now go in the same email.</small></p>
+                                @endif
                             @endif
                     @endif
                     <button type="button" @class(['ds-sa__primary', 'is-light' => $this->photosOn() && ! $needPhoto]) wire:click="dismiss">{{ $needPhoto ? 'Take a photo first' : 'Scan next box' }}</button>

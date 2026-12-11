@@ -67,6 +67,7 @@ class DamageIssues
         if ($issue) { // the same box and kind again: the photo is added, no second issue
             $issue->attachment_pic = array_values(array_filter(array_merge((array) $issue->attachment_pic, [$copy])));
             $issue->save();
+            static::email($issue, $p);
 
             return $issue;
         }
@@ -84,8 +85,19 @@ class DamageIssues
             'source' => 'scan:'.$p->step,
         ]);
         static::tellOffice($issue, $step, $by);
+        static::email($issue, $p);
 
         return $issue;
+    }
+
+    /** Part 75 (board 112): the damage email to the consolidator, after a short wait. */
+    protected static function email(Invoiceissue $issue, BoxPhoto $p): void
+    {
+        try {
+            \App\Support\Mail\DamageEmails::queue($issue, $p);
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     /** The photo goes with the issue (the issue files live on the public disk). */

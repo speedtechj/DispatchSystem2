@@ -37,6 +37,7 @@ class InvoiceissuesTable
                 TextColumn::make('boxissue.issue_type')
                     ->numeric()
                     ->sortable(),
+                \App\Filament\Shared\Mail\DamageEmailActions::column(), // Part 75
                 TextColumn::make('source')
                     ->label('From')
                     ->placeholder('—')
@@ -74,6 +75,7 @@ class InvoiceissuesTable
                     ->query(fn ($query) => $query->where('invoiceissues.source', 'like', 'scan:%')),
             ])
             ->recordActions([
+                ...\App\Filament\Shared\Mail\DamageEmailActions::actions(), // Part 75: Send now · Cancel · Review & send · Try again
                 IssueHelperAction::make(),
                 EditAction::make(),
                 DeleteAction::make(),

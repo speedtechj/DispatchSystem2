@@ -100,6 +100,54 @@
             </table>
         @endif
     </section>
+    {{-- Part 75 (board 112): Usage --}}
+    @php
+        $u = $usage; $pct = min(100, round($u['today'] / max(1, $u['limit']) * 100));
+        $barColor = $pct >= 96 ? '#c0392b' : ($pct >= 80 ? '#f6be00' : '#1f8a5b');
+        $mx = max(1, max($u['days'] ?: [0]));
+        $kindColor = ['damage' => '#c0392b', 'issue' => '#2f6fb0', 'ai' => '#7a5aa8', 'test' => '#9fb3c2', 'reset' => '#5b6b78', 'other' => '#cfd7dd'];
+    @endphp
+    <section class="{{ $card }} flex flex-col gap-4">
+        <b class="text-[17px]">Usage</b>
+        <div class="grid gap-3 md:grid-cols-3">
+            <div class="rounded-xl bg-slate-50 p-4 dark:bg-white/5"><small class="text-slate-500">Today</small><div class="text-[30px] font-black leading-tight">{{ $u['today'] }} <span class="text-[16px] text-slate-500">/ {{ $u['limit'] }}</span></div>
+                <div class="h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10"><span class="block h-full" style="width: {{ max(1, $pct) }}%; background: {{ $barColor }}"></span></div>
+                <div class="mt-1.5 flex items-center gap-2 text-[12.5px] text-slate-500">Daily limit <input type="number" wire:model="dailyLimit" class="w-20 rounded-lg border border-slate-200 px-2 py-0.5 dark:border-white/10 dark:bg-white/5"><button type="button" wire:click="saveLimit" class="font-bold text-[#2f6fb0]">Save</button><span>· Gmail ≈ 500</span></div></div>
+            <div class="rounded-xl bg-slate-50 p-4 dark:bg-white/5"><small class="text-slate-500">This month</small><div class="text-[30px] font-black leading-tight">{{ $u['month'] }}</div><small class="font-extrabold text-emerald-700">✓ {{ $u['monthOk'] }} sent</small> · <small class="font-extrabold text-red-700">✗ {{ $u['monthFail'] }} failed</small></div>
+            <div class="rounded-xl bg-slate-50 p-4 dark:bg-white/5"><small class="text-slate-500">Damage emails waiting</small><div class="text-[30px] font-black leading-tight">{{ $u['waiting'] }}</div><small class="text-slate-500">{{ $u['next'] ? 'Next sends '.\Illuminate\Support\Carbon::parse($u['next'])->format('g:i A') : 'None waiting' }}</small></div>
+        </div>
+        <div class="grid gap-6 lg:grid-cols-[auto_1fr_1fr]">
+            <div><small class="text-slate-500">Last 30 days</small>
+                <div class="flex h-[110px] items-end gap-[4px]">@foreach ($u['days'] as $d => $n)<span title="{{ \Illuminate\Support\Carbon::parse($d)->format('M j') }} · {{ $n }}" class="w-[11px] rounded-t" style="height: {{ max(2, round($n / $mx * 110)) }}px; background: {{ $loop->last ? '#f6be00' : '#9fb3c2' }}"></span>@endforeach</div>
+                <small class="text-slate-500">{{ \Illuminate\Support\Carbon::parse(array_key_first($u['days']) ?? now())->format('M j') }} → today</small></div>
+            <div class="flex flex-col gap-1.5 text-[14px]"><b>By kind · this month</b>
+                @forelse ($u['kinds'] as $k => $n)<div class="flex items-center gap-2"><span class="h-3 w-3 rounded" style="background: {{ $kindColor[$k] ?? '#cfd7dd' }}"></span><span class="flex-1">{{ $kinds[$k] ?? $k }}</span><b>{{ $n }}</b></div>@empty<small class="text-slate-500">No email sent yet this month.</small>@endforelse</div>
+            <div class="flex flex-col gap-1.5 text-[14px]"><b>By consolidator · this month</b>
+                @forelse ($u['cons'] as $name => $n)<div class="flex justify-between"><span>{{ $name }}</span><b>{{ $n }}</b></div>@empty<small class="text-slate-500">None yet.</small>@endforelse</div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <input type="search" wire:model.live.debounce.300ms="logSearch" class="{{ $field }} max-w-[520px] flex-1" placeholder="🔎 Search invoice, email or subject">
+            <button type="button" wire:click="$set('failedOnly', false)" @class(['rounded-full px-3 py-1 text-[12.5px] font-extrabold', 'bg-[#0e2433] text-white' => ! $failedOnly, 'bg-slate-100 dark:bg-white/10' => $failedOnly])>All</button>
+            <button type="button" wire:click="$set('failedOnly', true)" @class(['rounded-full px-3 py-1 text-[12.5px] font-extrabold', 'bg-red-700 text-white' => $failedOnly, 'bg-red-50 text-red-700' => ! $failedOnly])>✗ Failed only</button>
+        </div>
+        @if ($logs->isNotEmpty())
+            <table class="w-full text-[13.5px]">
+                <tr class="text-left text-slate-500"><th class="p-2">When</th><th class="p-2">Kind</th><th class="p-2">To</th><th class="p-2">Box</th><th class="p-2">Result</th></tr>
+                @foreach ($logs as $l)
+                    <tr class="border-t border-slate-100 dark:border-white/10">
+                        <td class="p-2 whitespace-nowrap">{{ $l->created_at?->isToday() ? $l->created_at->format('g:i A') : $l->created_at?->format('M j · g:i A') }}</td>
+                        <td class="p-2">{{ preg_replace('/ emails?$/', '', $kinds[$l->kind] ?? $l->kind) }}</td>
+                        <td class="p-2">{{ $l->to }}</td>
+                        <td class="p-2">{{ $l->invoice ?: '—' }}</td>
+                        <td @class(['p-2 font-bold', 'text-emerald-700' => $l->ok, 'text-red-700' => ! $l->ok])>{{ $l->ok ? '✓ Sent'.($l->photos ? ' · '.$l->photos.' '.\Illuminate\Support\Str::plural('photo', $l->photos) : '') : '✗ '.$l->error }}</td>
+                    </tr>
+                @endforeach
+            </table>
+        @else
+            <small class="text-slate-500">No email yet{{ $failedOnly || $logSearch ? ' for this search' : '' }}.</small>
+        @endif
+        <small class="text-slate-500">Counts the emails this system sent. Emails sent by hand from the same Gmail are not counted here, but Gmail counts them in its 500 a day.</small>
+    </section>
     <p class="text-[12.5px] text-slate-500">Kept after a Database refresh. Only developers see this page. Every save and test goes in the Dev log.</p>
 </div>
 </x-filament-panels::page>

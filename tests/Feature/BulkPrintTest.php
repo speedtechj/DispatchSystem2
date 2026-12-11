@@ -26,7 +26,7 @@ beforeEach(function () {
 it('prints up to 15 receipts in one go, and refuses more', function () {
     $ids = Invoice::limit(3)->pluck('id')->join(',');
     // the PDF program is not installed here: the page explains it instead of crashing
-    $this->get('/tripinv/print?ids='.$ids)->assertStatus(503)->assertSee('wkhtmltopdf');
+    $this->get('/tripinv/print?ids='.$ids)->assertStatus(503)->assertSee('Fix for me');
     $this->get('/tripinv/print?ids='.implode(',', range(1, 16)))->assertStatus(422);
     $this->get('/tripinv/print')->assertStatus(422);
     auth()->logout();

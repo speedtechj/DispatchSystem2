@@ -49,10 +49,25 @@ class Email extends Page
 
     public string $testTo = '';
 
+    /** Part 75: Usage list */
+    public string $logSearch = '';
+
+    public bool $failedOnly = false;
+
+    public string $dailyLimit = '500';
+
     public function mount(): void
     {
         $this->fillFromSaved();
         $this->testTo = (string) (Auth::user()?->email ?? '');
+        $this->dailyLimit = (string) \App\Support\Mail\EmailUsage::limit();
+    }
+
+    public function saveLimit(): void
+    {
+        $this->validate(['dailyLimit' => 'required|integer|min:1|max:100000'], [], ['dailyLimit' => 'daily limit']);
+        \App\Models\AppSetting::put('mail.daily_limit', (int) $this->dailyLimit);
+        Notification::make()->title('Daily limit saved')->success()->send();
     }
 
     protected function fillFromSaved(): void
@@ -123,6 +138,12 @@ class Email extends Page
             'savedMode' => MailSettings::mode(),
             'tests' => MailSettings::ready() ? MailTest::latest('id')->limit(8)->get() : collect(),
             'today' => MailSettings::ready() ? MailTest::where('ok', true)->whereDate('created_at', today())->count() : 0,
+            'usage' => \App\Support\Mail\EmailUsage::summary(),
+            'kinds' => \App\Models\Mail\EmailLog::KINDS,
+            'logs' => \App\Support\Mail\EmailUsage::ready() ? \App\Models\Mail\EmailLog::query()
+                ->when($this->failedOnly, fn ($q) => $q->where('ok', false))
+                ->when(trim($this->logSearch) !== '', fn ($q) => $q->where(fn ($w) => $w->where('to', 'like', '%'.trim($this->logSearch).'%')->orWhere('invoice', 'like', '%'.trim($this->logSearch).'%')->orWhere('subject', 'like', '%'.trim($this->logSearch).'%')))
+                ->latest('id')->limit(30)->get() : collect(),
         ];
     }
 }

@@ -93,6 +93,56 @@
             <small class="pt-1 text-[12px] text-slate-500">May abiso rin sa bell ng office sa bawat on at off.</small>
         </div>
     </div>
+    {{-- Part 76 (board 113): 🖨 PDF printing --}}
+    @php
+        $pr = fn ($icon, $tone, $title, $sub) => ['icon' => $icon, 'tone' => $tone, 'title' => $title, 'sub' => $sub];
+        $rows = [];
+        if ($pdf['using']) {
+            $rows[] = $pr('✓', 'ok', 'Using '.$pdf['using'], ($pdf['copyWorks'] && $pdf['using'] === $pdf['copy'] ? 'Inside the domain · ' : '').($pdf['version'] ?? ''));
+        }
+        if ($pdf['env'] !== '' && ! $pdf['envAllowed']) {
+            $rows[] = $pr($pdf['using'] ? '!' : '✗', $pdf['using'] ? 'warn' : 'bad', '.env '.($pdf['using'] ? 'still ' : '').'says '.$pdf['env'], $pdf['using'] ? 'Not used: outside the allowed folder. Ignored safely, even after an upload from the Mac.' : 'Plesk does not let the website look outside '.str_replace(':', ', ', $pdf['basedir']).' (open_basedir). This made the 500 error.');
+        }
+        if (! $pdf['using'] && $pdf['outside']) {
+            $rows[] = $pr('✓', 'ok', 'The program works on this server', ($pdf['outsideVersion'] ?? 'wkhtmltopdf').' found in '.dirname($pdf['outside']));
+        }
+        if (! $pdf['using'] && ! $pdf['copyWorks']) {
+            $rows[] = $pr('–', 'warn', 'No copy inside the domain yet', $pdf['copy']);
+        }
+        if ($pdf['test']) {
+            $t = $pdf['test'];
+            $rows[] = $pr($t['ok'] ? '✓' : '✗', $t['ok'] ? 'ok' : 'bad', ($t['ok'] ? 'Test receipt printed' : 'Test failed').' · '.\Illuminate\Support\Carbon::createFromTimestamp($t['at'])->timezone(config('app.timezone'))->format('M j · g:i A'), $t['ok'] ? '1 page · '.number_format(($t['ms'] ?? 0) / 1000, 1).' s' : ($t['error'] ?? ''));
+        }
+        if ($pdf['last']) {
+            $l = $pdf['last'];
+            $rows[] = $pr($l['ok'] ? '✓' : '✗', $l['ok'] ? 'ok' : 'bad', ($l['ok'] ? 'Last print' : 'Last print failed').' · '.\Illuminate\Support\Carbon::createFromTimestamp($l['at'])->timezone(config('app.timezone'))->format('M j · g:i A'), ($l['n'] ?? 1).' '.\Illuminate\Support\Str::plural('receipt', $l['n'] ?? 1).($l['ok'] ? '' : ' · '.($l['error'] ?? '')));
+        }
+        if (! $pdf['using'] && ! $pdf['outside']) {
+            $rows[] = $pr('✗', 'bad', 'wkhtmltopdf is not on this server', 'Install it on the server (apt install wkhtmltopdf), then press Check again.');
+        }
+    @endphp
+    <div class="flex flex-col gap-2 rounded-2xl bg-white p-5 ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10">
+        <div class="flex items-center justify-between gap-3">
+            <b class="text-[17px]">🖨 PDF printing (delivery receipts)</b>
+            @if ($pdf['ok'])<span class="rounded-full bg-emerald-50 px-3 py-1 text-[13px] font-black text-emerald-700 dark:bg-emerald-500/10">✓ Working</span>@else<span class="rounded-full bg-red-50 px-3 py-1 text-[13px] font-black text-red-700 dark:bg-red-500/10">✗ Not working</span>@endif
+        </div>
+        @foreach ($rows as $r)
+            <div class="flex items-start gap-3 border-t border-slate-100 py-2.5 text-[14px] dark:border-white/10">
+                <b @class(['w-5 shrink-0 text-[17px]', 'text-emerald-700' => $r['tone'] === 'ok', 'text-red-700' => $r['tone'] === 'bad', 'text-amber-700' => $r['tone'] === 'warn'])>{{ $r['icon'] }}</b>
+                <span><b class="break-all">{{ $r['title'] }}</b><br><small class="text-slate-500">{{ $r['sub'] }}</small></span>
+            </div>
+        @endforeach
+        <div class="flex flex-wrap items-center gap-2.5 pt-1">
+            @if (! $pdf['using'] && $pdf['canFix'])
+                <button type="button" wire:click="fixPdf" wire:loading.attr="disabled" class="rounded-xl bg-[#f6be00] px-5 py-2.5 font-black text-[#0a1219]"><span wire:loading.remove wire:target="fixPdf">🛠 Fix for me</span><span wire:loading wire:target="fixPdf">Fixing…</span></button>
+            @endif
+            <button type="button" wire:click="testPdf" wire:loading.attr="disabled" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 font-bold dark:border-white/10 dark:bg-white/5"><span wire:loading.remove wire:target="testPdf">🧾 Print a test receipt</span><span wire:loading wire:target="testPdf">Printing…</span></button>
+            <button type="button" wire:click="recheckPdf" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 font-bold dark:border-white/10 dark:bg-white/5">↺ Check again</button>
+        </div>
+        @if (! $pdf['using'] && $pdf['canFix'])
+            <small class="text-[12.5px] text-slate-500">Fix for me: copies the program inside the domain ({{ $pdf['copy'] }}) and uses it from now on (saved in the system, not in .env). Nothing else changes.</small>
+        @endif
+    </div>
     <div class="flex flex-wrap items-center gap-3 rounded-xl bg-[#0b1620] px-4 py-3 font-mono text-[13px] text-slate-200"><span class="text-slate-400">Kung hindi mabuksan ang /dev, sa server:</span><span>php artisan system:on</span></div>
 </div>
 </x-filament-panels::page>

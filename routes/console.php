@@ -19,6 +19,13 @@ Artisan::command('photos:work {--seconds=50}', function () {
     $n && $this->info($n.' photos moved or copied.');
 })->purpose('Settings → Photo storage: go on with moves and copies (the scheduler runs it every minute)');
 
+Artisan::command('damage-emails:send', function () {
+    $n = \App\Support\Mail\DamageEmails::sendDue();
+    if ($n) {
+        $this->info($n.' damage email(s) sent');
+    }
+})->purpose('Part 75: send the damage emails whose wait is over (the scheduler runs it every minute)');
+
 Artisan::command('connectors:send {--seconds=50}', function () {
     if (! \App\Support\Connectors\Recorder::ready()) {
         return;
@@ -42,6 +49,8 @@ Schedule::command('photos:shrink')->everyTenMinutes()->withoutOverlapping()->ski
 // Part 71: proof that the cron runs, even in Test mode (Send check in Consolidator connections)
 Schedule::call(fn () => \Illuminate\Support\Facades\Cache::put('schedule.seen', time(), 3600))->everyMinute()->name('schedule-heartbeat');
 Schedule::command('connectors:send')->everyMinute()->withoutOverlapping(10)->skip(fn () => \App\Support\Dev\SystemSwitch::isOff() || \App\Support\Dev\DbRefresh::testMode());
+// Part 75 (board 112): damage emails to the consolidator whose wait is over (held in Test mode, like the statuses)
+Schedule::command('damage-emails:send')->everyMinute()->withoutOverlapping(10)->skip(fn () => \App\Support\Dev\SystemSwitch::isOff() || \App\Support\Dev\DbRefresh::testMode());
 Schedule::command('hubcounts:check')->dailyAt('09:15')->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
 
 // Part 49: the Developer panel's Health sees that the scheduler runs

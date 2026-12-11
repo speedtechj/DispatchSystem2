@@ -116,19 +116,11 @@ class InvoiceController extends Controller
     {
         $binary = \App\Support\Pdf\WkBinary::find();
 
-        // A clear message instead of a crash when the PDF program isn't found on this computer or domain.
+        // Part 76 (board 113): a clear message instead of a 500 when the PDF program can't be used here.
         if (! $binary) {
-            return response(
-                "Cannot create the PDF receipt.\n\n"
-                ."The PDF program (wkhtmltopdf) was not found. Looked in:\n  "
-                .implode("\n  ", \App\Support\Pdf\WkBinary::candidates())."\n\n"
-                ."Put wkhtmltopdf in one of these places (on Plesk: /var/www/vhosts/<your domain>/bin/wkhtmltopdf),\n"
-                ."or set its path in .env, for example:\n"
-                ."WKHTML_PDF_BINARY=/var/www/vhosts/icargoxpress.net/bin/wkhtmltopdf\n\n"
-                ."Then run: php artisan optimize:clear\n",
-                503,
-                ['Content-Type' => 'text/plain; charset=utf-8'],
-            );
+            \App\Support\Pdf\WkBinary::remember('pdf.last_print', false, ['n' => count($pages), 'error' => 'No usable PDF program']);
+
+            return static::cannotPrint();
         }
         config(['snappy.pdf.binary' => $binary]);
 
@@ -145,6 +137,31 @@ class InvoiceController extends Controller
         $pdf->setOption('load-error-handling', 'ignore');
         $pdf->setOption('load-media-error-handling', 'ignore');
 
-        return $pdf->inline($name);
+        try {
+            $out = $pdf->inline($name);
+        } catch (\Throwable $e) {
+            report($e);
+            \App\Support\Pdf\WkBinary::remember('pdf.last_print', false, ['n' => count($pages), 'error' => \Illuminate\Support\Str::limit($e->getMessage(), 200)]);
+            \App\Support\Pdf\WkBinary::forget();
+
+            return static::cannotPrint();
+        }
+        \App\Support\Pdf\WkBinary::remember('pdf.last_print', true, ['n' => count($pages)]);
+
+        return $out;
+    }
+
+    /** What the user sees when the receipt can't be made (no 500). */
+    public static function cannotPrint(): Response
+    {
+        return response(
+            '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Can’t make the PDF</title></head>'
+            .'<body style="font-family: system-ui, sans-serif; background: #f3f5f7; color: #0e2433; display: grid; place-items: center; min-height: 100vh; margin: 0">'
+            .'<div style="max-width: 520px; margin: 20px; padding: 22px 24px; border-radius: 16px; background: #fdecea; line-height: 1.6">'
+            .'<b style="font-size: 18px">Can’t make the PDF receipt right now.</b><br>The PDF program is not set up on this site. Ask a developer to open '
+            .'<b>Dev panel › System status › PDF printing</b> and press <b>Fix for me</b>.<br><small style="color: #5b6b78">Your boxes are not changed.</small></div></body></html>',
+            503,
+            ['Content-Type' => 'text/html; charset=utf-8'],
+        );
     }
 }

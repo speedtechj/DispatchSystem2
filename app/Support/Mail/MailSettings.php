@@ -142,12 +142,14 @@ class MailSettings
             }
             Mail::raw("Test email from ".config('app.name')." (Dev panel › Email).\n\nSent with: ".self::MODES[$mode]."\nTime: ".now()->format('M j, Y g:i A')."\n\nIf you can read this, email is working.", function ($m) use ($to) {
                 $m->to($to)->subject('Test email · '.config('app.name'));
+                $m->getHeaders()->addTextHeader('X-DS-Kind', 'test');
             });
             $ok = true;
             $msg = 'Sent. Look in Inbox or Spam.';
         } catch (Throwable $e) {
             $ok = false;
             $msg = static::why($e->getMessage(), $mode);
+            EmailUsage::log('test', $to, 'Test email', false, ['error' => $msg]);
         }
         $row = MailTest::create(['user_id' => $by?->getKey(), 'to' => $to, 'mode' => $mode, 'ok' => $ok, 'ms' => (int) round((microtime(true) - $t0) * 1000), 'message' => Str::limit($msg, 500)]);
         Dev::log('mail_test', ['to' => $to, 'mode' => $mode, 'ok' => $ok], $ok ? 'done' : 'failed', $by);

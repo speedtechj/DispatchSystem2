@@ -44,6 +44,8 @@ class AppServiceProvider extends ServiceProvider
 
         // Part 74 (board 111): Dev panel › Email (Gmail or another mail server), put in when mail is first used
         $this->app->afterResolving('mail.manager', fn () => \App\Support\Mail\MailSettings::apply());
+        // Part 75 (board 112): count every email that leaves (Dev panel › Email › Usage)
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSent::class, [\App\Support\Mail\EmailUsage::class, 'sent']);
 
         // Part 60: Box history from the office and the Delivery app (scan stations write their own)
         \App\Support\Boxes\BoxEventHooks::register();

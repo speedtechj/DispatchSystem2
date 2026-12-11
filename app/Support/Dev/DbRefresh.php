@@ -27,7 +27,8 @@ class DbRefresh
         'photo_settings', 'storage_buckets', 'ai_aging_limits', 'hub_areas', 'warehouse_coverages', 'ports', 'forwarders', 'forwarder_branches', 'rental_companies',
         'floor_fixes', // Part 64: Why on floor decisions, done again after the copy
         'warehouse_routes', 'warehouse_route_places', // Part 67: routes and their places (Sort to trips needs them)
-        'mail_settings', 'mail_tests']; // Part 74: Dev panel › Email, and its tests
+        'mail_settings', 'mail_tests', // Part 74: Dev panel › Email, and its tests
+        'damage_email_settings', 'damage_email_templates', 'email_logs']; // Part 75: damage email settings, templates and the email count
 
     /** Kept always, even without “Itago ang settings”: this panel's history, and the sign-ins (no one is logged out). */
     public const ALWAYS = ['dev_events', 'sessions'];
