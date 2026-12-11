@@ -59,6 +59,15 @@ class InvoicePickerTable
         ];
     }
 
+    /** Part 81 (board 118): a box on an open trip is on that trip, whatever its flag says: not offered again. */
+    public static function notOnOpenTrip(Builder $q): Builder
+    {
+        return $q->whereNotIn($q->qualifyColumn('id'), \App\Models\Tripinvoice::query()->whereNotNull('invoice_id')
+            ->where(fn ($w) => $w->where('is_delivered', false)->orWhereNull('is_delivered'))
+            ->whereIn('deliverylog_id', \App\Models\Deliverylog::query()->where('is_active', true)->select('id'))
+            ->select('invoice_id'));
+    }
+
     public static function columns(): array
     {
         return [
@@ -77,6 +86,13 @@ class InvoicePickerTable
                     ->filter()
                     ->unique()
                     ->join(', ') ?: null),
+            // Part 81: left on an old trip (yellow): Add moves it here; loaded on a closed trip: check first
+            TextColumn::make('left_on')
+                ->label('Old trip')
+                ->badge()
+                ->placeholder('')
+                ->state(fn (Invoice $record) => ($l = \App\Support\Trips\StaleTrips::leftOn($record)) && $l['why'] !== 'open' ? 'Was on trip '.$l['trip'].' · '.$l['why'] : null)
+                ->color(fn (Invoice $record) => (\App\Support\Trips\StaleTrips::leftOn($record)['move'] ?? false) ? 'warning' : 'danger'),
             TextColumn::make('flags')
                 ->label('Status')
                 ->badge()

@@ -44,7 +44,7 @@ class Routeinvoice extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(InvoicePickerTable::query()->where('is_assigned', false))
+            ->query(InvoicePickerTable::notOnOpenTrip(InvoicePickerTable::query()->where('is_assigned', false)))
             ->defaultGroup('receiver_name')
             ->groups(InvoicePickerTable::groups())
             ->searchable(InvoicePickerTable::searchable())

@@ -94,6 +94,25 @@ class WhyOnFloorWidget extends Widget
         $this->changed();
     }
 
+    /** Part 81 (board 118 C): Loaded on a closed trip › It is here · Delivered (office) · Missing. */
+    public function fixLoaded(int $id, string $action): void
+    {
+        if (! $this->mine($id) || ! in_array($action, ['here', 'delivered', 'missing'], true) || ($action === 'delivered' && ! $this->admin())) {
+            return;
+        }
+        $text = $action === 'here'
+            ? \App\Support\Trips\StaleTrips::hereFromLoaded($id, Auth::user())
+            : FloorFixes::apply($id, $action, Auth::user(), ['grp' => 'loaded', 'date' => $this->date]);
+        if ($text === null) {
+            Notification::make()->title('This does not fit the box now')->warning()->send();
+
+            return;
+        }
+        $this->done[$id] = $text;
+        Notification::make()->title($text)->success()->send();
+        $this->changed();
+    }
+
     public function undo(int $fixId): void
     {
         $f = FloorFix::find($fixId);
@@ -143,6 +162,7 @@ class WhyOnFloorWidget extends Widget
         $hist = $box ? BoxEvents::timeline($box)->reverse()->take(4)->values() : collect();
 
         return [
+            'loadedRows' => \App\Support\Trips\StaleTrips::officeRows($wid, 30), 'loadedN' => \App\Support\Trips\StaleTrips::officeCount($wid), // Part 81
             'admin' => $this->admin(), 'counts' => $counts, 'total' => array_sum($counts), 'g' => $g,
             'info' => FloorReasons::GROUPS[$g] ?? null, 'rows' => $rows, 'shown' => $rows->count(), 'more' => max(0, ($counts[$g] ?? 0) - $rows->count()),
             'row' => $sel, 'hist' => $hist, 'outN' => FloorReasons::outCount($wid), 'outRows' => $g === 'out' ? FloorReasons::outRows($wid) : collect(),

@@ -60,7 +60,11 @@ trait ResolvesOwnerTrip
 
         Notification::make()
             ->title($added === 1 ? '1 invoice added to the trip' : "{$added} invoices added to the trip")
-            ->body($skipped > 0 ? "{$skipped} skipped because they are already on a trip." : null)
+            ->body(collect([
+                ($r = \App\Services\TripAssignment::$lastReport)['moved'] ? 'Moved from old trips: '.collect($r['moved'])->map(fn ($t, $box) => $box.' (trip '.$t.')')->join(', ').'.' : null,
+                $r['check'] ? collect($r['check'])->map(fn ($t, $box) => $box.' was loaded on trip '.$t.' (closed), not delivered and not returned')->join('; ').'. Check it in Inventory › Why on floor first.' : null,
+                $skipped - count($r['check']) > 0 ? ($skipped - count($r['check'])).' skipped because they are already on a trip.' : null,
+            ])->filter()->join(' ') ?: null)
             ->color($added > 0 ? 'success' : 'warning')
             ->icon($added > 0 ? 'heroicon-o-check-circle' : 'heroicon-o-exclamation-triangle')
             ->send();

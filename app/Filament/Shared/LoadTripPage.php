@@ -71,7 +71,7 @@ abstract class LoadTripPage extends Page
 
     protected function tripOptionsQuery(): Builder
     {
-        return Deliverylog::query()
+        return \App\Support\Trips\ScanTrips::limit(Deliverylog::query(), 'delivery') // Part 81: new-system trips only
             ->with('destination:id,hub_name')
             ->where('logistichub_id', Auth::user()->logistichub_id)
             ->whereNotNull('truck_id')

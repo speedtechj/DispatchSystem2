@@ -34,9 +34,14 @@ class TripAssignment
      * @param  iterable<Invoice>  $invoices
      * @return int how many were added (invoices already on a trip are skipped)
      */
+    /** Part 81: what the last addToDeliveryTrip moved off old trips, and what needs a check (box => old trip). */
+    public static array $lastReport = ['moved' => [], 'check' => []];
+
     public function addToDeliveryTrip(Deliverylog $trip, iterable $invoices): int
     {
         $this->ensureEditable($trip);
+
+        static::$lastReport = ['moved' => [], 'check' => []];
 
         return DB::transaction(function () use ($trip, $invoices): int {
             $added = 0;
@@ -45,7 +50,17 @@ class TripAssignment
                 $alreadyOnTrip = Tripinvoice::where('invoice_id', $invoice->id)->whereHas('deliverylog')->lockForUpdate()->exists();
 
                 if ($alreadyOnTrip) {
-                    continue;
+                    // Part 81 (board 118): left on an old trip (closed and never loaded, or returned): move it here
+                    $old = \App\Support\Trips\StaleTrips::release($invoice, \Illuminate\Support\Facades\Auth::user());
+                    if ($old === null) {
+                        $left = \App\Support\Trips\StaleTrips::leftOn($invoice);
+                        if ($left && $left['why'] === 'loaded, closed') {
+                            static::$lastReport['check'][$invoice->invoice] = $left['trip'];
+                        }
+
+                        continue;
+                    }
+                    static::$lastReport['moved'][$invoice->invoice] = $old;
                 }
 
                 // Leftover rows from a deleted trip would hide the box; drop them.

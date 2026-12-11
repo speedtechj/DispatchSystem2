@@ -50,7 +50,7 @@ abstract class ReturnBoxesPage extends Page
     /** Trips of this hub that still have undelivered boxes on them (open or already closed). */
     protected function tripOptionsQuery(): Builder
     {
-        return Deliverylog::query()
+        return \App\Support\Trips\ScanTrips::limit(Deliverylog::query(), 'return') // Part 81: new-system trips only
             ->where('logistichub_id', Auth::user()->logistichub_id)
             ->whereHas(static::$atHub ? 'hubTripinvoices' : 'tripinvoices', fn (Builder $query) => $query->where('is_delivered', false))
             ->latest('id');

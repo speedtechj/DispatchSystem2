@@ -20,6 +20,26 @@
         </button>
     </div>
 
+    {{-- Part 81 (board 118 C): loaded on a trip that is closed, never delivered, not returned --}}
+    @if ($loadedN > 0)
+        <section class="ds-wf__list ds-wf__loaded">
+            <div class="ds-wf__bar"><span><b>Loaded on a closed trip · {{ $loadedN }}</b><small>Na-load, sarado na ang trip, hindi na-deliver at hindi naka-Returned. Saan talaga ang box?</small></span></div>
+            @foreach ($loadedRows as $r)
+                <div class="ds-wf__out">
+                    <b>{{ $r['code'] }}</b>
+                    <span>Trip {{ $r['trip'] }}<small>closed {{ $r['closed'] }} · {{ $r['city'] }}</small></span>
+                    <span>{{ $r['loaded'] }}<small>@if (isset($done[$r['id']]))<span class="is-done">✓ {{ $done[$r['id']] }}</span>@else load scan @endif</small></span>
+                    <span class="ds-wf__acts">
+                        <button type="button" class="is-yellow" wire:click="fixLoaded({{ $r['id'] }}, 'here')" wire:confirm="{{ $r['code'] }} is in the warehouse? It comes off trip {{ $r['trip'] }} and can go on the next trip.">It is here</button>
+                        @if ($admin)<button type="button" wire:click="fixLoaded({{ $r['id'] }}, 'delivered')" wire:confirm="{{ $r['code'] }} was delivered? It goes out of the inventory. No status is sent.">Delivered</button>@endif
+                        <button type="button" class="is-red" wire:click="fixLoaded({{ $r['id'] }}, 'missing')" wire:confirm="Open a Missing box issue for {{ $r['code'] }}?">Missing</button>
+                    </span>
+                </div>
+            @endforeach
+            @if ($loadedN > $loadedRows->count())<p class="ds-wf__empty">Showing {{ $loadedRows->count() }} of {{ $loadedN }}. Fix these and the next ones show.</p>@endif
+        </section>
+    @endif
+
     @if ($g === 'out')
         <section class="ds-wf__list">
             <div class="ds-wf__bar"><span><b>Out of inventory · {{ $outN }}</b><small>Boxes taken out from this page. Nothing was deleted: “Put back” returns a box to the inventory.</small></span></div>

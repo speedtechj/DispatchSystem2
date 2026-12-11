@@ -61,6 +61,9 @@ class AppServiceProvider extends ServiceProvider
         // Part 60: Box history from the office and the Delivery app (scan stations write their own)
         \App\Support\Boxes\BoxEventHooks::register();
 
+        // Part 81 (board 118): a transfer trip closes by itself once every box is unloaded
+        \App\Support\Trips\StaleTrips::register();
+
         // Part 62: the voice after a scan, on every panel (settings on the Voice page, mute per phone)
         \Filament\Support\Facades\FilamentView::registerRenderHook(\Filament\View\PanelsRenderHook::BODY_END, fn () => view('filament.voice.engine'));
 

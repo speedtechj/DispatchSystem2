@@ -176,7 +176,10 @@ class UserResource extends Resource
                 ViewColumn::make('person')->label('Person')->view('filament.people.user-cell')
                     ->searchable(query: fn (Builder $query, string $search) => $query->where(fn ($q) => $q
                         ->where('first_name', 'like', "%{$search}%")->orWhere('last_name', 'like', "%{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%")->orWhere('mobile_number', 'like', '%'.preg_replace('/\D/', '', $search).'%')))
+                        ->orWhere('email', 'like', "%{$search}%")
+                        // Part 82: only search the mobile when the search has digits (a name like "arbias" left '%%', which matched everyone)
+                        ->when(($digits = preg_replace('/\D/', '', $search)) !== '', fn ($w) => $w->orWhere('mobile_number', 'like', "%{$digits}%"))
+                        ->orWhereRaw(($q->getConnection()->getDriverName() === 'sqlite' ? "(coalesce(first_name, '') || ' ' || coalesce(last_name, ''))" : "concat(coalesce(first_name, ''), ' ', coalesce(last_name, ''))").' like ?', ["%{$search}%"])))
                     ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy('first_name', $direction)->orderBy('last_name', $direction)),
                 ViewColumn::make('works')->label('Works as')->view('filament.people.works-cell'),
                 TextColumn::make('where')->label('Where')->color('gray')

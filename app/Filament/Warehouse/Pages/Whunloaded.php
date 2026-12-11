@@ -25,6 +25,13 @@ class Whunloaded extends WarehouseTripScanPage
 
     protected function tripOptionsQuery(): Builder
     {
+        // Part 81: only trips with boxes still to unload here, new-system trips only
+        return \App\Support\Trips\ScanTrips::limit(Whdeliverylog::query(), 'transfer')->where('warehouse_id', Auth::user()->warehouse_id)
+            ->whereHas('whtripinvoices', fn ($w) => $w->where(fn ($n) => $n->where('is_unloaded', false)->orWhereNull('is_unloaded')));
+    }
+
+    protected function scanTripQuery(): Builder
+    {
         return Whdeliverylog::query()->where('warehouse_id', Auth::user()->warehouse_id);
     }
 }

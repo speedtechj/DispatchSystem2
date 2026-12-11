@@ -80,9 +80,9 @@ class Hubroute extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(InvoicePickerTable::query()
+            ->query(InvoicePickerTable::notOnOpenTrip(InvoicePickerTable::query()
                 ->where('warehouse_id', Auth::user()->warehouse_id)
-                ->where('is_assigned', false))
+                ->where('is_assigned', false)))
             ->defaultGroup('receiver_name')
             ->groups(InvoicePickerTable::groups())
             ->searchable(InvoicePickerTable::searchable())

@@ -31,6 +31,33 @@ class Maintenance extends Page
 
     protected static ?int $navigationSort = 4;
 
+    /** Part 81 (board 118): Clean old trips. Check first (nothing changes), then Fix. */
+    public ?array $stale = null;
+
+    public ?array $staleDone = null;
+
+    public function checkStale(): void
+    {
+        $this->stale = \App\Support\Trips\StaleTrips::check();
+        $this->staleDone = null;
+        \App\Models\AppSetting::put('dev.stale_checked', now()->toIso8601String());
+    }
+
+    public function fixStale(): void
+    {
+        if (! $this->stale) {
+            Notification::make()->title('Check old trips first.')->warning()->send();
+
+            return;
+        }
+        $this->staleDone = \App\Support\Trips\StaleTrips::fix(\Illuminate\Support\Facades\Auth::user());
+        $this->staleDone['by'] = \Illuminate\Support\Facades\Auth::user()?->first_name;
+        $this->staleDone['at'] = now()->format('g:i A');
+        $this->staleDone['office'] = $this->stale['office'] ?? 0;
+        $this->stale = null;
+        Notification::make()->title($this->staleDone['total'].' fixed')->body('Backup: '.$this->staleDone['file'])->success()->send();
+    }
+
     public function clearCache(): void
     {
         Artisan::call('optimize:clear');
@@ -68,6 +95,7 @@ class Maintenance extends Page
     protected function getViewData(): array
     {
         return [
+            'staleChecked' => rescue(fn () => ($v = \App\Models\AppSetting::get('dev.stale_checked')) ? \Illuminate\Support\Carbon::parse($v)->format('M j · g:i A') : null, null, false),
             'failed' => Schema::hasTable('failed_jobs') ? DB::table('failed_jobs')->count() : 0,
             'canDemo' => static::canDemo(),
             'devs' => Dev::ready() ? User::where('is_developer', true)->orderBy('email')->get(['id', 'email', 'first_name', 'is_active', 'updated_at']) : collect(),

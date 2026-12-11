@@ -23,8 +23,16 @@ class Whloaded extends WarehouseTripScanPage
 
     protected function tripOptionsQuery(): Builder
     {
-        return Whdeliverylog::query()
+        // Part 81: active and not done (a trip with every box unloaded is over), new-system trips only
+        return \App\Support\Trips\ScanTrips::limit(Whdeliverylog::query(), 'transfer')
             ->where('user_whid', Auth::user()->warehouse_id)
-            ->where('is_active', true);
+            ->where('is_active', true)
+            ->where(fn ($q) => $q->whereDoesntHave('whtripinvoices')
+                ->orWhereHas('whtripinvoices', fn ($w) => $w->where(fn ($n) => $n->where('is_unloaded', false)->orWhereNull('is_unloaded'))));
+    }
+
+    protected function scanTripQuery(): Builder
+    {
+        return Whdeliverylog::query()->where('user_whid', Auth::user()->warehouse_id)->where('is_active', true);
     }
 }

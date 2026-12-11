@@ -78,9 +78,15 @@ abstract class WarehouseTripScanPage extends Page
         return static::$unloading ? 'is_unloaded' : 'is_loaded';
     }
 
+    /** Part 81: the trip being scanned, even once it drops off the list (its last box was just done). */
+    protected function scanTripQuery(): Builder
+    {
+        return $this->tripOptionsQuery();
+    }
+
     protected function handleScan(string $code): void
     {
-        $trip = $this->tripOptionsQuery()->find($this->data['deliverylog_id'] ?? null);
+        $trip = $this->scanTripQuery()->find($this->data['deliverylog_id'] ?? null);
 
         if (! $trip) {
             $this->scanResult('danger', 'That trip is not available any more.');
