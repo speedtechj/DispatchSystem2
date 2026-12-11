@@ -178,7 +178,25 @@ class InvoicesRelationManager extends RelationManager
                         ->color('warning')
                         ->Icon('heroicon-o-arrow-up-on-square')
                         ->options(['container_id' => $this->getOwnerRecord()->getKey(),
-                            'warehouse_id' => $this->getOwnerRecord()->warehouse_id]),
+                            'warehouse_id' => $this->getOwnerRecord()->warehouse_id])
+                        // Part 84: the whole file is checked first; one wrong box or a wrong column and nothing is imported
+                        ->before(function (ImportAction $action, array $data): void {
+                            $stream = $action->getUploadedFileStream($data['file']);
+                            if (! $stream) {
+                                return;
+                            }
+                            $reader = \League\Csv\Reader::from($stream);
+                            if (filled($d = $action->getCsvDelimiter($reader))) {
+                                $reader->setDelimiter($d);
+                            }
+                            $reader->setHeaderOffset($action->getHeaderOffset() ?? 0);
+                            $problems = \App\Support\Manifest\ImportCheck::problems($reader->getRecords(), (array) ($data['columnMap'] ?? []));
+                            if ($problems) {
+                                \Filament\Notifications\Notification::make()->title('Not imported · fix these first')
+                                    ->body(implode("\n", array_map(fn ($p) => '• '.$p, $problems)))->danger()->persistent()->send();
+                                $action->halt();
+                            }
+                        }),
 
                     // Optional: Add any logic to be executed after importing
                 ])->size(Size::Small)

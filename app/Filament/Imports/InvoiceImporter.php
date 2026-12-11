@@ -26,40 +26,40 @@ class InvoiceImporter extends Importer
 
 //         return 3;
 //     }),
-            ImportColumn::make('invoice')
+            ImportColumn::make('invoice')->guess(['invoice', 'invoice no', 'invoice no.', 'invoice number', 'inv no', 'box no', 'box number']) // Part 84
             ->requiredMapping(),
-            ImportColumn::make('batchno')
+            ImportColumn::make('batchno')->guess(['batch no', 'batch no.', 'batch', 'batch number'])
              ->requiredMapping()
                 ->rules(['max:255']),
-            ImportColumn::make('sender_name')
+            ImportColumn::make('sender_name')->guess(['sender', 'sender name', 'shipper', 'shipper name'])
                 ->requiredMapping()
                 ->rules(['required', 'max:255']),
-            ImportColumn::make('receiver_name')
+            ImportColumn::make('receiver_name')->guess(['receiver', 'receiver name', 'consignee', 'consignee name', 'recipient'])
                 ->requiredMapping()
                 ->rules(['required', 'max:255']),
-            ImportColumn::make('receiver_address')
+            ImportColumn::make('receiver_address')->guess(['address', 'receiver address', 'street', 'consignee address'])
                 ->requiredMapping()
                 ->rules(['required', 'max:255']),
-            ImportColumn::make('receiver_province')
+            ImportColumn::make('receiver_province')->guess(['province', 'receiver province'])
                 ->requiredMapping()
                 ->rules(['required', 'max:255']),
-            ImportColumn::make('receiver_city')
+            ImportColumn::make('receiver_city')->guess(['city', 'receiver city', 'municipality', 'city/municipality', 'town'])
                 ->requiredMapping()
                 ->rules(['required', 'max:255']),
-            ImportColumn::make('receiver_barangay')
+            ImportColumn::make('receiver_barangay')->guess(['barangay', 'brgy', 'receiver barangay'])
                 ->requiredMapping()
                 ->rules(['required', 'max:255']),
-            ImportColumn::make('receiver_mobile_no')
+            ImportColumn::make('receiver_mobile_no')->guess(['mobile number', 'mobile no', 'mobile no.', 'mobile', 'cellphone', 'cell no', 'contact no', 'contact no.', 'contact number', 'phone'])
                 ->requiredMapping()
                 ->rules(['required', 'max:255']),
-            ImportColumn::make('receiver_home_no')
+            ImportColumn::make('receiver_home_no')->guess(['home number', 'home no', 'home no.', 'home phone', 'landline', 'tel no'])
                 ->requiredMapping(),
-            ImportColumn::make('boxtype')
+            ImportColumn::make('boxtype')->guess(['box type', 'boxtype', 'box_type', 'box size', 'type of box'])
                 ->requiredMapping(),
 
-            ImportColumn::make('routearea_id')
+            ImportColumn::make('routearea_id')->guess(['route id', 'route', 'route area', 'area'])
                 ->requiredMapping(),
-             ImportColumn::make('location_code')
+             ImportColumn::make('location_code')->guess(['location code', 'location'])
                 ->requiredMapping()
             //     ->rules(['required', 'max:255']),
             // ImportColumn::make('routearea')
