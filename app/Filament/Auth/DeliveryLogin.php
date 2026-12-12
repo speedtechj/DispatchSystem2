@@ -36,6 +36,10 @@ class DeliveryLogin extends BrandedLogin
 
     public ?string $quickInitials = null;
 
+    /** The driver of "Hi Carlo" (set by the server only). */
+    #[\Livewire\Attributes\Locked]
+    public ?int $quickId = null;
+
     public function panelLabel(): string
     {
         return 'Delivery';
@@ -49,11 +53,55 @@ class DeliveryLogin extends BrandedLogin
         }
         $u = $this->rememberedDriver();
         if ($u) {
-            $this->mode = 'quick';
-            $this->quickName = \App\Support\People\People::nice($u->first_name);
-            $this->quickInitials = \App\Support\People\People::initials($u);
+            $this->quick($u);
         } elseif (DriverPins::mode() === 'pin_only') {
             $this->mode = 'pin';
+        }
+        // Part 88: the last mobile number or email used on this phone is filled in
+        $who = trim((string) request()->cookie(DriverPins::WHO_COOKIE));
+        if ($who !== '') {
+            $this->fillWho($who);
+        }
+    }
+
+    protected function quick(\App\Models\User $u): void
+    {
+        $this->mode = 'quick';
+        $this->quickId = (int) $u->getKey();
+        $this->quickName = \App\Support\People\People::nice($u->first_name);
+        $this->quickInitials = \App\Support\People\People::initials($u);
+    }
+
+    protected function fillWho(string $who): void
+    {
+        $who = mb_substr($who, 0, 120);
+        $this->who = $who;
+        if (str_contains($who, '@')) {
+            $this->form->fill(['email' => $who, 'remember' => true]);
+        }
+    }
+
+    /**
+     * Part 88: the cookie was lost (cleared, or the iPhone home-screen app keeps its own): the phone's
+     * memory still has who signs in here, and the last mobile or email.
+     */
+    #[Exposed]
+    public function fromPhone(?string $token, ?string $who = null): void
+    {
+        if ($this->mode !== 'quick' && ($u = DriverPins::fromToken($token))) {
+            $this->quick($u);
+            Cookie::queue(DriverPins::COOKIE, (string) $u->getKey(), 60 * 24 * 365);
+        }
+        if ($this->who === '' && filled($who)) {
+            $this->fillWho(trim((string) $who));
+        }
+    }
+
+    protected function rememberWho(string $who, \App\Models\User $u): void
+    {
+        Cookie::queue(DriverPins::WHO_COOKIE, mb_substr(trim($who) ?: (string) $u->email, 0, 120), 60 * 24 * 365);
+        if (DriverPins::hasPin($u)) {
+            Cookie::queue(DriverPins::COOKIE, (string) $u->getKey(), 60 * 24 * 365);
         }
     }
 
@@ -82,7 +130,9 @@ class DeliveryLogin extends BrandedLogin
     public function notMe(): void
     {
         Cookie::queue(Cookie::forget(DriverPins::COOKIE));
-        $this->reset('quickName', 'quickInitials', 'pinError');
+        Cookie::queue(Cookie::forget(DriverPins::WHO_COOKIE));
+        $this->reset('quickName', 'quickInitials', 'quickId', 'pinError', 'who');
+        $this->form->fill(['remember' => true]);
         $this->mode = 'pin';
     }
 
@@ -107,8 +157,12 @@ class DeliveryLogin extends BrandedLogin
             throw ValidationException::withMessages(['data.email' => 'Use your PIN to sign in.']);
         }
         $this->stayLong();
+        $response = parent::authenticate();
+        if ($response && ($u = Filament::auth()->user())) {
+            $this->rememberWho((string) ($this->data['email'] ?? ''), $u);
+        }
 
-        return parent::authenticate();
+        return $response;
     }
 
     /** Part 87: mobile number or email (or the driver this phone remembers) and the PIN. */
@@ -123,7 +177,7 @@ class DeliveryLogin extends BrandedLogin
 
             return null;
         }
-        $who = $this->mode === 'quick' ? (string) $this->rememberedDriver()?->email : $this->who;
+        $who = $this->mode === 'quick' ? (string) ($this->quickId ? DriverPins::drivers()->find($this->quickId)?->email : '') : $this->who;
         try {
             [$user, $usedCode] = DriverPins::attempt($who, preg_replace('/\D/', '', $pin), BoxEvents::device());
         } catch (DomainException $e) {
@@ -140,6 +194,7 @@ class DeliveryLogin extends BrandedLogin
         $this->stayLong();
         Filament::auth()->login($user, true);
         session()->regenerate();
+        $this->rememberWho($this->mode === 'quick' ? (string) request()->cookie(DriverPins::WHO_COOKIE) : $this->who, $user);
         Cookie::queue(DriverPins::COOKIE, (string) $user->getKey(), 60 * 24 * 365);
         if ($usedCode) {
             session()->put('pin.must_set', true); // the office's one-time code: make a new PIN now

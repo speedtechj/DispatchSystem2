@@ -34,6 +34,28 @@ class DriverPins
 
     public const LATER_COOKIE = 'ds_pin_later';
 
+    /** Part 88: the last mobile number or email used to sign in on this phone (to fill it in). */
+    public const WHO_COOKIE = 'ds_who';
+
+    /** Part 88: a copy of "who signs in on this phone" kept in the phone's own memory (localStorage). */
+    public static function token(User $u): string
+    {
+        return \Illuminate\Support\Facades\Crypt::encryptString('pin:'.$u->getKey());
+    }
+
+    public static function fromToken(?string $token): ?User
+    {
+        try {
+            $v = $token ? \Illuminate\Support\Facades\Crypt::decryptString($token) : '';
+        } catch (\Throwable) {
+            return null;
+        }
+        $id = str_starts_with($v, 'pin:') ? (int) substr($v, 4) : 0;
+        $u = $id ? static::drivers()->find($id) : null;
+
+        return $u && static::hasPin($u) ? $u : null;
+    }
+
     protected static ?bool $ready = null;
 
     public static function ready(): bool

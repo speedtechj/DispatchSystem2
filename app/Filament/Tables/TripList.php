@@ -297,7 +297,9 @@ class TripList
             ->slideOver()
             ->modalWidth('lg')
             ->modalHeading(fn (Deliverylog $record) => 'Trip '.$record->trip_number)
-            ->modalContent(fn (Deliverylog $record, $livewire) => view('filament.trips.list.details', ['trip' => $record,
+            // Part 88 (board 122c): "Driver can't use the app?" · Allow gallery photos / Turn off, inside the panel
+            ->registerModalActions([\App\Filament\Shared\Trips\GalleryActions::allow(), \App\Filament\Shared\Trips\GalleryActions::turnOff()])
+            ->modalContent(fn (Deliverylog $record, $livewire, Action $action) => view('filament.trips.list.details', ['trip' => $record, 'action' => $action,
                 'editUrl' => method_exists($livewire, 'getResource') ? $livewire::getResource()::getUrl('edit', ['record' => $record]) : null]))
             ->modalSubmitAction(false)
             ->modalCancelActionLabel('Close');

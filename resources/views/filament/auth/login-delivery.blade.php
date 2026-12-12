@@ -1,5 +1,6 @@
 {{-- Driver sign-in: built for phones first. Part 87 (board 123): email + password, or the PIN. --}}
-<div class="ds-auth ds-auth--delivery">
+{{-- Part 88: if this browser lost its cookie, the phone's own memory still knows who signs in here --}}
+<div class="ds-auth ds-auth--delivery" x-data x-init="try { const t = localStorage.getItem('ds_pin_user'), w = localStorage.getItem('ds_who'); if ((t && {{ $mode !== 'quick' ? 'true' : 'false' }}) || (w && {{ $who === '' ? 'true' : 'false' }})) $wire.fromPhone(t, w) } catch (e) {}">
     <section class="ds-auth-delivery__top">
         <x-auth.company size="sm">
             <span class="ds-company__sub">Driver app</span>
@@ -30,7 +31,7 @@
                     <h2 class="ds-auth__title">Sign in with your PIN</h2>
                     <label class="ds-pin__who">
                         <span>Mobile number or email</span>
-                        <input type="text" wire:model="who" autocomplete="username" inputmode="email" placeholder="0917 123 4567 or name@email.com">
+                        <input type="text" wire:model="who" name="username" autocomplete="username" inputmode="email" placeholder="0917 123 4567 or name@email.com">
                     </label>
                     <small class="ds-pin__hint">6-digit PIN</small>
                 @endif
@@ -53,7 +54,7 @@
 
                 <div class="ds-pin__links">
                     @if ($mode === 'quick')
-                        <button type="button" wire:click="notMe">Not {{ $quickName }}?</button>
+                        <button type="button" x-on:click="try { localStorage.removeItem('ds_pin_user'); localStorage.removeItem('ds_who') } catch (e) {}" wire:click="notMe">Not {{ $quickName }}?</button>
                     @endif
                     @unless ($pinOnly)
                         <button type="button" wire:click="usePassword">Use email and password</button>

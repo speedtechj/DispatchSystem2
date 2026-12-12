@@ -30,6 +30,20 @@
     @if ($names = \App\Filament\Tables\TripList::cityNames($trip))
         <div class="ds-tl__cities"><b>Cities and municipalities <small>{{ count($names) }}</small></b><ul>@foreach ($names as $c)<li>{{ $c }}</li>@endforeach</ul></div>
     @endif
+    {{-- Part 88 (board 122c): the driver called: let them use gallery photos (Admin and Warehouse, on the road) --}}
+    @if (isset($action) && \App\Filament\Shared\Trips\GalleryActions::show($trip))
+        @if ($allow = \App\Support\Deliveries\GalleryPhotos::active($trip))
+            <div class="ds-galoff ds-tl__gal" role="status">
+                <span><b>🖼 Gallery photos allowed until {{ $allow->until->format('g:i A') }}</b><small>{{ \App\Support\Deliveries\GalleryPhotos::line($allow) }} · {{ \App\Support\Deliveries\GalleryPhotos::used($allow) }} delivered with gallery photos</small></span>
+                {{ $action->getModalAction('turnOffGallery') }}
+            </div>
+        @else
+            <div class="ds-tl__help">
+                <span><b>📞 Driver can’t use the app?</b><small>The app logged out or had no signal, and the photos were taken with the phone camera. Let the driver use photos from the gallery.</small></span>
+                {{ $action->getModalAction('allowGallery') }}
+            </div>
+        @endif
+    @endif
     <span class="ds-tl__btns">
         @if ($page)<x-filament::button tag="a" :href="$page::getUrl(['trip' => $trip->id])" icon="heroicon-m-arrow-top-right-on-square">Open the trip</x-filament::button>@endif
         @php($stops = collect(\Filament\Facades\Filament::getCurrentPanel()?->getPages() ?? [])->first(fn ($p) => class_basename($p) === 'TripStops'))

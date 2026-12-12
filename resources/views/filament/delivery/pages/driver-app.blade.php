@@ -61,6 +61,9 @@
 @endphp
 <x-filament-panels::page>
 <div class="ds-sa ds-dr" x-data x-on:driver-app-buzz.window="if (navigator.vibrate) navigator.vibrate($event.detail.ok ? 60 : [80, 60, 80])">
+    {{-- Part 88: the phone remembers who signs in here (and the last email or mobile), for after Sign out --}}
+    <span class="hidden" wire:ignore x-init="try { @if ($pinToken) localStorage.setItem('ds_pin_user', @js($pinToken)); @else localStorage.removeItem('ds_pin_user'); @endif @if ($pinWho !== '') localStorage.setItem('ds_who', @js($pinWho)); @endif } catch (e) {}"></span>
+
     {{-- Signal bar: drawn by driver-offline.js (shows "No signal", "waiting to send", "needs attention"). --}}
     <div id="ds-net" class="dso-net" wire:ignore aria-live="polite"></div>
 

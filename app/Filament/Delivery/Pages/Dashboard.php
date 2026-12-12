@@ -858,6 +858,9 @@ class Dashboard extends BaseDashboard
             'pinOffer' => $this->screen === 'home' && ! $this->sheet && ! $this->pinAsked && \App\Support\Auth\DriverPins::ready()
                 && ! request()->cookie(\App\Support\Auth\DriverPins::LATER_COOKIE) && ! \App\Support\Auth\DriverPins::hasPin(Auth::user()),
             'pinUrl' => \App\Support\Auth\DriverPins::ready() ? SetPin::getUrl() : null,
+            // Part 88: a copy in the phone's memory of who signs in here, for after Sign out
+            'pinToken' => \App\Support\Auth\DriverPins::ready() && \App\Support\Auth\DriverPins::hasPin(Auth::user()) ? \App\Support\Auth\DriverPins::token(Auth::user()) : null,
+            'pinWho' => (string) request()->cookie(\App\Support\Auth\DriverPins::WHO_COOKIE),
             'greeting' => (int) now()->format('G') < 12 ? 'Good morning' : ((int) now()->format('G') < 18 ? 'Good afternoon' : 'Good evening'),
         ];
     }

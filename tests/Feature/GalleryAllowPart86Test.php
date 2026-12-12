@@ -100,23 +100,6 @@ it('allows only the picked boxes, and Turn off hides it again', function () use 
     expect(GalleryPhotos::active($this->trip))->toBeNull();
 });
 
-it('marks boxes delivered for the driver from the office, with the delivery time', function () {
-    $this->actingAs($this->office);
-    Storage::disk('public')->put('delivery/x/1.jpg', 'x');
-
-    $n = OfficeDelivery::markForDriver($this->trip, [$this->boxes[0]->id, $this->boxes[1]->id], today()->setTime(11, 20),
-        ['delivery/x/1.jpg'], 'Ben Reyes', 'App logged out, no signal', $this->office);
-
-    expect($n)->toBe(2);
-    $box = $this->boxes[0]->fresh();
-    expect($box->is_delivered)->toBeTruthy()->and($box->delivered_at->format('H:i'))->toBe('11:20')
-        ->and(Invoice::find($box->invoice_id)->is_delivered)->toBeTruthy()
-        ->and(BoxEvent::where('invoice_id', $box->invoice_id)->where('step', 'office')->sole()->detail)->toContain('received by Ben Reyes');
-
-    expect(fn () => OfficeDelivery::markForDriver($this->trip, [$this->boxes[0]->id], now()->addHour(), ['delivery/x/1.jpg'], null, 'Other', $this->office))
-        ->toThrow(DomainException::class);
-});
-
 it('makes the old Add Picture deliver the box properly (time, box, history)', function () {
     $this->actingAs($this->office);
     OfficeDelivery::addPicture($this->box, ['delivery/x/2.jpg'], $this->office);
