@@ -6996,3 +6996,5 @@ html[data-app-theme="light"] .ds-pin.is-dark .ds-pin__rule { color: #7a5a00; }
 .dark .ds-cr__pinbox { background: rgb(255 255 255 / 0.05); }
 .ds-cr__pinbox small { color: #5b6b78; }
 .ds-cr__pinlog { margin: 0.35rem 0 0; padding-left: 1rem; color: #5b6b78; font-size: 0.78rem; list-style: disc; }
+/* Part 87b: a link that looks like the big button (Set a PIN): text in the middle, like the buttons */
+a.ds-sa__primary { display: flex; align-items: center; justify-content: center; text-decoration: none; flex: none; }
