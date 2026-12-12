@@ -50,10 +50,10 @@
                     @include('filament.people.crew-avatar', ['m' => $p])
                     <b>{{ $p['name'] }}</b>
                     <span><i @class(['ds-cr__pos', 'is-app' => $p['app']])>{{ $p['pos'] }}</i></span>
-                    <span>{{ $p['mobile'] }}</span>
+                    <span>{{ $p['mobile'] }}@if ($p['warn'] ?? null)<i class="ds-cr__warn">⚠ {{ $p['warn'] }}</i>@endif</span>
                     <span @class(['ds-cr__muted' => ! $p['truck']])>{{ $p['truck'] ?? ($p['active'] ? 'No truck' : '—') }}</span>
                     <span @class(['ds-us__status', 'is-off' => ! $p['active']])><i></i>{{ $p['active'] ? 'Active' : 'Turned off' }}</span>
-                    <small>{{ $p['seen'] }}</small>
+                    <small>{{ $p['seen'] }}@if ($p['pin'] ?? null)<i @class(['ds-cr__pin', 'is-'.$p['pin']['kind']])>{{ $p['pin']['text'] }}</i>@endif</small>
                 </button>
             @empty
                 <p class="ds-cr__muted" style="padding: 1rem">No crew yet. Press New crew member.</p>

@@ -182,11 +182,8 @@ class DeliveryinvsTable
                         ])
                         ->action(function (array $data, Model $record): void {
 
-                            Tripinvoice::where('id', $record->id)
-                                ->update([
-                                    'delivery_picture' => $data['delivery_picture'],
-                                    'is_delivered' => true,
-                                ]);
+                            // Part 86: through markDelivered, so the box gets its time and the Delivered status
+                            \App\Support\Deliveries\OfficeDelivery::addPicture(Tripinvoice::findOrFail($record->id), (array) $data['delivery_picture'], auth()->user());
                         }),
                 ]),
             ])

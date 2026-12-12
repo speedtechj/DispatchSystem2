@@ -104,6 +104,13 @@ class Dashboard extends BaseDashboard
     #[Locked]
     public array $photos = [];
 
+    /** Part 86: the photos (paths) that came from the gallery, while the office allows it. */
+    #[Locked]
+    public array $galleryPhotos = [];
+
+    /** Part 86: "Delivered at" (Y-m-d\\TH:i), taken from the gallery photo; the driver can change it. */
+    public ?string $deliveredAt = null;
+
     /** @var TemporaryUploadedFile|null */
     public $upload = null;
 
@@ -120,6 +127,12 @@ class Dashboard extends BaseDashboard
 
     public function mount(): void
     {
+        // Part 87: signed in with the office's one-time code: make a new PIN first
+        if (session('pin.must_set') && \App\Support\Auth\DriverPins::ready()) {
+            $this->redirect(SetPin::getUrl());
+
+            return;
+        }
         if (request()->boolean('scan')) {
             $this->screen = 'scan';
         } elseif (request()->boolean('list')) {
@@ -129,6 +142,16 @@ class Dashboard extends BaseDashboard
             $this->screen = 'home';
         }
     }
+
+    /** Part 87 (board 123 · P1b): "Not now" on "Sign in faster next time?" (asked again in 14 days). */
+    public function pinLater(): void
+    {
+        \Illuminate\Support\Facades\Cookie::queue(\App\Support\Auth\DriverPins::LATER_COOKIE, '1', 60 * 24 * 14);
+        $this->pinAsked = true;
+    }
+
+    #[Locked]
+    public bool $pinAsked = false;
 
     protected function driverTrip(): DriverTrip
     {
@@ -168,7 +191,7 @@ class Dashboard extends BaseDashboard
 
     protected function resetProof(): void
     {
-        $this->reset('condition', 'damage', 'damageNote', 'receipt', 'paperWhy', 'signName', 'signRel', 'signature', 'cantSign', 'signLat', 'signLng', 'nextOn');
+        $this->reset('condition', 'damage', 'damageNote', 'receipt', 'paperWhy', 'signName', 'signRel', 'signature', 'cantSign', 'signLat', 'signLng', 'nextOn', 'galleryPhotos', 'deliveredAt');
     }
 
     public function setCondition(string $c): void
@@ -362,6 +385,7 @@ class Dashboard extends BaseDashboard
     {
         $this->deleteUnusedPhotos();
         $this->photos = [];
+        $this->reset('galleryPhotos', 'deliveredAt');
         $this->sheet = $this->box() ? 'found' : null;
     }
 
@@ -391,9 +415,50 @@ class Dashboard extends BaseDashboard
         $this->reset('upload');
     }
 
+    /**
+     * Part 86 (board 122): a photo picked from the gallery, only while the office allows it for this box.
+     * $takenMs: when the photo was taken (read from the photo on the phone; null when it does not say).
+     */
+    public function saveGalleryPhoto(?int $takenMs = null): void
+    {
+        $box = $this->box();
+        $allow = $box && $this->sheet === 'deliver' ? \App\Support\Deliveries\GalleryPhotos::forBox($this->driverTrip()->trip, $box->id) : null;
+        if (! $allow) {
+            $this->reset('upload');
+            Notification::make()->title('Gallery photos are off')->body('Take the photo with the camera, or call the office.')->warning()->send();
+
+            return;
+        }
+        $taken = $takenMs ? \Illuminate\Support\Carbon::createFromTimestampMs($takenMs)->setTimezone(config('app.timezone')) : null;
+        if ($taken && $taken->lt(\App\Support\Deliveries\GalleryPhotos::earliest($this->driverTrip()->trip)->copy()->startOfMinute())) {
+            $this->reset('upload');
+            Notification::make()->title('Not used: this photo is from before the trip')
+                ->body('Taken '.$taken->format('M j, g:i A').'. The trip left '.\App\Support\Deliveries\GalleryPhotos::earliest($this->driverTrip()->trip)->format('M j, g:i A').'.')->warning()->send();
+
+            return;
+        }
+
+        $this->validate(['upload' => 'required|image|max:12288'], ['upload.image' => 'That file is not a photo.']);
+        $path = $this->upload->store(\App\Support\Photos\Storage\PhotoFolders::dir('delivery', $box->invoice), 'public');
+        PhotoShrinker::file('public', $path);
+        $this->photos[] = $path;
+        $this->galleryPhotos[] = $path;
+        $this->reset('upload');
+        if ($taken && $taken->lte(now()->addMinute())) {
+            $current = $this->deliveredAt ? \Illuminate\Support\Carbon::parse($this->deliveredAt) : null;
+            if (! $current || $taken->lt($current)) {
+                $this->deliveredAt = $taken->format('Y-m-d\\TH:i'); // the earliest photo
+            }
+        }
+    }
+
     public function removePhoto(int $index): void
     {
         if (isset($this->photos[$index])) {
+            $this->galleryPhotos = array_values(array_diff($this->galleryPhotos, [$this->photos[$index]]));
+            if ($this->galleryPhotos === []) {
+                $this->deliveredAt = null;
+            }
             Storage::disk('public')->delete($this->photos[$index]);
             unset($this->photos[$index]);
             $this->photos = array_values($this->photos);
@@ -434,6 +499,23 @@ class Dashboard extends BaseDashboard
 
             return;
         }
+        // Part 86: gallery photos need the office's allow and a real delivery time
+        $gallery = null;
+        $at = null;
+        if ($this->galleryPhotos !== []) {
+            $gallery = \App\Support\Deliveries\GalleryPhotos::forBox($this->driverTrip()->trip, $box->id);
+            if (! $gallery) {
+                Notification::make()->title('Gallery photos are off now')->body('Remove them and take a photo with the camera, or call the office.')->warning()->send();
+
+                return;
+            }
+            $at = $this->deliveredAt ? rescue(fn () => \Illuminate\Support\Carbon::parse($this->deliveredAt, config('app.timezone')), null, false) : null;
+            if ($bad = \App\Support\Deliveries\GalleryPhotos::badTime($at, $this->driverTrip()->trip)) {
+                Notification::make()->title($bad)->warning()->send();
+
+                return;
+            }
+        }
         $sig = null;
         if ($damaged || $this->receipt === 'phone') {
             if (! $damaged && ! $this->paperWhy) {
@@ -460,7 +542,14 @@ class Dashboard extends BaseDashboard
         if ($this->driverTrip()->trip) {
             \App\Support\TripFlow::take($this->driverTrip()->trip, Auth::user());
         }
-        app(TripAssignment::class)->markDelivered($box, $this->photos);
+        app(TripAssignment::class)->markDelivered($box, $this->photos, null, $at);
+        if ($gallery) {
+            $n = count($this->galleryPhotos);
+            \App\Support\Boxes\BoxEvents::log((int) $box->invoice_id, 'deliver', 'Gallery photo'.($gallery->allowedBy ? ' · allowed by '.\App\Support\People\People::name($gallery->allowedBy) : ''), [
+                'result' => 'info', 'code' => $box->invoice, 'ref_type' => 'gallery_allow', 'ref_id' => $gallery->id,
+                'detail' => $n.' '.str('photo')->plural($n).' from the gallery · delivered '.$at->format('M j, g:i A').' · saved '.now()->format('g:i A').' · '.$gallery->reason,
+            ]);
+        }
         if ($sig) {
             \App\Support\Deliveries\DeliveryProof::after($sig);
         }
@@ -758,7 +847,17 @@ class Dashboard extends BaseDashboard
             'relList' => \App\Models\DeliverySignature::RELATIONSHIP,
             'justLink' => $this->justReceipt ? url('/r/'.$this->justReceipt) : null,
             'photoUrls' => array_map(fn ($p) => Storage::disk('public')->url($p), $this->photos),
+            // Part 86: gallery photos only while the office allows them
+            'galleryTrip' => $galleryTrip = $has ? \App\Support\Deliveries\GalleryPhotos::active($trip->trip) : null,
+            'gallery' => $galleryTrip && $box && $this->sheet === 'deliver' && $galleryTrip->allowsBox($box->id) ? $galleryTrip : null,
+            'galleryIdx' => array_keys(array_intersect($this->photos, $this->galleryPhotos)),
+            'atMin' => \App\Support\Deliveries\GalleryPhotos::earliest($trip->trip)->format('Y-m-d\\TH:i'),
+            'atMax' => now()->format('Y-m-d\\TH:i'),
             'just' => $this->justDelivered ? $trip->boxes()->find($this->justDelivered) : null,
+            // Part 87: ask once to set a PIN (email + password stays the default)
+            'pinOffer' => $this->screen === 'home' && ! $this->sheet && ! $this->pinAsked && \App\Support\Auth\DriverPins::ready()
+                && ! request()->cookie(\App\Support\Auth\DriverPins::LATER_COOKIE) && ! \App\Support\Auth\DriverPins::hasPin(Auth::user()),
+            'pinUrl' => \App\Support\Auth\DriverPins::ready() ? SetPin::getUrl() : null,
             'greeting' => (int) now()->format('G') < 12 ? 'Good morning' : ((int) now()->format('G') < 18 ? 'Good afternoon' : 'Good evening'),
         ];
     }

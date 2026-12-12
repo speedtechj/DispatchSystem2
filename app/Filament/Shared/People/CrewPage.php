@@ -157,8 +157,63 @@ class CrewPage extends Page
                         Notification::make()->title('Password made: '.$pw)->body('Give it to them, then save. Click the eye to see it.')->success()->persistent()->send();
                     })),
                 Toggle::make('is_active')->label('Active')->helperText('Off: cannot sign in, cannot be put on a truck')->default(true),
+                ...$this->pinSchema($record),
             ]),
             Text::make(new HtmlString('<span class="ds-cr__where">📍 Added to '.e($this->hubName()).'. Only your '.(Filament::getCurrentPanel()?->getId() === 'company' ? 'hub' : 'warehouse').' sees them.</span>')),
+        ];
+    }
+
+    /** Part 87 (board 123 · O1–O3): the driver's PIN: status, the last events, Reset PIN, Unlock, Sign out of all phones. */
+    protected function pinSchema(?User $record): array
+    {
+        if (! $record || ! \App\Support\Auth\DriverPins::ready() || ! People::usesDriverApp($record->workposition)) {
+            return [];
+        }
+        $st = \App\Support\Auth\DriverPins::status($record);
+        $row = \App\Support\Auth\DriverPins::row($record);
+        $last = $row?->last_at ? 'Last PIN sign-in '.$row->last_at->format('M j g:i A').($row->last_device ? ' · '.$row->last_device : '') : null;
+        $hist = \App\Support\Auth\DriverPins::history($record)->map(fn ($l) => '<li>'.e($l).'</li>')->join('');
+        $name = People::name($record);
+        $done = function (string $title, ?string $body = null, bool $keep = false): void {
+            $n = Notification::make()->title($title)->success();
+            if ($body) {
+                $n->body($body);
+            }
+            if ($keep) {
+                $n->persistent();
+            }
+            $n->send();
+        };
+
+        return [
+            Text::make(new HtmlString('<span class="ds-cr__pinbox"><b>Driver app PIN</b> · <span class="ds-cr__pin is-'.$st['kind'].'" style="display:inline">'.e($st['text']).'</span>'
+                .($last ? '<br><small>'.e($last).'</small>' : '').($hist ? '<ul class="ds-cr__pinlog">'.$hist.'</ul>' : '').'</span>')),
+            \Filament\Schemas\Components\Actions::make([
+                Action::make('resetPin')->label('Reset PIN')->color('warning')->requiresConfirmation()
+                    ->modalHeading('Reset '.$name.'’s PIN?')
+                    ->modalDescription(\App\Support\Auth\DriverPins::mode() === 'pin_only'
+                        ? 'The PIN is removed. You get a one-time code (30 minutes) to tell the driver; with it they make a new PIN.'
+                        : 'The PIN is removed on every phone. They sign in with email and password, and the app asks them to set a new PIN.')
+                    ->visible($st['kind'] !== 'password')
+                    ->action(function () use ($record, $name, $done) {
+                        $code = \App\Support\Auth\DriverPins::reset($record, Auth::user());
+                        $code
+                            ? $done('One-time code for '.$name.': '.substr($code, 0, 3).' '.substr($code, 3), 'Tell it to them by phone. Works once, until '.now()->addMinutes(\App\Support\Auth\DriverPins::CODE_MINUTES)->format('g:i A').'.', true)
+                            : $done($name.'’s PIN was reset', 'They sign in with email and password, then set a new PIN.');
+                    }),
+                Action::make('unlockPin')->label('Unlock')->color('gray')
+                    ->visible($st['kind'] === 'locked')
+                    ->action(function () use ($record, $name, $done) {
+                        \App\Support\Auth\DriverPins::unlock($record, Auth::user());
+                        $done($name.' can try the PIN again');
+                    }),
+                Action::make('signOutPhones')->label('Sign out of all phones')->color('gray')->requiresConfirmation()
+                    ->modalDescription('For a lost phone. Every phone where '.$name.' stays signed in has to sign in again.')
+                    ->action(function () use ($record, $name, $done) {
+                        \App\Support\Auth\DriverPins::signOutEverywhere($record, Auth::user());
+                        $done($name.' is signed out of all phones');
+                    }),
+            ]),
         ];
     }
 
@@ -266,6 +321,10 @@ class CrewPage extends Page
             'pos' => $u->workposition?->position_description ?? 'Crew', 'app' => People::usesDriverApp($u->workposition), 'mobile' => $u->mobile_number,
             'pic' => $u->profile_picture ? \Illuminate\Support\Facades\Storage::disk('public')->url($u->profile_picture) : null];
         $seen = People::lastActive($people->pluck('id')->all());
+        // Part 87: the PIN of each Driver app user, and mobiles the PIN sign-in can't use
+        $pins = \App\Support\Auth\DriverPins::ready();
+        $appUsers = $people->filter(fn (User $u) => $u->is_active && People::usesDriverApp($u->workposition));
+        $warn = $pins ? \App\Support\Auth\DriverPins::mobileProblems($appUsers) : [];
 
         return [
             'hubName' => $this->hubName(),
@@ -280,7 +339,9 @@ class CrewPage extends Page
             'free' => $people->filter(fn ($u) => $u->is_active && ! isset($on[$u->id]))->map($card)->values()->all(),
             'people' => $people->map(fn (User $u) => $card($u) + ['active' => (bool) $u->is_active,
                 'truck' => isset($on[$u->id]) ? $this->trucks()->firstWhere('id', $on[$u->id])?->plate_no : null,
-                'seen' => str_ends_with((string) $u->email, '@crew.invalid') ? 'No sign-in' : People::ago($seen[$u->id] ?? null)])->all(),
+                'seen' => str_ends_with((string) $u->email, '@crew.invalid') ? 'No sign-in' : People::ago($seen[$u->id] ?? null),
+                'pin' => $pins && $appUsers->contains('id', $u->id) ? \App\Support\Auth\DriverPins::status($u) : null,
+                'warn' => $warn[$u->id] ?? null])->all(),
         ];
     }
 }

@@ -20,6 +20,8 @@ use Illuminate\Support\HtmlString;
  */
 trait EditsTrip
 {
+    use TripDeliveryActions;
+
     /** A partner hub's own trip: its boxes are the hub-loaded ones. */
     protected function isHubTrip(): bool
     {
@@ -71,7 +73,7 @@ trait EditsTrip
 
     protected function getHeaderActions(): array
     {
-        return array_values(array_filter([$this->tripPageAction(), ...$this->extraHeaderActions()]));
+        return array_values(array_filter([$this->tripPageAction(), ...$this->driverHelpActions(), ...$this->extraHeaderActions()]));
     }
 
     protected function extraHeaderActions(): array
@@ -99,6 +101,9 @@ trait EditsTrip
                 ->description('Truck, dates, going to, waybill, delivered date')
                 ->collapsible()->collapsed()->compact()
                 ->schema([$this->getFormContentComponent()]),
+            // Part 86 (board 122): gallery photos allowed for this trip (the office's bar)
+            View::make('filament.trips.gallery-bar')->viewData(fn () => ['allow' => $this->officeCanHelpDriver() ? \App\Support\Deliveries\GalleryPhotos::active($this->record) : null])
+                ->visible(fn () => $this->officeCanHelpDriver() && \App\Support\Deliveries\GalleryPhotos::active($this->record) !== null),
             View::make('filament.trips.edit-tiles')->viewData(fn () => ['tiles' => TripBoxes::tiles($this->record, $this->isHubTrip())]),
             $this->getRelationManagersContentComponent(),
         ]);

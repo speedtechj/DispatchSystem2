@@ -40,6 +40,7 @@ class Tripinvoice extends Model
             'is_loaded_hub' => 'boolean',
             'hub_assigned' => 'boolean',
             'delivered_at' => 'datetime',
+            'delivered_saved_at' => 'datetime', // Part 86
         ];
     }
 

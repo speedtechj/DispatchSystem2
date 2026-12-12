@@ -144,8 +144,8 @@ class DriverOfflineController extends Controller
                         if ($paths === []) {
                             throw new DomainException('A delivery needs at least one photo.');
                         }
-                        $service->markDelivered($box, $paths, $driver);
-                        $box->forceFill(['delivered_at' => $at])->save();
+                        // Part 86: the real time goes in with the delivery, so the Delivered status sends it too
+                        $service->markDelivered($box, $paths, $driver, $at);
                     } else {
                         $reason = FailedDeliveryReason::tryFrom((string) ($data['reason'] ?? '')) ?? FailedDeliveryReason::Other;
                         $attempt = $service->recordFailedAttempt($box, $driver, $reason, $data['note'] ?? null, $paths);

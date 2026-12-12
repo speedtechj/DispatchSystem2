@@ -1,6 +1,7 @@
 {{-- Part 50 (board 93): the avatar opens this sheet: who is signed in, Light or Dark, Help, Install, Sign out. --}}
 @php($avatarClass ??= '')
 @php($help ??= null)
+@php($pinUrl ??= null)
 <span class="ds-me" x-data="{ open: false, mode: (window.dsTheme ? window.dsTheme() : 'auto') }" x-on:ds-theme.window="mode = $event.detail">
     <button type="button" class="ds-sa__avatar {{ $avatarClass }}" x-on:click="open = true" aria-label="Menu">{{ $initials }}</button>
     <template x-teleport="body">
@@ -18,6 +19,9 @@
                 <span class="ds-me__list">
                     <button type="button" x-on:click="open = false; $dispatch('open-help'{{ $help ? ", { slug: '".$help."' }" : '' }})">Help <i>›</i></button>
                     <button type="button" x-on:click="open = false; window.dsInstallApp && window.dsInstallApp()">Install the app <i>›</i></button>
+                    @if ($pinUrl)
+                        <a href="{{ $pinUrl }}">Use a PIN <i>›</i></a> {{-- Part 87 --}}
+                    @endif
                     <form method="POST" action="{{ filament()->getLogoutUrl() }}">@csrf<button type="submit">Sign out <i>›</i></button></form>
                 </span>
             </div>

@@ -14,6 +14,41 @@
                 return;
             }
             window.dispatchEvent(new CustomEvent('ds-scanner', { detail: { release: true } })); this.\$refs.file.value = ''; this.\$refs.file.click() },
+        async when(file) { /* Part 86: when the photo was taken (EXIF), else null */
+            try {
+                const b = new DataView(await file.slice(0, 131072).arrayBuffer());
+                if (b.getUint16(0) !== 0xFFD8) return null;
+                let o = 2;
+                while (o < b.byteLength - 4) {
+                    const m = b.getUint16(o), len = b.getUint16(o + 2);
+                    if (m === 0xFFE1 && b.getUint32(o + 4) === 0x45786966) {
+                        const t = o + 10, le = b.getUint16(t) === 0x4949;
+                        const u16 = (p) => b.getUint16(t + p, le), u32 = (p) => b.getUint32(t + p, le);
+                        const ifd = (p) => { const n = u16(p), out = {}; for (let i = 0; i < n; i++) { const e = p + 2 + i * 12; out[u16(e)] = e; } return out; };
+                        const str = (e) => { const c = u32(e + 4), p = u32(e + 8); let x = ''; for (let i = 0; i < c - 1; i++) x += String.fromCharCode(b.getUint8(t + p + i)); return x; };
+                        const ifd0 = ifd(u32(4)); let x = null;
+                        if (ifd0[0x8769]) { const ex = ifd(u32(ifd0[0x8769] + 8)); if (ex[0x9003]) x = str(ex[0x9003]); }
+                        if (! x && ifd0[0x0132]) x = str(ifd0[0x0132]);
+                        const d = x && x.match(/(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d)/);
+                        return d ? new Date(+d[1], d[2] - 1, +d[3], +d[4], +d[5]).getTime() : null;
+                    }
+                    if ((m & 0xFF00) !== 0xFF00) break;
+                    o += 2 + len;
+                }
+            } catch (e) { /* no time in the photo */ }
+            return null;
+        },
+        async pick(e) { /* Part 86: photos from the gallery, only while the office allows it */
+            const files = [...e.target.files]; if (! files.length) return;
+            this.failed = false;
+            for (const file of files) {
+                this.busy = true; this.pct = 0;
+                const taken = (await this.when(file)) || file.lastModified || null;
+                const out = window.dsShrinkPhoto ? await window.dsShrinkPhoto(file) : file;
+                await new Promise(done => \$wire.upload('upload', out, () => \$wire.saveGalleryPhoto(taken).then(done), () => { this.failed = true; done() }, (ev) => { this.pct = ev.detail.progress }));
+            }
+            this.busy = false; e.target.value = '';
+        },
         async send(e) {
             const files = [...e.target.files]; if (! files.length) return;
             for (const file of files) {
@@ -45,8 +80,13 @@
                 @endif
                 @include('filament.voice.mute')
                 <button type="button" class="ds-sa__help" x-on:click="$dispatch('open-help')" aria-label="Help">?</button>
-                @include('filament.partials.app-me', ['initials' => $initials, 'name' => trim(($user?->first_name ?? '').' '.($user?->last_name ?? '')), 'place' => $trip ? 'Trip '.$trip->trip_number : 'Driver app', 'avatarClass' => 'is-green'])
+                @include('filament.partials.app-me', ['initials' => $initials, 'name' => trim(($user?->first_name ?? '').' '.($user?->last_name ?? '')), 'place' => $trip ? 'Trip '.$trip->trip_number : 'Driver app', 'avatarClass' => 'is-green', 'pinUrl' => $pinUrl])
             </header>
+
+            {{-- Part 86 (board 122): the office turned on gallery photos for this trip --}}
+            @if ($galleryTrip)
+                <div class="ds-dr__galbar" role="status"><b>Office allowed gallery photos until {{ $galleryTrip->until->format('g:i A') }}</b><small>{{ \App\Support\Deliveries\GalleryPhotos::line($galleryTrip) }}</small></div>
+            @endif
 
             {{-- Part 54: an announcement not yet read: a strip at the top of the Driver app (opens Chats) --}}
             @if ($chat && ($ann = \App\Support\Chat\Announcements::forUser($user)->first(fn ($x) => ! $x->read_at || ($x->need_ack && ! $x->acked_at))))
@@ -200,6 +240,16 @@
                     <form method="POST" action="{{ filament()->getLogoutUrl() }}">@csrf<button type="submit">Sign out</button></form>
                 </span>
             </footer>
+            {{-- Part 87 (board 123 · P1b): after signing in with email + password, ask once (not forced) --}}
+            @if ($pinOffer)
+                <div class="ds-sa__sheet" wire:key="pin-offer">
+                    <span class="ds-sa__grab"></span>
+                    <span class="ds-dr__sheethead"><strong>🔢 Sign in faster next time?</strong><span>Set a 6-digit PIN. Next time on this phone you only type your PIN, no email or password.</span></span>
+                    <a href="{{ $pinUrl }}" class="ds-sa__primary">Set a PIN</a>
+                    <button type="button" class="ds-sa__secondary" wire:click="pinLater">Not now</button>
+                    <small class="ds-pin__hint">You can also set it later: menu › Use a PIN</small>
+                </div>
+            @endif
         </section>
     @endif
 
@@ -338,18 +388,38 @@
                     @if ($otherCode)
                         <div class="ds-dr__other" role="status"><span><b>Another box read: {{ $otherCode }}</b><small>This delivery stays open.</small></span><button type="button" wire:click="openOther">Open it</button><button type="button" class="is-x" wire:click="$set('otherCode', null)" aria-label="Stay on this box">✕</button></div>
                     @endif
+                    @if ($gallery)
+                        <div class="ds-dr__galbar" role="status"><b>Gallery photos allowed until {{ $gallery->until->format('g:i A') }}</b></div>
+                    @endif
                     <div class="ds-dr__grid is-big" x-data="{{ $photoJs }}">
                         <input type="file" accept="image/*" capture="environment" x-ref="file" class="hidden" x-on:change="send($event)">
+                        @if ($gallery)
+                            <input type="file" accept="image/*" multiple x-ref="gal" class="hidden" x-on:change="pick($event)">
+                        @endif
                         @foreach ($photoUrls as $i => $url)
-                            <span class="ds-dr__proof" wire:key="ph-{{ $i }}-{{ md5($url) }}"><img src="{{ $url }}" alt="Photo {{ $i + 1 }}" x-on:click="view({{ $i }}, @js(array_values($photoUrls)))"><b>{{ $i + 1 }} / {{ count($photoUrls) }}</b><em x-on:click="view({{ $i }}, @js(array_values($photoUrls)))">⤢ Open</em><button type="button" wire:click="removePhoto({{ $i }})" aria-label="Remove photo {{ $i + 1 }}">✕</button></span>
+                            <span class="ds-dr__proof" wire:key="ph-{{ $i }}-{{ md5($url) }}"><img src="{{ $url }}" alt="Photo {{ $i + 1 }}" x-on:click="view({{ $i }}, @js(array_values($photoUrls)))"><b>{{ $i + 1 }} / {{ count($photoUrls) }}{{ in_array($i, $galleryIdx, true) ? ' · gallery' : '' }}</b><em x-on:click="view({{ $i }}, @js(array_values($photoUrls)))">⤢ Open</em><button type="button" wire:click="removePhoto({{ $i }})" aria-label="Remove photo {{ $i + 1 }}">✕</button></span>
                         @endforeach
                         <button type="button" class="ds-dr__add" x-on:click="take()" x-bind:disabled="busy">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
                             <span x-show="! busy">{{ $photoUrls ? 'Add another' : 'Take photo' }}</span>
                             <span x-show="busy" x-cloak>Saving… <span x-text="pct + '%'"></span></span>
                         </button>
+                        @if ($gallery)
+                            <button type="button" class="ds-dr__add is-gallery" x-on:click="$refs.gal.click()" x-bind:disabled="busy">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>
+                                <span>From gallery</span>
+                            </button>
+                        @endif
                         <p class="ds-sa__err" x-show="failed" x-cloak>The photo did not upload. Try again.</p>
                     </div>
+                    @if ($galleryIdx)
+                        {{-- Part 86: the real delivery time, from the gallery photo --}}
+                        <label class="ds-dr__block ds-dr__at">
+                            <span class="ds-dr__blocklabel">Delivered at</span>
+                            <input type="datetime-local" class="ds-sa__note-in" wire:model="deliveredAt" min="{{ $atMin }}" max="{{ $atMax }}" required>
+                            <small>{{ $deliveredAt ? 'From the photo. Change it if it is wrong.' : 'The photo does not say when. Set the time you delivered it.' }}</small>
+                        </label>
+                    @endif
                     {{-- Part 44 (boards 69, 70b): box condition, then the paper receipt or a signature on this phone --}}
                     @php($dmg = $condition === 'damaged')
                     @php($signing = $dmg || $receipt === 'phone')

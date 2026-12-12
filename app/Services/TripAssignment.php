@@ -220,18 +220,19 @@ class TripAssignment
      *
      * @param  array<int, string>  $pictures  stored photo paths
      */
-    public function markDelivered(Tripinvoice $tripinvoice, array $pictures, ?User $by = null): void
+    public function markDelivered(Tripinvoice $tripinvoice, array $pictures, ?User $by = null, ?\DateTimeInterface $at = null): void
     {
-        DB::transaction(function () use ($tripinvoice, $pictures, $by): void {
+        DB::transaction(function () use ($tripinvoice, $pictures, $by, $at): void {
             $alreadyDelivered = (bool) $tripinvoice->is_delivered;
 
             $tripinvoice->update([
                 'delivery_picture' => array_values($pictures),
                 'is_delivered' => true,
                 // Updating the photos later must not restart the undo window.
-                'delivered_at' => $alreadyDelivered ? $tripinvoice->delivered_at : now(),
+                // Part 86: a delivery saved later (gallery photos, the office) keeps the real delivery time.
+                'delivered_at' => $alreadyDelivered ? $tripinvoice->delivered_at : ($at ?? now()),
                 'delivered_by' => $alreadyDelivered ? $tripinvoice->delivered_by : ($by ?? Auth::user())?->getKey(),
-            ]);
+            ] + (static::hasSavedAt() && ! $alreadyDelivered ? ['delivered_saved_at' => now()] : []));
 
             Invoice::whereKey($tripinvoice->invoice_id)->update(['is_delivered' => true]);
         });
@@ -241,6 +242,14 @@ class TripAssignment
         }
         // the driver's phone was at this receiver: their barangay and place are known for next time
         \App\Support\Maps\Barangays::learnFromDelivery($tripinvoice->fresh());
+    }
+
+    protected static ?bool $savedAt = null;
+
+    /** Part 86: tripinvoices.delivered_saved_at is there (after the migration). */
+    public static function hasSavedAt(): bool
+    {
+        return static::$savedAt ??= \Illuminate\Support\Facades\Schema::hasColumn('tripinvoices', 'delivered_saved_at');
     }
 
     /** How long a driver can undo their own delivery. After that only the office can. */
@@ -253,7 +262,9 @@ class TripAssignment
             return null;
         }
 
-        $secondsLeft = self::DRIVER_UNDO_MINUTES * 60 - $tripinvoice->delivered_at->diffInSeconds(now());
+        // Part 86: counted from when it was saved, so a delivery saved later with an earlier time can still be undone
+        $from = $tripinvoice->delivered_saved_at ? \Illuminate\Support\Carbon::parse($tripinvoice->delivered_saved_at) : $tripinvoice->delivered_at;
+        $secondsLeft = self::DRIVER_UNDO_MINUTES * 60 - $from->diffInSeconds(now());
 
         return $secondsLeft > 0 ? (int) ceil($secondsLeft / 60) : null;
     }
@@ -301,7 +312,7 @@ class TripAssignment
                 'delivered_at' => null,
                 'delivered_by' => null,
                 'delivery_picture' => null,
-            ]);
+            ] + (static::hasSavedAt() ? ['delivered_saved_at' => null] : []));
 
             Invoice::whereKey($tripinvoice->invoice_id)->update(['is_delivered' => false]);
 
