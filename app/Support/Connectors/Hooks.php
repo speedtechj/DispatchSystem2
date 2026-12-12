@@ -92,15 +92,28 @@ class Hooks
         if (! $inv || ! Recorder::linkIdFor($inv->location_code)) {
             return;
         }
-        $whId = $w->whdeliverylog?->warehouse_id ?? $w->warehouse_id;
+        [$whId, $tripNo] = static::transferTo($w);
         $name = $whId ? Warehouse::query()->whereKey($whId)->value('name') : null;
         Recorder::record($inv, 'ds.transfer', $name, [
             'user' => $w->user_id ? (int) $w->user_id : null, 'source' => 'transfer:'.$w->id,
-            'trip' => $w->whdeliverylog?->trip_number, 'location' => $name,
+            'trip' => $tripNo, 'location' => $name,
         ]);
     }
 
     /** Part 77 (board 116): loaded on a warehouse trip → "In transit to provincial hub" (10-minute hold; taken off → nothing). */
+    /**
+     * Part 85: where the transfer trip goes, read from the trip itself. The scan pages load the trip with only
+     * id and trip_number, so $w->whdeliverylog->warehouse_id was empty and the box's own (loading) warehouse was used.
+     *
+     * @return array{0: ?int, 1: ?string}
+     */
+    public static function transferTo(Whtripinvoice $w): array
+    {
+        $trip = $w->whdeliverylog_id ? \App\Models\Whdeliverylog::query()->whereKey($w->whdeliverylog_id)->first(['id', 'warehouse_id', 'trip_number']) : null;
+
+        return [$trip?->warehouse_id ? (int) $trip->warehouse_id : ($w->warehouse_id ? (int) $w->warehouse_id : null), $trip?->trip_number];
+    }
+
     protected static function transferLoaded(Whtripinvoice $w): void
     {
         if (! $w->is_loaded) {
@@ -112,11 +125,11 @@ class Hooks
         if (! $inv || ! Recorder::linkIdFor($inv->location_code)) {
             return;
         }
-        $whId = $w->whdeliverylog?->warehouse_id ?? $w->warehouse_id;
+        [$whId, $tripNo] = static::transferTo($w);
         $name = $whId ? Warehouse::query()->whereKey($whId)->value('name') : null;
         Recorder::record($inv, 'ds.transfer_out', $name, [
             'user' => $w->user_id ? (int) $w->user_id : null, 'source' => 'whload:'.$w->id,
-            'trip' => $w->whdeliverylog?->trip_number, 'location' => $name,
+            'trip' => $tripNo, 'location' => $name,
         ]);
     }
 

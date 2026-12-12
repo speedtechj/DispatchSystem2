@@ -80,7 +80,7 @@ it('still sends Out for delivery on a normal delivery trip', function () {
 
 it('sends In transit when loaded on a warehouse trip, after the 10-minute hold, and cancels it when taken off', function () {
     $to = Warehouse::where('id', '!=', (int) $this->inv->warehouse_id)->first()
-        ?? Warehouse::create(['name' => 'Cavite']);
+        ?? tap(Warehouse::firstOrFail()->replicate()->fill(['name' => 'Cavite']))->save();
     $user = User::whereNotNull('warehouse_id')->firstOrFail();
     $wt = Whdeliverylog::create(['truck_id' => $this->trip->truck_id, 'warehouse_id' => $to->id, 'user_whid' => $user->warehouse_id,
         'departure_date' => today(), 'delivery_date' => today(), 'is_active' => true, 'user_id' => $user->id]);
