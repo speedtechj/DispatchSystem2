@@ -26,18 +26,30 @@ beforeEach(function () {
 it('shows "Driver can’t use the app?" with Allow gallery photos in the trip panel, only while on the road', function () {
     $this->actingAs(User::where('email', 'admin@example.com')->firstOrFail());
     Filament::setCurrentPanel(Filament::getPanel('admin'));
+    // the panel is a slide-over: its content is drawn on its own (the buttons are stubs here)
+    $stub = new class
+    {
+        public function getModalAction(string $name): \Illuminate\Support\HtmlString
+        {
+            return new \Illuminate\Support\HtmlString('<button>'.$name.'</button>');
+        }
+    };
+    $panel = fn () => view('filament.trips.list.details', ['trip' => $this->trip->fresh(), 'action' => $stub, 'editUrl' => null])->render();
 
-    Livewire::test(ListDeliverylogs::class)->mountTableAction('details', $this->trip)
-        ->assertDontSee('Driver can’t use the app?'); // not on the road yet
+    expect(\App\Filament\Tables\TripList::details()->getModalAction('allowGallery'))->not->toBeNull()
+        ->and(\App\Filament\Tables\TripList::details()->getModalAction('turnOffGallery'))->not->toBeNull()
+        ->and($panel())->not->toContain('Driver can’t use the app?'); // not on the road yet
 
     $this->trip->forceFill(['taken_at' => now()->subHours(3), 'back_at' => null, 'is_active' => true])->save();
-    Livewire::test(ListDeliverylogs::class)->mountTableAction('details', $this->trip)
-        ->assertSee('Driver can’t use the app?')->assertSee('Allow gallery photos')
-        ->assertDontSee('Mark delivered for the driver');
+    expect($panel())->toContain('Driver can’t use the app?')->toContain('<button>allowGallery</button>')
+        ->not->toContain('Mark delivered for the driver');
 
     GalleryPhotos::allow($this->trip, User::where('email', 'warehouse@example.com')->firstOrFail(), '2h', null, 'App logged out, no signal');
-    Livewire::test(ListDeliverylogs::class)->mountTableAction('details', $this->trip)
-        ->assertSee('Gallery photos allowed until')->assertSee('Turn off')->assertDontSee('Driver can’t use the app?');
+    expect($panel())->toContain('Gallery photos allowed until')->toContain('<button>turnOffGallery</button>')->not->toContain('Driver can’t use the app?');
+
+    Filament::setCurrentPanel(Filament::getPanel('company'));
+    expect($panel())->not->toContain('Gallery photos allowed until'); // partner hubs: nothing new
+
 });
 
 it('has no "Mark delivered for the driver" any more', function () {
