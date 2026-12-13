@@ -7014,3 +7014,66 @@ a.ds-sa__primary { display: flex; align-items: center; justify-content: center; 
 .ds-ws__lane.is-single { background: #dbeaf8; color: #1d6fb8; }
 .dark .ds-ws__lane.is-combo { background: rgb(230 126 34 / 0.2); color: #f4b37a; }
 .dark .ds-ws__lane.is-single { background: rgb(29 111 184 / 0.25); color: #8cc0ef; }
+
+/* Part 90 (board 125): Find box, new look */
+.ds-fb { display: flex; flex-direction: column; gap: 0.85rem; }
+.ds-fb__search { display: flex; align-items: center; gap: 0.6rem; padding: 0.7rem 1rem; border-radius: 0.9rem; background: #fff; box-shadow: 0 0 0 2px #f6be00; }
+.ds-fb__search input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 1.1rem; min-width: 0; }
+.ds-fb__search small { color: #5b6b78; }
+.ds-fb__chips { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; }
+.ds-fb__chips button { padding: 0.4rem 0.85rem; border-radius: 999px; font-weight: 700; font-size: 0.85rem; background: #fff; box-shadow: 0 0 0 1px #dde3e8; }
+.ds-fb__chips button.is-on { background: #0e2433; color: #fff; box-shadow: none; }
+.ds-fb__old { margin-left: auto; font-size: 0.85rem; font-weight: 700; color: #2f6fb0; }
+.ds-fb__hint, .ds-fb__count { color: #5b6b78; margin: 0; }
+.ds-fb__list { border-radius: 0.9rem; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px #dde3e8; }
+.ds-fb__row { display: grid; grid-template-columns: 1fr 14rem; gap: 1rem; align-items: center; padding: 0.8rem 1.1rem; border-top: 1px solid #eef1f4; }
+.ds-fb__row:first-child { border-top: 0; }
+.ds-fb__row.is-open { background: #fffbea; box-shadow: inset 4px 0 0 #f6be00; }
+.ds-fb__row.is-done .ds-fb__who b { color: #5b6b78; }
+.ds-fb__main { display: grid; grid-template-columns: 15rem 1fr; gap: 1rem; text-align: left; align-items: center; }
+.ds-fb__who { display: flex; flex-direction: column; }
+.ds-fb__who b { font-size: 1.15rem; }
+.ds-fb__who small, .ds-fb__where small, .ds-fb__side small { color: #5b6b78; font-size: 0.8rem; }
+.ds-fb__where { display: flex; flex-direction: column; gap: 0.3rem; }
+.ds-fb__steps { display: flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; }
+.ds-fb__steps i { font-style: normal; font-size: 0.78rem; font-weight: 600; color: #b7c2cb; display: inline-flex; align-items: center; gap: 0.3rem; }
+.ds-fb__steps i::before { content: ""; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: currentColor; }
+.ds-fb__steps i.is-done { color: #1f8a5b; }
+.ds-fb__steps i.is-now { color: #1d6fb8; font-weight: 800; }
+.ds-fb__side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; text-align: right; }
+.ds-fb__side b { font-size: 0.85rem; }
+.ds-fb__side b.is-batch { color: #b35a00; }
+.ds-fb__flags { display: flex; gap: 0.5rem; align-items: center; }
+.ds-fb__prob { font-style: normal; padding: 0.15rem 0.55rem; border-radius: 999px; background: #fdecea; color: #c0392b; font-weight: 800; font-size: 0.75rem; }
+.ds-fb__ok { font-style: normal; color: #1f8a5b; font-weight: 800; font-size: 0.75rem; }
+.ds-fb__prio { display: flex; align-items: center; gap: 0.35rem; cursor: pointer; }
+.ds-fb__prio input { accent-color: #f6be00; width: 1.1rem; height: 1.1rem; }
+.ds-fb__more { align-self: center; padding: 0.55rem 1.2rem; border-radius: 0.7rem; font-weight: 800; box-shadow: 0 0 0 1px #dde3e8; background: #fff; }
+.ds-fb__panel { position: fixed; top: 4.5rem; right: 1rem; bottom: 1rem; width: min(34rem, calc(100vw - 2rem)); z-index: 30; overflow-y: auto; background: #fff; border-radius: 1rem; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.18), 0 0 0 1px #dde3e8; padding: 1.1rem; display: flex; flex-direction: column; gap: 0.9rem; }
+.ds-fb__panel header { display: flex; align-items: center; gap: 0.6rem; }
+.ds-fb__panel header b { font-size: 1.35rem; }
+.ds-fb__panel header button { margin-left: auto; font-size: 1.2rem; color: #5b6b78; }
+.ds-fb__state { padding: 0.2rem 0.65rem; border-radius: 999px; background: #e3f5ec; color: #1f8a5b; font-weight: 700; font-size: 0.8rem; }
+.ds-fb__facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.ds-fb__facts span { padding: 0.55rem 0.7rem; border-radius: 0.7rem; background: #f5f6f8; display: flex; flex-direction: column; }
+.ds-fb__facts small { color: #5b6b78; font-size: 0.75rem; }
+.ds-fb__cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.ds-fb__cols section { display: flex; flex-direction: column; gap: 0.45rem; }
+.ds-fb__cols section > small { color: #5b6b78; }
+.ds-fb__ev { display: flex; gap: 0.5rem; }
+.ds-fb__ev > i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: #1f8a5b; margin-top: 0.35rem; flex: none; }
+.ds-fb__ev span { display: flex; flex-direction: column; }
+.ds-fb__ev small { color: #5b6b78; font-size: 0.75rem; }
+.ds-fb__pics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; }
+.ds-fb__pics a { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 0.5rem; overflow: hidden; background: #3f4f5a; }
+.ds-fb__pics img { width: 100%; height: 100%; object-fit: cover; }
+.ds-fb__pics i { position: absolute; left: 0.25rem; bottom: 0.2rem; font-style: normal; font-size: 0.65rem; font-weight: 700; color: #fff; background: rgba(0, 0, 0, 0.55); padding: 0 0.3rem; border-radius: 0.3rem; }
+.ds-fb__combo { padding: 0.35rem 0.55rem; border-radius: 0.5rem; background: #fdebd8; }
+.ds-fb__btn { align-self: flex-start; padding: 0.55rem 0.9rem; border-radius: 0.6rem; font-weight: 700; box-shadow: 0 0 0 1px #dde3e8; }
+.ds-fb__chips button:focus-visible, .ds-fb__main:focus-visible, .ds-fb__more:focus-visible, .ds-fb__btn:focus-visible { outline: 2px solid #f6be00; outline-offset: 2px; }
+@media (max-width: 900px) { .ds-fb__row, .ds-fb__main { grid-template-columns: 1fr; } .ds-fb__side { align-items: flex-start; text-align: left; } .ds-fb__cols, .ds-fb__facts { grid-template-columns: 1fr; } }
+.dark .ds-fb__search, .dark .ds-fb__list, .dark .ds-fb__chips button, .dark .ds-fb__panel, .dark .ds-fb__more { background: rgb(255 255 255 / 0.04); color: inherit; }
+.dark .ds-fb__row { border-top-color: rgb(255 255 255 / 0.06); }
+.dark .ds-fb__row.is-open { background: rgb(246 190 0 / 0.08); }
+.dark .ds-fb__facts span { background: rgb(255 255 255 / 0.05); }
+.dark .ds-fb__panel { background: #16202a; }

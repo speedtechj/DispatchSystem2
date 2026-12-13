@@ -16,4 +16,10 @@ class ListSearchinvs extends ListRecords
            // CreateAction::make(),
         ];
     }
+
+    /** Part 90: the old table, kept beside the new Find box. */
+    public function getTitle(): string
+    {
+        return 'Find box · old table';
+    }
 }

@@ -48,7 +48,8 @@ class SearchinvResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => ListSearchinvs::route('/'),
+            'index' => Pages\FindBox::route('/'), // Part 90 (board 125): new look
+            'table' => ListSearchinvs::route('/table'), // the old table, kept
          //   'create' => CreateSearchinv::route('/create'),
         //    'edit' => EditSearchinv::route('/{record}/edit'),
         ];
