@@ -71,8 +71,9 @@ it('shows the container by batch when the box has no container', function () {
 it('lists, opens the side panel, and switches Priority on the page', function () {
     Livewire::test(FindBox::class)
         ->assertSee('Type at least 3 letters')
-        ->set('q', 'herrera')
-        ->assertSee($this->box->invoice)->assertSee('Nina Herrera')->assertSee('Container · batch')
+        ->set('q', 'herrera')->assertDontSee($this->box->invoice) // typing alone does not search
+        ->call('search')
+        ->assertSet('searched', 'herrera')->assertSee($this->box->invoice)->assertSee('Nina Herrera')->assertSee('Container · batch')
         ->call('openBox', $this->box->id)
         ->assertSee('Box history')->assertSee('Same customer')->assertSee('0917 *** 1234')->assertDontSee('09175551234')
         ->call('togglePriority', $this->box->id);
@@ -86,5 +87,5 @@ it('works in the warehouse Find box too', function () {
     Filament::setCurrentPanel(Filament::getPanel('warehouse'));
     $this->actingAs(User::where('email', 'warehouse@example.com')->firstOrFail());
     Livewire::test(\App\Filament\Warehouse\Resources\Searchinvs\Pages\FindBox::class)
-        ->set('q', $this->box->invoice)->assertSee('Nina Herrera');
+        ->set('q', $this->box->invoice)->call('search')->assertSee('Nina Herrera');
 });

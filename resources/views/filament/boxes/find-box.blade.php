@@ -1,11 +1,14 @@
 {{-- Part 90 (board 125): Find box, new look --}}
 <x-filament-panels::page>
 <div class="ds-fb">
-    <label class="ds-fb__search">
+    {{-- Part 90d: searches on Enter, the Search button, or a scanner (it sends Enter); not while typing --}}
+    <form class="ds-fb__search" wire:submit="search" role="search">
         <span aria-hidden="true">🔍</span>
-        <input type="search" wire:model.live.debounce.500ms="q" placeholder="Invoice, name, mobile, container or batch" autofocus autocomplete="off" aria-label="Find a box">
-        <small wire:loading.delay wire:target="q">Searching…</small>
-    </label>
+        <input type="search" wire:model="q" placeholder="Invoice, name, mobile, container or batch" autofocus autocomplete="off" aria-label="Find a box" enterkeyhint="search">
+        <small wire:loading.delay wire:target="search">Searching…</small>
+        <button type="submit" class="ds-fb__go">Search</button>
+    </form>
+    <small class="ds-fb__tip">Press Enter or scan a box label.</small>
 
     <div class="ds-fb__chips" role="group" aria-label="Show">
         @foreach ($chips as $k => $label)
@@ -17,7 +20,7 @@
     @if ($tooShort)
         <p class="ds-fb__hint">Type at least 3 letters or numbers: an invoice, a name, a mobile, a container (MSKU…) or a batch (“batch 73”).</p>
     @elseif ($rows->isEmpty())
-        <p class="ds-fb__hint">No box found for “{{ $q }}”{{ $chip !== 'all' ? ' · '.$chips[$chip] : '' }}.</p>
+        <p class="ds-fb__hint">No box found for “{{ $searched }}”{{ $chip !== 'all' ? ' · '.$chips[$chip] : '' }}.</p>
     @else
         <small class="ds-fb__count">{{ $rows->count() }}{{ $more ? '+' : '' }} {{ str('box')->plural($rows->count()) }}</small>
         <div class="ds-fb__list">

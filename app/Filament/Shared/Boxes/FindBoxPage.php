@@ -23,8 +23,12 @@ abstract class FindBoxPage extends Page
 {
     protected string $view = 'filament.boxes.find-box';
 
-    #[Url]
+    /** What is typed (not searched yet). */
     public string $q = '';
+
+    /** Part 90d: what was searched, on Enter, the Search button, or a scanner (it sends Enter). */
+    #[Url(as: 'q')]
+    public string $searched = '';
 
     #[Url]
     public string $chip = 'all';
@@ -38,8 +42,14 @@ abstract class FindBoxPage extends Page
         return 'Find box';
     }
 
-    public function updatedQ(): void
+    public function mount(): void
     {
+        $this->q = $this->searched;
+    }
+
+    public function search(): void
+    {
+        $this->searched = trim($this->q);
         $this->limit = BoxFinder::PAGE;
         $this->open = null;
     }
@@ -100,11 +110,11 @@ abstract class FindBoxPage extends Page
 
     protected function getViewData(): array
     {
-        $found = BoxFinder::search($this->q, $this->chip, $this->limit);
+        $found = BoxFinder::search($this->searched, $this->chip, $this->limit);
 
         return [
             'rows' => $found['rows'], 'more' => $found['more'], 'cards' => BoxFinder::cards($found['rows']),
-            'tooShort' => BoxFinder::tooShort($this->q, $this->chip), 'chips' => BoxFinder::CHIPS,
+            'tooShort' => BoxFinder::tooShort($this->searched, $this->chip), 'chips' => BoxFinder::CHIPS,
             'panel' => $this->panel(), 'oldUrl' => $this->oldTableUrl(),
         ];
     }

@@ -7077,3 +7077,7 @@ a.ds-sa__primary { display: flex; align-items: center; justify-content: center; 
 .dark .ds-fb__row.is-open { background: rgb(246 190 0 / 0.08); }
 .dark .ds-fb__facts span { background: rgb(255 255 255 / 0.05); }
 .dark .ds-fb__panel { background: #16202a; }
+/* Part 90d: Search button */
+.ds-fb__go { padding: 0.5rem 1rem; border-radius: 0.6rem; background: #f6be00; color: #0a1219; font-weight: 800; }
+.ds-fb__go:focus-visible { outline: 2px solid #0e2433; outline-offset: 2px; }
+.ds-fb__tip { color: #5b6b78; margin-top: -0.4rem; }
