@@ -7007,3 +7007,10 @@ a.ds-sa__primary { display: flex; align-items: center; justify-content: center; 
 .dark .ds-tl__help { background: rgb(246 190 0 / 0.1); box-shadow: inset 0 0 0 1px rgb(246 190 0 / 0.35); }
 .dark .ds-tl__help small { color: #b9c6cf; }
 .ds-tl__gal { flex-wrap: wrap; }
+
+/* Part 89 (board 124): COMBO lane / SINGLE lane on the unload screen */
+.ds-ws__lane { display: table; margin: 0.35rem 0 0.2rem; padding: 0.45rem 0.85rem; border-radius: 0.6rem; font-style: normal; font-weight: 900; font-size: 1.2rem; letter-spacing: 0.02em; }
+.ds-ws__lane.is-combo { background: #fdebd8; color: #b35a00; }
+.ds-ws__lane.is-single { background: #dbeaf8; color: #1d6fb8; }
+.dark .ds-ws__lane.is-combo { background: rgb(230 126 34 / 0.2); color: #f4b37a; }
+.dark .ds-ws__lane.is-single { background: rgb(29 111 184 / 0.25); color: #8cc0ef; }

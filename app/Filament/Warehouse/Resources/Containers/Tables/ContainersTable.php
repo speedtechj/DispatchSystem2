@@ -98,6 +98,9 @@ class ContainersTable
                     ->relationship('consolidator', 'company_name'),
             ])->deferFilters(false)
             ->recordActions([
+                // Part 89 (board 124): customers with 2 or more boxes in the container, complete or not
+                \Filament\Actions\Action::make('combos')->label('Combos')->icon('heroicon-o-squares-plus')->color('gray')
+                    ->url(fn ($record) => route('containers.combos', $record->id))->openUrlInNewTab(),
            //     ViewAction::make(),
             //    EditAction::make(),
             ])

@@ -13,6 +13,7 @@ use App\Models\Unmanifested;
 use App\Models\User;
 use App\Models\Whtripinvoice;
 use App\Support\Boxes\BoxSets;
+use App\Support\Boxes\Lanes;
 use App\Support\Boxes\Crossdock;
 use App\Support\Boxes\Sections;
 use App\Support\Boxes\TruckSets;
@@ -227,7 +228,7 @@ abstract class UnloadContainerPage extends Page
         $invoice->forceFill(['wh_section_id' => $section->id, 'sectioned_at' => $label ? null : now()]
             + (\Illuminate\Support\Facades\Schema::hasColumn('invoices', 'wh_spot_id') ? ['wh_spot_id' => null] : []))->save();
         $this->route = Sections::tile($section) + ['pending' => $label, 'why' => $section->kind === 'check' ? Sections::whyCheck($invoice) : null]
-            + $this->spotChoice($section, $invoice);
+            + $this->spotChoice($section, $invoice) + Lanes::forRoute($section, $this->setInfo);
 
         return "{$code} verified · section {$section->code}.";
     }
@@ -254,7 +255,7 @@ abstract class UnloadContainerPage extends Page
         }
         $invoice->forceFill(['wh_spot_id' => $spot?->id])->save();
         $section = $invoice->whSection;
-        $this->route = Sections::tile($section) + $this->spotChoice($section, $invoice);
+        $this->route = Sections::tile($section) + $this->spotChoice($section, $invoice) + Lanes::forRoute($section, BoxSets::atUnload($invoice));
         $this->route['spot'] = $spot?->code ?? 'skip';
         $this->lastInvoiceId = $invoice->id;
         $this->lastStatus = 'success';

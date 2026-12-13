@@ -65,7 +65,7 @@ class BoxSets
             default => $waiting.' more in this container, '.$elsewhere.' in another container.',
         };
 
-        return ['n' => $n, 'of' => $all->count(), 'name' => Str::title((string) $invoice->receiver_name), 'text' => $text,
+        return ['n' => $n, 'of' => $all->count(), 'here' => $here->count(), 'name' => Str::title((string) $invoice->receiver_name), 'text' => $text,
             'kind' => $elsewhere > 0 ? 'split' : ($waiting === 0 && $done === $all->count() ? 'done' : 'wait')];
     }
 

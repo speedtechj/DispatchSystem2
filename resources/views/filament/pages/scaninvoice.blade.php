@@ -32,6 +32,8 @@
                 <div class="ds-ws__result" style="--c: {{ $route['color'] ?? '#1d6fb8' }}">
                     <strong>{{ ($route['kind'] ?? '') === 'truck' ? '🚚' : $route['code'] }}</strong>
                     <span><b>{{ ($route['kind'] ?? '') === 'truck' ? 'Truck '.$route['trip'].' → '.$route['name'] : 'Section '.$route['code'].' · '.$route['name'] }}</b>
+                        {{-- Part 89 (board 124): which lane of the section --}}
+                        @if (! empty($route['lane']))<em @class(['ds-ws__lane', 'is-'.$route['lane']])>{{ $route['lane'] === 'combo' ? '🟧 COMBO LANE' : '🟦 SINGLE LANE' }}</em>@endif
                         @if ($setInfo)<small>{{ $setInfo['name'] }} · box {{ $setInfo['n'] }} of {{ $setInfo['of'] }} · {{ $setInfo['text'] }}</small>@endif
                         @if (! empty($route['why']))<small>{{ $route['why'] }}</small>@endif</span>
                 </div>

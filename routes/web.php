@@ -92,6 +92,9 @@ Route::get('/counts/export/{what}', [\App\Http\Controllers\CountExportController
 
 // Printable QR labels for the warehouse sections.
 Route::get('/sections/labels', App\Http\Controllers\SectionLabelsController::class)->middleware(['web', 'auth'])->name('sections.labels');
+// Part 89 (board 124): COMBO / SINGLE lane signs for the floor, and the combos of a container
+Route::get('/sections/lane-signs', [App\Http\Controllers\LanesController::class, 'signs'])->middleware(['web', 'auth'])->name('sections.lane-signs');
+Route::get('/containers/{container}/combos', [App\Http\Controllers\LanesController::class, 'combos'])->middleware(['web', 'auth'])->whereNumber('container')->name('containers.combos');
 
 // Settings → Photo storage: open a copied photo (a temporary link to the bucket, or the file on this server).
 Route::get('/photo-storage/open/{item}', function (int $item) {

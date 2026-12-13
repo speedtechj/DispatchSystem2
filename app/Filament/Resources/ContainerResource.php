@@ -198,6 +198,9 @@ class ContainerResource extends Resource
             ->recordActions([
                ActionGroup::make([
                 EditAction::make(),
+                // Part 89 (board 124): customers with 2 or more boxes in the container, complete or not
+                \Filament\Actions\Action::make('combos')->label('Combos')->icon('heroicon-o-squares-plus')
+                    ->url(fn ($record) => route('containers.combos', $record->id))->openUrlInNewTab(),
                ])
             ])
             ->toolbarActions([
