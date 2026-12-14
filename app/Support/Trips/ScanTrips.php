@@ -28,6 +28,21 @@ class ScanTrips
         'return' => 'Return boxes',
     ];
 
+    /** Part 92 (board 127): Dev › Hide old trips also hides them here (off until chosen). */
+    public const OFFICE_GROUPS = [
+        'trips' => 'Trips lists (Admin, Warehouse, Partner hub)',
+        'wh_trips' => 'Warehouse transfer trips list',
+        'sea' => 'Sea shipments · New shipment',
+        'assign' => 'Trip pickers · Active trips',
+        'driver' => 'Driver app',
+    ];
+
+    /** Every place, for Dev › Hide old trips. */
+    public static function allGroups(): array
+    {
+        return array_map(fn ($l) => 'Scan stations: '.$l, self::GROUPS) + self::OFFICE_GROUPS;
+    }
+
     public static function from(): ?Carbon
     {
         $v = (string) AppSetting::get(self::KEY, '');
@@ -40,13 +55,38 @@ class ScanTrips
     {
         $v = json_decode((string) AppSetting::get(self::GROUPS_KEY, ''), true);
 
-        return is_array($v) ? array_values(array_intersect(array_keys(self::GROUPS), $v)) : array_keys(self::GROUPS);
+        // never saved: the scan stations only (as before Part 92)
+        return is_array($v) ? array_values(array_intersect(array_keys(static::allGroups()), $v)) : array_keys(self::GROUPS);
     }
 
-    public static function save(?string $date, array $groups): void
+    /**
+     * Save the date and the places. $only: the places this page shows (the others keep their setting);
+     * the Scan app page passes the scan groups, Dev › Hide old trips passes them all.
+     */
+    public static function save(?string $date, array $groups, ?array $only = null): void
     {
+        $only ??= array_keys(self::GROUPS);
+        $keep = array_diff(static::groups(), $only);
         AppSetting::put(self::KEY, $date ? Carbon::parse($date)->toDateString() : '');
-        AppSetting::put(self::GROUPS_KEY, json_encode(array_values(array_intersect(array_keys(self::GROUPS), $groups))));
+        AppSetting::put(self::GROUPS_KEY, json_encode(array_values(array_intersect(array_keys(static::allGroups()), array_merge($keep, array_intersect($only, $groups))))));
+    }
+
+    public static function on(string $group): bool
+    {
+        return static::from() !== null && in_array($group, static::groups(), true);
+    }
+
+    /** Old trips that still have boxes not delivered (so they are not forgotten): [n, trip numbers]. */
+    public static function stillOpen(?string $date = null): array
+    {
+        $from = $date ? rescue(fn () => Carbon::parse($date)->startOfDay(), null, false) : static::from();
+        if (! $from) {
+            return ['n' => 0, 'trips' => []];
+        }
+        $q = Deliverylog::query()->where('created_at', '<', $from)
+            ->whereHas('tripinvoices', fn ($t) => $t->where(fn ($w) => $w->where('is_delivered', false)->orWhereNull('is_delivered')));
+
+        return ['n' => (clone $q)->count(), 'trips' => (clone $q)->latest('id')->limit(30)->pluck('trip_number')->all()];
     }
 
     /** Only trips made on or after the date, for this kind of scan. */

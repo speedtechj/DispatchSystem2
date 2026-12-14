@@ -89,6 +89,32 @@
         @endif
     </div>
 
+    {{-- Part 92 (board 127): Hide old trips: nothing deleted, blank = show all --}}
+    <div class="ds-cot">
+        <b class="text-[18px]">Hide old trips</b>
+        <small class="text-slate-500">Trips made before this day are hidden from the places checked below. Nothing is deleted: Box history, Find box and the trip itself (by its link) still have them. Blank = show all.</small>
+        <div class="flex flex-wrap items-center gap-3">
+            <label class="font-bold">Hide trips made before</label>
+            <input type="date" wire:model.live="oldFrom" class="rounded-lg border-slate-300">
+            @if ($oldFrom)<button type="button" wire:click="$set('oldFrom', null)" class="text-slate-500">✕ clear</button>@endif
+        </div>
+        <div class="grid gap-1 sm:grid-cols-2">
+            @foreach ($oldGroups as $k => $label)
+                <label class="flex items-center gap-2 text-[14px]"><input type="checkbox" wire:model="oldWhere.{{ $k }}"> {{ $label }}</label>
+            @endforeach
+        </div>
+        @if ($oldHidden)
+            <div class="rounded-xl bg-[#fff4c6] p-3 text-[13.5px] leading-relaxed text-[#7a5a00]">
+                <b>Hidden: {{ $oldHidden['total'] }} trips</b> made before {{ \Illuminate\Support\Carbon::parse($oldFrom)->format('M j, Y') }}
+                ({{ collect($oldHidden['places'])->take(6)->map(fn ($n, $p) => $p.' '.$n)->join(' · ') }}).
+                @if (($oldOpen['n'] ?? 0) > 0)
+                    <br><b>{{ $oldOpen['n'] }} of them still have boxes not delivered:</b> {{ implode(', ', $oldOpen['trips']) }}{{ $oldOpen['n'] > count($oldOpen['trips']) ? ', …' : '' }}
+                @endif
+            </div>
+        @endif
+        <button type="button" wire:click="saveOldTrips" class="ds-cot__btn is-dark">Save</button>
+    </div>
+
     {{-- Part 81 (board 118 A3): Clean old trips: one button, no terminal --}}
     <div class="ds-cot">
         <div class="flex items-center justify-between gap-3"><b class="text-[18px]">Clean old trips</b><small class="text-slate-500">Last checked: {{ $staleChecked ?? 'never' }}</small></div>

@@ -26,7 +26,7 @@ class WhdeliverylogsTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => TripBoardColumns::withProgress($query, 'warehouse'))
+            ->modifyQueryUsing(fn (Builder $query) => TripBoardColumns::withProgress(\App\Support\Trips\ScanTrips::limit($query, 'wh_trips'), 'warehouse')) // Part 92: Dev › Hide old trips
             ->columns([
                 TextColumn::make('trip_number')
                     ->searchable(),

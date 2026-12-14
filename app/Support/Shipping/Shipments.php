@@ -138,7 +138,8 @@ class Shipments
         }
         $sea = ! $all && Islands::ready() ? (Islands::seaHubIds() ?: [0]) : null;
 
-        return Deliverylog::with('destination', 'truck:id,plate_no')->withCount('tripinvoices')
+        return \App\Support\Trips\ScanTrips::limit(Deliverylog::query(), 'sea') // Part 92: Dev › Hide old trips
+            ->with('destination', 'truck:id,plate_no')->withCount('tripinvoices')
             ->where('is_active', true)
             ->whereHas('destination', fn ($q) => $q->where('is_company', true)->when($sea, fn ($q) => $q->whereIn('id', $sea)))
             ->whereNotIn('id', SeaShipment::select('deliverylog_id'))

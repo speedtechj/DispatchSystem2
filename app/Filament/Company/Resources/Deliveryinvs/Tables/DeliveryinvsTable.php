@@ -121,7 +121,7 @@ class DeliveryinvsTable
                     ->searchable()
                     ->preload()
                    // ->relationship('deliverylog', 'trip_number')
-                    ->options(Deliverylog::query()
+                    ->options(\App\Support\Trips\ScanTrips::limit(Deliverylog::query(), 'assign') // Part 92
                         ->where('logistichub_id', Auth::user()->logistichub_id)
                         ->pluck('trip_number', 'id')),
             ])

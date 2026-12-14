@@ -135,6 +135,35 @@ class Maintenance extends Page
 
     protected static ?int $navigationSort = 4;
 
+    /** Part 92 (board 127): Hide old trips: one date, and where (blank = show all). */
+    public ?string $oldFrom = null;
+
+    /** @var array<string, bool> */
+    public array $oldWhere = [];
+
+    public bool $oldLoaded = false;
+
+    protected function loadOldTrips(): void
+    {
+        if ($this->oldLoaded) {
+            return;
+        }
+        $this->oldFrom = \App\Support\Trips\ScanTrips::from()?->toDateString();
+        $on = \App\Support\Trips\ScanTrips::groups();
+        foreach (array_keys(\App\Support\Trips\ScanTrips::allGroups()) as $g) {
+            $this->oldWhere[$g] = in_array($g, $on, true);
+        }
+        $this->oldLoaded = true;
+    }
+
+    public function saveOldTrips(): void
+    {
+        $this->validate(['oldFrom' => 'nullable|date']);
+        \App\Support\Trips\ScanTrips::save($this->oldFrom ?: null, array_keys(array_filter($this->oldWhere)), array_keys(\App\Support\Trips\ScanTrips::allGroups()));
+        Dev::log('tool', ['tool' => 'hide_old_trips', 'from' => $this->oldFrom, 'where' => array_keys(array_filter($this->oldWhere))]);
+        Notification::make()->title($this->oldFrom ? 'Saved · trips made before '.\Illuminate\Support\Carbon::parse($this->oldFrom)->format('M j, Y').' are hidden' : 'Saved · every trip shows')->success()->send();
+    }
+
     /** Part 81 (board 118): Clean old trips. Check first (nothing changes), then Fix. */
     public ?array $stale = null;
 
@@ -198,7 +227,12 @@ class Maintenance extends Page
 
     protected function getViewData(): array
     {
+        $this->loadOldTrips();
+
         return [
+            'oldGroups' => \App\Support\Trips\ScanTrips::allGroups(),
+            'oldHidden' => $this->oldFrom ? \App\Support\Trips\ScanTrips::hidden($this->oldFrom) : null,
+            'oldOpen' => $this->oldFrom ? \App\Support\Trips\ScanTrips::stillOpen($this->oldFrom) : null,
             'fixContainers' => \App\Models\Container::query()->when(trim($this->fixSearch) !== '', fn ($q) => $q->where('container_no', 'like', '%'.trim($this->fixSearch).'%'))
                 ->with(['consolidator:id,company_name'])->withCount('invoices')->latest('id')->take(6)->get(),
             'fixPicked' => $this->fixContainer ? \App\Models\Container::withCount('invoices')->find($this->fixContainer) : null,

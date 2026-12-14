@@ -17,6 +17,22 @@ trait ListsTrips
 {
     protected ?int $tripsPrimedFor = null;
 
+    /** Part 92: "Show them anyway" (the old trips hidden by Dev › Hide old trips). */
+    #[\Livewire\Attributes\Url(as: 'old')]
+    public bool $showOld = false;
+
+    protected function hideOld(): bool
+    {
+        return ! $this->showOld && \App\Support\Trips\ScanTrips::on('trips');
+    }
+
+    protected function modifyQueryWithActiveTab(\Illuminate\Database\Eloquent\Builder $query, bool $isResolvingRecord = false): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = parent::modifyQueryWithActiveTab($query, $isResolvingRecord);
+
+        return $this->hideOld() && ! $isResolvingRecord ? \App\Support\Trips\ScanTrips::limit($query, 'trips') : $query;
+    }
+
     protected function getHeaderActions(): array
     {
         $plan = collect(Filament::getCurrentPanel()?->getPages() ?? [])->first(fn ($p) => is_subclass_of($p, PlanTripsPage::class));
@@ -32,9 +48,17 @@ trait ListsTrips
         return 'Delivery trips';
     }
 
-    public function getSubheading(): ?string
+    public function getSubheading(): string|\Illuminate\Contracts\Support\Htmlable|null
     {
-        return 'Every trip, who made it and how far it is. Click a trip for the details.';
+        $text = 'Every trip, who made it and how far it is. Click a trip for the details.';
+        if (! \App\Support\Trips\ScanTrips::on('trips')) {
+            return $text;
+        }
+        $day = \App\Support\Trips\ScanTrips::from()->format('M j, Y');
+
+        return new \Illuminate\Support\HtmlString(e($text).'<br><small>'.($this->showOld
+            ? 'Showing the trips made before '.e($day).' too. <a href="?old=0" style="color:#2f6fb0;font-weight:700">Hide them</a>'
+            : 'Trips made before <b>'.e($day).'</b> are hidden (Dev › Hide old trips). <a href="?old=1" style="color:#2f6fb0;font-weight:700">Show them anyway</a>').'</small>');
     }
 
     public function getBreadcrumbs(): array
@@ -56,6 +80,8 @@ trait ListsTrips
 
     public function getTabs(): array
     {
-        return TripList::tabs(Deliverylog::query()->where('deliverylogs.logistichub_id', Auth::user()->logistichub_id));
+        $base = Deliverylog::query()->where('deliverylogs.logistichub_id', Auth::user()->logistichub_id);
+
+        return TripList::tabs($this->hideOld() ? \App\Support\Trips\ScanTrips::limit($base, 'trips') : $base);
     }
 }

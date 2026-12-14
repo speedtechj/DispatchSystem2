@@ -21,7 +21,7 @@ class ActiveTrips extends TableWidget
     public function table(Table $table): Table
     {
         return $table
-            ->query(Deliverylog::query()
+            ->query(\App\Support\Trips\ScanTrips::limit(Deliverylog::query(), 'assign') // Part 92: Dev › Hide old trips
                 ->with(['truck:id,plate_no,description', 'destination:id,hub_name'])
                 ->withCount([
                     'tripinvoices as boxes_count',

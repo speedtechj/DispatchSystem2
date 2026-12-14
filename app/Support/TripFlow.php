@@ -361,7 +361,8 @@ class TripFlow
     public static function tripFor(User $user): ?Deliverylog
     {
         if (static::ready()) {
-            $trip = Deliverylog::with('truck')->where('is_active', true)
+            $trip = \App\Support\Trips\ScanTrips::limit(Deliverylog::query(), 'driver') // Part 92: Dev › Hide old trips
+                ->with('truck')->where('is_active', true)
                 ->when(static::queueReady(), fn ($q) => static::notWaiting($q))
                 ->whereNotIn('id', \App\Support\Shipping\SeaTrucks::riderTripIds()) // board 62: a trip that goes with another truck is not driven
                 ->whereIn('id', TripCrew::where('user_id', $user->id)->select('deliverylog_id'))->latest('id')->first();
@@ -373,7 +374,7 @@ class TripFlow
         if (! $truckId) {
             return null;
         }
-        $trip = Deliverylog::with('truck')->where('truck_id', $truckId)->where('is_active', true)
+        $trip = \App\Support\Trips\ScanTrips::limit(Deliverylog::query(), 'driver')->with('truck')->where('truck_id', $truckId)->where('is_active', true)
             ->whereNotIn('id', \App\Support\Shipping\SeaTrucks::riderTripIds())
             ->when(static::queueReady(), fn ($q) => static::notWaiting($q))->latest('id')->first();
         // Someone replaced this person on that trip: it is not theirs.
