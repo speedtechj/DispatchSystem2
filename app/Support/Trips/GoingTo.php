@@ -73,11 +73,12 @@ class GoingTo
         $users = User::whereIn('id', $rows->pluck('user_id')->filter()->unique())->get()->keyBy('id');
 
         return $rows->map(fn ($r) => [
-            'title' => 'Going To changed: '.$r->from.' → '.$r->to,
+            // Part 93: the office marked the trip as left (driver did not tap "I take the trip")
+            'title' => $r->field === 'left' ? 'Marked as left at '.$r->to.' (driver did not tap “I take the trip”)' : 'Going To changed: '.$r->from.' → '.$r->to,
             'meta' => collect([
                 \Illuminate\Support\Carbon::parse($r->created_at)->format('M j, g:i A'),
                 isset($users[$r->user_id]) ? People::name($users[$r->user_id]) : null,
-                $r->boxes.' '.str('box')->plural($r->boxes).' moved',
+                $r->boxes.' '.str('box')->plural($r->boxes).($r->field === 'left' ? ' on the truck' : ' moved'),
                 '“'.$r->why.'”',
             ])->filter()->join(' · '),
         ]);

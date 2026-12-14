@@ -154,13 +154,14 @@ class TripFlow
     }
 
     /** The leadman (or anyone on the crew) takes the trip: it is on the road, with the box count confirmed. */
-    public static function take(Deliverylog $trip, ?User $by = null): void
+    public static function take(Deliverylog $trip, ?User $by = null, ?\DateTimeInterface $at = null): void
     {
         if (! static::ready() || $trip->taken_at) {
             return;
         }
         $by ??= Auth::user();
-        $trip->forceFill(['taken_at' => now(), 'taken_by' => $by?->id, 'taken_boxes' => static::boxes($trip)->count(), 'is_current' => true])->save();
+        // Part 93: the office's "Mark as left" gives the time the truck left
+        $trip->forceFill(['taken_at' => $at ?? now(), 'taken_by' => $by?->id, 'taken_boxes' => static::boxes($trip)->count(), 'is_current' => true])->save();
     }
 
     /** The driver is back at the hub; boxes not delivered are scanned back with Return boxes. */

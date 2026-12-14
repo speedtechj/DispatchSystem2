@@ -45,6 +45,22 @@ class AppHooks
                 : '',
         );
 
+        // Part 93 (board 129): popup for trips ready but not taken by the driver (Admin, Warehouse, Partner hub).
+        Livewire::component('trip-not-taken', \App\Livewire\TripNotTaken::class);
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::BODY_END,
+            function (): string {
+                $panel = \Filament\Facades\Filament::getCurrentPanel()?->getId();
+                if (! Auth::check() || ! Auth::user()->logistichub_id || ! in_array($panel, ['admin', 'warehouse', 'company'], true)) {
+                    return '';
+                }
+
+                return rescue(fn () => \App\Support\Trips\NotTaken::on($panel)
+                    ? Blade::render('@livewire(\'trip-not-taken\', [\'panel\' => $panel], key(\'trip-not-taken\'))', ['panel' => $panel])
+                    : '', '', true);
+            },
+        );
+
         // Remember when a container is marked unloaded (for the Containers widget).
         Container::saving(function (Container $container): void {
             if ($container->isDirty('is_unloaded') && Schema::hasColumn('containers', 'unloaded_at')) {
