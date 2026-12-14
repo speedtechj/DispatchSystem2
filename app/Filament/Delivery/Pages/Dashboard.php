@@ -114,6 +114,11 @@ class Dashboard extends BaseDashboard
     /** @var TemporaryUploadedFile|null */
     public $upload = null;
 
+    /** Part 96 (board 128b): the odometer photo at "I take the trip" / "Back at the hub". */
+    public $odoUpload = null;
+
+    public ?string $odoPhoto = null;
+
     public ?string $reason = null;
 
     public string $note = '';
@@ -629,8 +634,31 @@ class Dashboard extends BaseDashboard
 
     // ------------------------------------------------------------------ trip steps
 
-    /** "I take the trip": the leadman confirms the box count; the trip is on the road. */
-    public function takeTrip(): void
+    /** Part 96: the odometer photo, uploaded before tapping "I take the trip" / "Back at the hub". */
+    public function saveOdoPhoto(): void
+    {
+        $trip = $this->driverTrip()->trip;
+        if (! $trip || ! $this->odoUpload) {
+            return;
+        }
+        $this->validate(['odoUpload' => 'required|image|max:12288'], ['odoUpload.image' => 'That file is not a photo.']);
+        $dir = \App\Support\Photos\Storage\PhotoFolders::dir('odometer', (string) $trip->trip_number);
+        $path = $this->odoUpload->store($dir, 'public');
+        PhotoShrinker::file('public', $path);
+        $this->odoPhoto = $path;
+        $this->reset('odoUpload');
+    }
+
+    /** Part 96: a number typed in the odometer sheet, or null (Skip). */
+    protected function odoNumber(mixed $odometer): ?int
+    {
+        $n = (int) preg_replace('/\D/', '', (string) $odometer);
+
+        return $n > 0 ? $n : null;
+    }
+
+    /** "I take the trip": the leadman confirms the box count; the trip is on the road. Part 96: with the odometer (optional). */
+    public function takeTrip(mixed $odometer = null): void
     {
         $trip = $this->driverTrip()->trip;
         if (! $trip || ! \App\Support\TripFlow::canTake($trip, Auth::user())) {
@@ -645,17 +673,35 @@ class Dashboard extends BaseDashboard
             }
             \App\Support\Trips\TripLock::lock($trip, Auth::user());
         }
+        if (($km = $this->odoNumber($odometer)) && ($why = \App\Support\Trips\Odometer::problem($trip, 'start', $km))) {
+            Notification::make()->title('Check the odometer')->body($why)->warning()->send();
+
+            return;
+        }
         \App\Support\TripFlow::take($trip, Auth::user());
+        if ($km && $trip->fresh()->taken_at) {
+            \App\Support\Trips\Odometer::set($trip->fresh(), 'start', $km, $this->odoPhoto);
+        }
+        $this->odoPhoto = null;
         Notification::make()->title('Trip '.$trip->trip_number.' is yours · '.$trip->fresh()->taken_boxes.' boxes')->body('Drive safe. Customers see you are on the way.')->success()->send();
     }
 
-    /** "Back at the hub": boxes not delivered are scanned back; then the trip closes by itself. */
-    public function backAtHub(): void
+    /** "Back at the hub": boxes not delivered are scanned back; then the trip closes by itself. Part 96: with the odometer (optional). */
+    public function backAtHub(mixed $odometer = null): void
     {
         $trip = $this->driverTrip()->trip;
         if (! $trip) {
             return;
         }
+        if (($km = $this->odoNumber($odometer)) && ($why = \App\Support\Trips\Odometer::problem($trip, 'end', $km))) {
+            Notification::make()->title('Check the odometer')->body($why)->warning()->send();
+
+            return;
+        }
+        if ($km) {
+            \App\Support\Trips\Odometer::set($trip, 'end', $km, $this->odoPhoto);
+        }
+        $this->odoPhoto = null;
         \App\Support\TripFlow::back($trip);
         $closed = ! $trip->fresh()->is_active;
         Notification::make()->title($closed ? 'Trip done · truck released' : 'Back at the hub')

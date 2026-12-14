@@ -227,5 +227,12 @@ class DemoSeeder extends Seeder
                 'user_id' => $warehouseUser->id, 'boxissue_id' => 1,
             ]);
         });
+
+        // Part 96c: Auth::login() above (for trip numbers) also puts that user's password hash in the session.
+        // A test that then signs in as someone else (actingAs) was signed out by the session check (302 to
+        // the login page). The demo data does not need the hash: take it out.
+        if (app()->bound('session.store')) {
+            app('session.store')->forget('password_hash_'.Auth::getDefaultDriver());
+        }
     }
 }

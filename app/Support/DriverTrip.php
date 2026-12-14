@@ -155,8 +155,12 @@ class DriverTrip
         $left = $this->remaining()->keyBy('id');
         $holds = \App\Support\Boxes\Holds::among($left->pluck('invoice_id')); // Part 66: boxes on hold, brought back
 
-        return TripSorter::stops($this->trip)
-            ->map(function (TripStop $s) use ($left, $holds) {
+        // Part 96 (board 128): once loading is done, the order the truck was really loaded (unless the office picked Planned)
+        $follows = \App\Support\Maps\AsLoadedStops::driverFollows($this->trip);
+        $ordered = $follows ? \App\Support\Maps\AsLoadedStops::stops($this->trip) : TripSorter::stops($this->trip);
+
+        return $ordered->values()
+            ->map(function (TripStop $s, int $pos) use ($left, $holds, $follows) {
                 $boxes = collect($s->box_ids)->map(fn ($id) => $left[$id] ?? null)->filter()->values();
                 if ($boxes->isEmpty()) {
                     return null;
@@ -165,7 +169,7 @@ class DriverTrip
                 $phone = $first->invdata?->receiver_mobile_no;
 
                 return [
-                    'id' => $s->id, 'no' => $s->stop_no, 'name' => $s->name, 'address' => $s->address,
+                    'id' => $s->id, 'no' => $follows ? $pos + 1 : $s->stop_no, 'name' => $s->name, 'address' => $s->address,
                     'place' => trim(($s->barangay ? $s->barangay.', ' : '').$s->city, ', '),
                     'count' => $boxes->count(), 'invoice' => $first->invoice, 'invoices' => $boxes->pluck('invoice')->join(', '),
                     'priority' => $s->priority, 'zone' => $s->zone,

@@ -139,7 +139,12 @@
                             <strong>Trip {{ $trip->trip_number }}</strong>
                             <span>{{ $stageCard[1] }}</span>
                             @if ($canTake)
-                                <button type="button" class="ds-sa__primary" wire:click="takeTrip" wire:confirm="Take trip {{ $trip->trip_number }} with {{ $p['total'] }} boxes?">I take the trip · {{ $p['total'] }} boxes</button>
+                                @if (\App\Support\Trips\Odometer::ready())
+                                    {{-- Part 96 (board 128b): the odometer first (optional: Skip) --}}
+                                    @include('filament.delivery.partials.odometer-sheet', ['kind' => 'start', 'trip' => $trip, 'label' => 'I take the trip · '.$p['total'].' boxes', 'call' => 'takeTrip', 'hint' => 'Before you leave: the number on the odometer, and a photo of it.'])
+                                @else
+                                    <button type="button" class="ds-sa__primary" wire:click="takeTrip" wire:confirm="Take trip {{ $trip->trip_number }} with {{ $p['total'] }} boxes?">I take the trip · {{ $p['total'] }} boxes</button>
+                                @endif
                             @endif
                         </div>
                 @endif
@@ -174,7 +179,12 @@
                         Scan a box to deliver
                     </button>
                     @if ($stage === 'road')
-                        <button type="button" class="ds-sa__secondary" wire:click="backAtHub" wire:confirm="Back at the hub? Boxes not delivered ({{ $p['left'] }}) are given to the hub and scanned back.">Back at the hub</button>
+                        @if (\App\Support\Trips\Odometer::ready())
+                            {{-- Part 96 (board 128b): the odometer at the end (optional: Skip) --}}
+                            @include('filament.delivery.partials.odometer-sheet', ['kind' => 'end', 'trip' => $trip, 'label' => 'Back at the hub', 'call' => 'backAtHub', 'secondary' => true, 'hint' => 'Back at the hub: the number on the odometer, and a photo. Boxes not delivered ('.$p['left'].') are given to the hub and scanned back.'])
+                        @else
+                            <button type="button" class="ds-sa__secondary" wire:click="backAtHub" wire:confirm="Back at the hub? Boxes not delivered ({{ $p['left'] }}) are given to the hub and scanned back.">Back at the hub</button>
+                        @endif
                     @endif
                 @endif
 

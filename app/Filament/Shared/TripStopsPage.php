@@ -31,6 +31,18 @@ abstract class TripStopsPage extends Page
     #[Locked]
     public int $tripId = 0;
 
+    /** Part 96 (board 128): Delivery order as Planned, or as the truck was really loaded. */
+    #[Url(as: 'order')]
+    public string $order = 'planned';
+
+    /** Part 96: the office chooses what the Driver app follows: automatic (as loaded once loading is done) or Planned. */
+    public function setFollow(string $mode): void
+    {
+        \App\Support\Maps\AsLoadedStops::setMode($this->trip(), $mode);
+        Notification::make()->title($mode === 'planned' ? 'The Driver app follows the plan' : 'The Driver app follows the loading order')
+            ->body($mode === 'planned' ? 'Stops in the planned order for this trip.' : 'Once loading is done, the stops go in the order the truck was loaded.')->success()->send();
+    }
+
     public function mount(): void
     {
         $this->tripId = (int) request()->query('trip', $this->tripId);
@@ -120,6 +132,14 @@ abstract class TripStopsPage extends Page
             'map' => $this->mapData($stops),
             'sourceText' => TripSorter::SOURCES[$route?->source ?? ''] ?? null,
             'printUrl' => route('trip.loading-list', $trip),
+            // Part 96 (board 128)
+            'asLoaded' => ! $transfer && \App\Support\Maps\AsLoadedStops::ready() ? [
+                'sum' => $sum = \App\Support\Maps\AsLoadedStops::summary($trip),
+                'stops' => $this->order === 'loaded' ? \App\Support\Maps\AsLoadedStops::stops($trip) : null,
+                'mode' => \App\Support\Maps\AsLoadedStops::mode($trip),
+                'follows' => \App\Support\Maps\AsLoadedStops::driverFollows($trip),
+                'done' => \App\Support\Maps\AsLoadedStops::loadingDone($trip),
+            ] : null,
         ];
     }
 }

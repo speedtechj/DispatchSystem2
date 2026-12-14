@@ -23,7 +23,10 @@
             'Delivered' => $done.' of '.$total,
             'When' => $st['when'] ?: '—',
             'Waybill' => $trip->waybill_number ?: '—',
-        ] as $label => $value)
+        ] + (\App\Support\Trips\Odometer::ready() && ($trip->odo_start || $trip->odo_end) ? [
+            // Part 96 (board 128b)
+            'Odometer' => \App\Support\Trips\Odometer::text($trip->odo_start, $trip->odo_end).(($d = \App\Support\Trips\Odometer::driven($trip)) !== null ? ' · '.number_format($d).' km' : ''),
+        ] : []) as $label => $value)
             <span><small>{{ $label }}</small><b>{{ $value }}</b></span>
         @endforeach
     </div>

@@ -94,6 +94,29 @@ trait EditsTrip
         return parent::getSaveFormAction()->label('Save changes');
     }
 
+    /** Part 96 (board 128b): the office fixes the odometer numbers (written in the trip history). */
+    public function fixOdometerAction(): Action
+    {
+        return Action::make('fixOdometer')->label('✎ Fix')->link()->color('gray')
+            ->modalHeading(fn () => 'Odometer · Trip '.$this->record->trip_number)->modalSubmitActionLabel('Save')->modalWidth('md')
+            ->fillForm(fn () => ['start' => $this->record->odo_start, 'end' => $this->record->odo_end])
+            ->schema([
+                \Filament\Forms\Components\TextInput::make('start')->label('Start (I take the trip)')->numeric()->minValue(1)->suffix('km'),
+                \Filament\Forms\Components\TextInput::make('end')->label('End (Back at the hub)')->numeric()->minValue(1)->suffix('km')
+                    ->rule(fn (\Filament\Schemas\Components\Utilities\Get $get) => function (string $attr, $value, \Closure $fail) use ($get) {
+                        if ($value && $get('start') && (int) $value < (int) $get('start')) {
+                            $fail('The end can’t be smaller than the start.');
+                        }
+                    }),
+                \Filament\Forms\Components\TextInput::make('why')->label('Why')->required()->maxLength(200)->placeholder('e.g. driver typed 4521 instead of 45210'),
+            ])
+            ->action(function (array $data): void {
+                \App\Support\Trips\Odometer::fix($this->record, $data['start'] ? (int) $data['start'] : null, $data['end'] ? (int) $data['end'] : null, (string) $data['why'], auth()->user());
+                $this->record->refresh();
+                \Filament\Notifications\Notification::make()->title('Odometer fixed')->body('Written in the trip history.')->success()->send();
+            });
+    }
+
     public function content(Schema $schema): Schema
     {
         return $schema->components([
@@ -107,6 +130,9 @@ trait EditsTrip
             // Part 91 (board 126): where the trip goes was changed (who, when, why)
             View::make('filament.trips.changes')->viewData(fn () => ['changes' => \App\Support\Trips\GoingTo::history($this->record)])
                 ->visible(fn () => \App\Support\Trips\GoingTo::history($this->record)->isNotEmpty()),
+            // Part 96 (board 128b): odometer at the start and end of the trip, with ✎ Fix
+            View::make('filament.trips.odometer')->viewData(fn () => ['trip' => $this->record, 'fix' => $this->fixOdometerAction, 'km' => \App\Support\Maps\AsLoadedStops::ready() ? \App\Support\Maps\AsLoadedStops::summary($this->record) : null])
+                ->visible(fn () => \App\Support\Trips\Odometer::ready() && ($this->record->taken_at || $this->record->odo_start || $this->record->odo_end)),
             View::make('filament.trips.edit-tiles')->viewData(fn () => ['tiles' => TripBoxes::tiles($this->record, $this->isHubTrip())]),
             $this->getRelationManagersContentComponent(),
         ]);

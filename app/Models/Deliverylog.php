@@ -23,6 +23,9 @@ class Deliverylog extends Model
             'back_at' => 'datetime',
             'closed_at' => 'datetime',
             'ready_at' => 'datetime',
+            // Part 96: odometer at the start and end of the trip
+            'odo_start' => 'integer', 'odo_end' => 'integer',
+            'odo_start_at' => 'datetime', 'odo_end_at' => 'datetime',
         ];
     }
 
