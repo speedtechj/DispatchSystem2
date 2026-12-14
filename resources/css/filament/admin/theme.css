@@ -7088,3 +7088,60 @@ a.ds-sa__primary { display: flex; align-items: center; justify-content: center; 
 .ds-tchg small { color: #5b6b78; }
 .dark .ds-tchg { background: rgb(255 255 255 / 0.05); }
 .dark .ds-tchg small { color: #b9c6cf; }
+
+/* ======================================================================
+   Part 98 (board 133): one look for every popup and alert, all panels.
+   Notifications: a coloured line on the left, a round icon, a time bar.
+   Popups (Filament modals): round corners, a square icon, bold title, clear buttons.
+   ====================================================================== */
+.fi-no-notification:not(.fi-inline) {
+    position: relative;
+    max-width: 27rem;
+    border-radius: 0.9rem;
+    background: #fff !important;
+    box-shadow: 0 14px 34px rgb(14 36 51 / 0.16), 0 0 0 1px #dde3e8 !important;
+    border-left: 5px solid #8a97a2;
+    padding: 0.9rem 0.9rem 1.1rem 0.9rem;
+}
+.fi-no-notification:not(.fi-inline).fi-status-success { border-left-color: #1f8a5b; }
+.fi-no-notification:not(.fi-inline).fi-status-info { border-left-color: #1d6fb8; }
+.fi-no-notification:not(.fi-inline).fi-status-warning { border-left-color: #b07d00; }
+.fi-no-notification:not(.fi-inline).fi-status-danger { border-left-color: #c0392b; }
+.fi-no-notification:not(.fi-inline) .fi-no-notification-icon {
+    flex: none; width: 2.1rem; height: 2.1rem; padding: 0.4rem; border-radius: 9999px; background: #eef1f4;
+}
+.fi-no-notification.fi-status-success .fi-no-notification-icon { background: #e8f6ee; color: #1f8a5b; }
+.fi-no-notification.fi-status-info .fi-no-notification-icon { background: #e6f0fb; color: #1d6fb8; }
+.fi-no-notification.fi-status-warning .fi-no-notification-icon { background: #fff4c6; color: #b07d00; }
+.fi-no-notification.fi-status-danger .fi-no-notification-icon { background: #fdecea; color: #c0392b; }
+.fi-no-notification:not(.fi-inline) .fi-no-notification-title { font-size: 0.97rem; font-weight: 700; color: #0e2433; }
+.fi-no-notification:not(.fi-inline) .fi-no-notification-body { color: #5b6b78 !important; font-size: 0.88rem; }
+.fi-no-notification:not(.fi-inline) .fi-no-notification-actions .fi-link { font-weight: 800; }
+/* the time bar: runs once; stops while the mouse is on the notification */
+.fi-no-notification:not(.fi-inline)::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; transform-origin: left;
+    background: currentColor; opacity: 0.55; animation: ds-no-time 6s linear forwards;
+}
+.fi-no-notification:not(.fi-inline):hover::after { animation-play-state: paused; }
+.fi-no-notification.fi-status-success::after { color: #1f8a5b; }
+.fi-no-notification.fi-status-info::after { color: #1d6fb8; }
+.fi-no-notification.fi-status-warning::after { color: #b07d00; }
+.fi-no-notification.fi-status-danger::after { color: #c0392b; }
+@keyframes ds-no-time { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.dark .fi-no-notification:not(.fi-inline), html[data-app-theme="dark"] .fi-no-notification:not(.fi-inline) {
+    background: #13212c !important; box-shadow: 0 14px 34px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.08) !important;
+}
+.dark .fi-no-notification:not(.fi-inline) .fi-no-notification-title { color: #fff; }
+.dark .fi-no-notification:not(.fi-inline) .fi-no-notification-body { color: #b9c6cf !important; }
+
+.fi-modal .fi-modal-window {
+    border-radius: 1.25rem !important;
+    box-shadow: 0 30px 70px rgb(14 36 51 / 0.28) !important;
+}
+.fi-modal .fi-modal-heading { font-size: 1.2rem; font-weight: 800; color: #0e2433; }
+.dark .fi-modal .fi-modal-heading { color: #fff; }
+.fi-modal .fi-modal-description { color: #5b6b78; font-size: 0.93rem; line-height: 1.5; }
+.fi-modal .fi-modal-icon-bg { border-radius: 1rem !important; width: 3.2rem; height: 3.2rem; }
+.fi-modal .fi-modal-footer .fi-btn { border-radius: 0.75rem; font-weight: 800; padding-block: 0.6rem; padding-inline: 1.1rem; }
+.fi-modal .fi-modal-footer .fi-btn.fi-color-gray { box-shadow: 0 0 0 1px #dde3e8; }
+.fi-modal-close-overlay { background: rgb(14 36 51 / 0.45) !important; }

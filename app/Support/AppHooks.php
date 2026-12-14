@@ -45,6 +45,12 @@ class AppHooks
                 : '',
         );
 
+        // Part 98 (board 133): our own "ask first" popup for wire:confirm and a "Working…" note, every panel
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::BODY_END,
+            fn (): string => view('components.ds.confirm')->render(),
+        );
+
         // Part 93 (board 129): popup for trips ready but not taken by the driver (Admin, Warehouse, Partner hub).
         Livewire::component('trip-not-taken', \App\Livewire\TripNotTaken::class);
         FilamentView::registerRenderHook(
