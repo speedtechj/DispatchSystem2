@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 class EditDeliverylog extends EditRecord
 {
     use EditsTrip;
+    use \App\Filament\Shared\Trips\ConfirmsGoingTo; // Part 91
 
     protected static string $resource = DeliverylogResource::class;
 
@@ -26,6 +27,7 @@ class EditDeliverylog extends EditRecord
     protected function beforeSave(): void
     {
         $this->previousTruckId = $this->record->getOriginal('truck_id');
+        $this->askBeforeGoingTo(); // Part 91: ask first when Going To changed
     }
 
     protected function afterSave(): void
@@ -37,5 +39,6 @@ class EditDeliverylog extends EditRecord
             Tripinvoice::where('deliverylog_id', $this->record->id)
                 ->update(['logistichub_id' => $this->record->assigned_to]);
         });
+        $this->noteGoingTo(); // Part 91: written down on the trip and in every box's history
     }
 }

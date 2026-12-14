@@ -104,6 +104,9 @@ trait EditsTrip
             // Part 86 (board 122): gallery photos allowed for this trip (the office's bar)
             View::make('filament.trips.gallery-bar')->viewData(fn () => ['allow' => $this->officeCanHelpDriver() ? \App\Support\Deliveries\GalleryPhotos::active($this->record) : null])
                 ->visible(fn () => $this->officeCanHelpDriver() && \App\Support\Deliveries\GalleryPhotos::active($this->record) !== null),
+            // Part 91 (board 126): where the trip goes was changed (who, when, why)
+            View::make('filament.trips.changes')->viewData(fn () => ['changes' => \App\Support\Trips\GoingTo::history($this->record)])
+                ->visible(fn () => \App\Support\Trips\GoingTo::history($this->record)->isNotEmpty()),
             View::make('filament.trips.edit-tiles')->viewData(fn () => ['tiles' => TripBoxes::tiles($this->record, $this->isHubTrip())]),
             $this->getRelationManagersContentComponent(),
         ]);
