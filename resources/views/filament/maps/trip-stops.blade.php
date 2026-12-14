@@ -22,6 +22,8 @@
             @if ($route?->waiting)<span class="is-warn">Finding {{ $route->waiting }} more {{ str('address')->plural($route->waiting) }}… refresh in a minute</span>@endif
             <span class="ds-mp__badgeactions">
                 <x-filament::button tag="a" :href="$printUrl" target="_blank" color="gray" icon="heroicon-o-printer">Print loading list</x-filament::button>
+                {{-- Part 94 (board 128): the list as the boxes were really loaded --}}
+                <x-filament::button tag="a" :href="route('trip.loading-list.as-loaded', $trip)" target="_blank" color="gray" icon="heroicon-o-printer">Print as loaded</x-filament::button>
                 <x-filament::button color="gray" wire:click="toggleLock">{{ $route?->locked ? '🔒 Order locked · unlock' : '🔓 Auto-sort on · lock' }}</x-filament::button>
                 <x-filament::button wire:click="resort" wire:loading.attr="disabled">Sort again</x-filament::button>
             </span>

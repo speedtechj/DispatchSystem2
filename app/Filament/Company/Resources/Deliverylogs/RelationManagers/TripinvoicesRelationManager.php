@@ -35,6 +35,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class TripinvoicesRelationManager extends RelationManager
 {
+    use \App\Filament\Tables\Concerns\HasTripLoadOrder; // Part 94 (board 130)
+
     protected static string $relationship = 'tripinvoices';
 
     protected static ?string $title = TripBoxes::TITLE;
@@ -58,7 +60,7 @@ class TripinvoicesRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->withCount(['deliveryAttempts', 'deliveryReversals'])->with([...DeliveryAttemptColumns::eagerLoad(), 'deliverylog', 'hubTrip', 'invdata.consolidator:id,code,company_name', 'invdata.routearea']))
+            ->modifyQueryUsing(fn (Builder $query, $livewire) => \App\Filament\Tables\TripLoadOrder::apply($query->withCount(['deliveryAttempts', 'deliveryReversals'])->with([...DeliveryAttemptColumns::eagerLoad(), 'deliverylog', 'hubTrip', 'invdata.consolidator:id,code,company_name', 'invdata.routearea']), $livewire))
             //  ->poll('5s')
             // speed: the group checkbox uses the boxes on this page (no query per receiver)
             ->selectCurrentPageOnly()
@@ -91,6 +93,7 @@ class TripinvoicesRelationManager extends RelationManager
 
             ->columns([
                 TruckSpotColumn::make(),
+                \App\Filament\Tables\TripLoadOrder::column(),
                 TextColumn::make('company')
                     ->label('Company')
                     ->getStateUsing(function ($record) {
@@ -164,6 +167,8 @@ class TripinvoicesRelationManager extends RelationManager
 
             ])->deferFilters(false)
             ->headerActions([
+                \App\Filament\Tables\TripLoadOrder::menu(),
+                \App\Filament\Tables\TripLoadOrder::printAction(),
                 Action::make('Assign Invoice')
                     ->label('+ Assign invoice')->color('warning')
                     ->url(fn ($livewire) => Routeinvoice::getUrl(['ownerRecord' => $livewire->ownerRecord->getKey()])),

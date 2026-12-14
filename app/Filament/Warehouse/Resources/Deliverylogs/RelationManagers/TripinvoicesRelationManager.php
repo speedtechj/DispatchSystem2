@@ -40,6 +40,8 @@ use Illuminate\Support\Facades\Auth;
 
 class TripinvoicesRelationManager extends RelationManager
 {
+    use \App\Filament\Tables\Concerns\HasTripLoadOrder; // Part 94 (board 130)
+
     protected static string $relationship = 'tripinvoices';
 
     protected static ?string $title = TripBoxes::TITLE;
@@ -63,7 +65,7 @@ class TripinvoicesRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->withCount(['deliveryAttempts', 'deliveryReversals'])->with([...DeliveryAttemptColumns::eagerLoad(), 'invdata.consolidator:id,code,company_name', 'invdata.routearea', 'invdata.container', 'invoiceissue.boxissue', 'deliverylog']))
+            ->modifyQueryUsing(fn (Builder $query, $livewire) => \App\Filament\Tables\TripLoadOrder::apply($query->withCount(['deliveryAttempts', 'deliveryReversals'])->with([...DeliveryAttemptColumns::eagerLoad(), 'invdata.consolidator:id,code,company_name', 'invdata.routearea', 'invdata.container', 'invoiceissue.boxissue', 'deliverylog']), $livewire))
             // speed: the group checkbox uses the boxes on this page (no query per receiver)
             ->selectCurrentPageOnly()
             ->defaultGroup('invdata.receiver_name')
@@ -90,6 +92,7 @@ class TripinvoicesRelationManager extends RelationManager
             ->recordTitleAttribute('id')
             ->columns([
                 TruckSpotColumn::make(),
+                \App\Filament\Tables\TripLoadOrder::column(),
                 TextColumn::make('invdata.consolidator.company_name')
                     ->label('Company'),
                 TextColumn::make('deliverylog.trip_number')
@@ -179,6 +182,8 @@ class TripinvoicesRelationManager extends RelationManager
 
             ])->deferFilters(false)
             ->headerActions([
+                \App\Filament\Tables\TripLoadOrder::menu(),
+                \App\Filament\Tables\TripLoadOrder::printAction(),
                 Action::make('Assign Invoice')
                     ->label('+ Assign invoice')->color('warning')
                     ->url(fn ($livewire) => Hubroute::getUrl(['ownerRecord' => $livewire->ownerRecord->getKey()])),

@@ -31,6 +31,11 @@ class BulkPrintReceipts
 
                     return;
                 }
+                // Part 94: Order "As loaded" on the trip: print in that order (door first)
+                $order = \App\Support\Trips\AsLoaded::order($livewire->loadOrder ?? 'planned');
+                if ($order !== 'planned' && ($trip = \App\Filament\Tables\TripLoadOrder::trip($livewire))) {
+                    $ids = \App\Support\Trips\AsLoaded::sortInvoiceIds($trip, $order, $ids);
+                }
                 $url = route('invoicepdf.bulk', ['ids' => $ids->join(',')]);
                 $livewire->js('window.open('.json_encode($url).', "_blank")');
             })

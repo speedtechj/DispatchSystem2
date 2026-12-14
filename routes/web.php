@@ -64,6 +64,12 @@ Route::middleware(['web', 'auth'])->controller(InstallQrController::class)->grou
     Route::get('/install-qr/{app}/stickers', 'stickers')->whereIn('app', ['scan', 'driver'])->name('install-qr.stickers');
 });
 
+// Part 94 (board 130): a trip's receipts in load order, one part at a time (print limit); loading list as loaded (board 128).
+Route::middleware(['web', 'auth'])->get('/trip-print/{trip}', [App\Http\Controllers\TripPrintController::class, 'receipts'])
+    ->whereNumber('trip')->name('trip.print-receipts');
+Route::middleware(['web', 'auth'])->get('/trip-loading/{trip}/as-loaded', [App\Http\Controllers\TripPrintController::class, 'loadedList'])
+    ->whereNumber('trip')->name('trip.loading-list.as-loaded');
+
 // Maps & routes: printed loading list of a trip (FRONT → MIDDLE → BACK).
 Route::middleware(['web', 'auth'])->get('/trip-loading/{trip}', [LoadingListController::class, 'show'])
     ->whereNumber('trip')->name('trip.loading-list');
