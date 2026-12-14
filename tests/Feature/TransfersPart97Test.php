@@ -81,15 +81,19 @@ it('prints in parts by place, a place kept together', function () {
     expect($html)->toContain('per print')->toContain('By place');
 });
 
-it('shows the board, opens the panel, and keeps the list with tabs', function () {
+it('shows the list (board 132), opens the panel, and keeps the old table', function () {
     Whtripinvoice::where('whdeliverylog_id', $this->trip->id)->update(['is_loaded' => true, 'loaded_at' => now()]);
     $this->rows[0]->update(['is_unloaded' => true, 'received_at' => now()]);
 
+    // Part 97c (board 132): strip, tabs, one row per trip; the panel; the old table under “Old table”
     Livewire::test(ListWhdeliverylogs::class)
-        ->assertSee('Received today')->assertSee('Receiving')->assertSee('Trip '.$this->trip->trip_number)
+        ->assertSee('Received today')->assertSee('All open')->assertSee('On the way')->assertSee('Trip '.$this->trip->trip_number)
+        ->assertSee('3 received', false)->assertSee('2 missing')->assertSee('Alaminos')
+        ->set('tab', 'loading')->assertDontSee('2 missing')
+        ->set('tab', 'receiving')->assertSee('2 missing')
         ->call('openTrip', $this->trip->id)->assertSee('JOURNEY')->assertSee('2 boxes not received yet')
         ->call('markReceived', $this->rows[1]->id)
-        ->set('show', 'list')->assertSee('All open')->assertSee('On the way');
+        ->set('show', 'table')->assertSee('Back to the new list');
     expect($this->rows[1]->fresh()->is_unloaded)->toBeTrue();
 });
 

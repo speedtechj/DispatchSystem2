@@ -188,6 +188,52 @@ class Transfers
         ];
     }
 
+    /** Part 97c (board 132): the trips of one tab (open, loading, road, receiving, done), newest first. */
+    public static function listFor(int $warehouseId, string $tab, string $search = '', int $limit = 100): Collection
+    {
+        $q = static::withCounts(Whdeliverylog::query()->with('truck:id,plate_no', 'warehouse:id,name')
+            ->where('whdeliverylogs.user_whid', $warehouseId)
+            ->when(trim($search) !== '', fn ($w) => static::search($w, $search)));
+        $q = static::scope($q, in_array($tab, ['open', 'loading', 'road', 'receiving', 'done'], true) ? $tab : 'open');
+        if ($tab === 'done') {
+            $q->where('whdeliverylogs.updated_at', '>=', now()->subDays(30));
+        }
+
+        return $q->orderByDesc('whdeliverylogs.departure_date')->orderByDesc('whdeliverylogs.id')->limit($limit)->get();
+    }
+
+    /** How many trips in each tab. */
+    public static function tabCounts(int $warehouseId): array
+    {
+        $base = fn () => Whdeliverylog::query()->where('whdeliverylogs.user_whid', $warehouseId);
+
+        return collect(['open', 'loading', 'road', 'receiving'])->mapWithKeys(fn ($t) => [$t => static::scope($base(), $t)->count()])
+            ->put('done', static::scope($base(), 'done')->where('whdeliverylogs.updated_at', '>=', now()->subDays(30))->count())->all();
+    }
+
+    /** The places (cities) of several trips at once: [trip id => [city => boxes]], most boxes first. */
+    public static function placesFor(array $tripIds): array
+    {
+        $out = [];
+        foreach (DB::table('whtripinvoices')->join('invoices', 'invoices.id', '=', 'whtripinvoices.invoice_id')
+            ->whereIn('whtripinvoices.whdeliverylog_id', $tripIds ?: [0])
+            ->selectRaw("whtripinvoices.whdeliverylog_id as trip, COALESCE(NULLIF(TRIM(invoices.receiver_city), ''), '—') as city, count(*) as n")
+            ->groupBy('trip', 'city')->orderByDesc('n')->get() as $r) {
+            $out[$r->trip][Str::title(Str::lower($r->city))] = (int) $r->n;
+        }
+
+        return $out;
+    }
+
+    /** The driver of each truck, once per request. */
+    public static function driverOfTruck(Whdeliverylog $t): ?User
+    {
+        static $memo = [];
+        $key = spl_object_id(app()).':'.$t->truck_id;
+
+        return array_key_exists($key, $memo) ? $memo[$key] : ($memo[$key] = static::driver($t));
+    }
+
     /** Trip number, truck plate, or an invoice on the trip. */
     public static function search(Builder $q, string $s): Builder
     {

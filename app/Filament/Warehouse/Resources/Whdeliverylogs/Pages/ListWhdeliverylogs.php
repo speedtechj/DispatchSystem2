@@ -25,8 +25,8 @@ use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Url;
 
 /**
- * Part 97 (board 132b): Warehouse transfers. Needs attention on top, then a Board (Loading → On the way →
- * Receiving → Done) or the List (the table, with tabs), and a panel for one trip on the right.
+ * Part 97 (boards 132, 132b panel): Warehouse transfers. The strip, tabs (All open · Loading · On the way ·
+ * Receiving · Done), one clean row per trip, and a panel for one trip on the right. The old table: “Old table”.
  */
 class ListWhdeliverylogs extends ListRecords
 {
@@ -34,8 +34,12 @@ class ListWhdeliverylogs extends ListRecords
 
     protected ?string $heading = 'Warehouse transfers';
 
+    /** Part 97c (board 132): rows (the new list) or table (the old table). */
     #[Url]
-    public string $show = 'board';
+    public string $show = 'rows';
+
+    #[Url]
+    public string $tab = 'open';
 
     #[Url(as: 'trip')]
     public ?int $open = null;
@@ -78,31 +82,35 @@ class ListWhdeliverylogs extends ListRecords
         $wh = (int) Auth::user()?->warehouse_id;
 
         return $schema->components([
-            View::make('filament.transfers.board')->viewData(fn () => [
-                'show' => $this->show === 'list' ? 'list' : 'board',
-                'charts' => $this->charts,
-                'open' => $this->open,
-                'picked' => $this->picked,
-                'sum' => Transfers::summary($wh),
-                'attention' => Transfers::attention($wh),
-                'board' => $this->show === 'list' ? null : Transfers::board($wh, $this->to ?: null, $this->find),
-                'destinations' => Warehouse::whereKeyNot($wh)->whereIn('id', Whdeliverylog::where('user_whid', $wh)->select('warehouse_id'))->orderBy('name')->pluck('name', 'id'),
-                'panel' => $this->panelData(),
-            ]),
-            // the List (tabs + table); on the Board it stays on the page, hidden (its actions keep working)
+            View::make('filament.transfers.list')->viewData(function () use ($wh) {
+                $rows = $this->show === 'table' ? collect() : Transfers::listFor($wh, $this->tab, $this->find);
+
+                return [
+                    'show' => $this->show === 'table' ? 'table' : 'rows',
+                    'tab' => $this->tab,
+                    'charts' => $this->charts,
+                    'open' => $this->open,
+                    'sum' => Transfers::summary($wh),
+                    'counts' => Transfers::tabCounts($wh),
+                    'rows' => $rows,
+                    'places' => Transfers::placesFor($rows->pluck('id')->all()),
+                    'panel' => $this->panelData(),
+                ];
+            }),
+            // the old table (tabs + table): under “Old table”; otherwise on the page but hidden (its actions keep working)
             \Filament\Schemas\Components\Group::make([
                 $this->getTabsContentComponent(),
                 RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE),
                 EmbeddedTable::make(),
                 RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_AFTER),
-            ])->extraAttributes(fn () => $this->show === 'list' ? [] : ['style' => 'display: none']),
+            ])->extraAttributes(fn () => $this->show === 'table' ? [] : ['style' => 'display: none']),
         ]);
     }
 
     /** List view: tabs in place of the "Is Active" filter. */
     public function getTabs(): array
     {
-        $tab = fn (string $label, string $stage) => Tab::make($label)->modifyQueryUsing(fn (Builder $q) => Transfers::scope($q, $stage))
+        $tab = fn (string $label, string $stage) => Tab::make($label)->modifyQueryUsing(fn (Builder $query) => Transfers::scope($query, $stage)) // Part 97b: by the name $query
             ->badge(fn () => Transfers::scope(Whdeliverylog::query()->where('user_whid', Auth::user()?->warehouse_id), $stage)->count());
 
         return [

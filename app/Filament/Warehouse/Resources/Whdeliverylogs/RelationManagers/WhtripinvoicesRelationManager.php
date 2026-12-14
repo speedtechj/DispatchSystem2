@@ -54,7 +54,7 @@ class WhtripinvoicesRelationManager extends RelationManager
 
         return collect($tabs)->mapWithKeys(fn ($t, $k) => [$k => \Filament\Schemas\Components\Tabs\Tab::make($t[0])
             ->badge(fn () => $t[1]($base())->count())->badgeColor($k === 'missing' ? 'danger' : 'gray')
-            ->modifyQueryUsing(fn (Builder $q) => $t[1]($q))])->all();
+            ->modifyQueryUsing(fn (Builder $query) => $t[1]($query))])->all(); // Part 97b: Filament passes it by the name $query
     }
 
     public function form(Schema $schema): Schema
