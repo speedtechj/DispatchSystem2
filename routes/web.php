@@ -64,6 +64,11 @@ Route::middleware(['web', 'auth'])->controller(InstallQrController::class)->grou
     Route::get('/install-qr/{app}/stickers', 'stickers')->whereIn('app', ['scan', 'driver'])->name('install-qr.stickers');
 });
 
+// Part 97 (board 132c): warehouse transfer receipts in parts, and transfer lists
+Route::middleware(['web', 'auth'])->get('/transfer-print/{trip}', [App\Http\Controllers\TransferPrintController::class, 'receipts'])
+    ->whereNumber('trip')->name('transfer.print-receipts');
+Route::middleware(['web', 'auth'])->get('/transfer-lists', [App\Http\Controllers\TransferPrintController::class, 'lists'])->name('transfer.lists');
+
 // Part 94 (board 130): a trip's receipts in load order, one part at a time (print limit); loading list as loaded (board 128).
 Route::middleware(['web', 'auth'])->get('/trip-print/{trip}', [App\Http\Controllers\TripPrintController::class, 'receipts'])
     ->whereNumber('trip')->name('trip.print-receipts');

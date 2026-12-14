@@ -1,0 +1,105 @@
+<?php
+
+use App\Filament\Warehouse\Resources\Whdeliverylogs\Pages\EditWhdeliverylog;
+use App\Filament\Warehouse\Resources\Whdeliverylogs\Pages\ListWhdeliverylogs;
+use App\Filament\Warehouse\Resources\Whdeliverylogs\RelationManagers\WhtripinvoicesRelationManager;
+use App\Models\Boxes\BoxEvent;
+use App\Models\Invoice;
+use App\Models\User;
+use App\Models\Whdeliverylog;
+use App\Models\Whtripinvoice;
+use App\Support\Transfers\TransferPrint;
+use App\Support\Transfers\Transfers;
+use Database\Seeders\DemoSeeder;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+
+uses(RefreshDatabase::class);
+
+/** Part 97 (boards 132b–d): Warehouse transfers board, panel, print in parts, edit page. */
+beforeEach(function () {
+    $this->seed(DemoSeeder::class);
+    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    $this->user = User::where('email', 'warehouse@example.com')->firstOrFail();
+    $this->actingAs($this->user);
+    $this->trip = Whdeliverylog::firstOrFail();
+    $this->trip->forceFill(['is_active' => true, 'user_whid' => $this->user->warehouse_id, 'delivery_date' => now()->addDay()])->saveQuietly();
+    $this->rows = Whtripinvoice::where('whdeliverylog_id', $this->trip->id)->orderBy('id')->get();
+    foreach ($this->rows as $i => $r) {
+        Invoice::whereKey($r->invoice_id)->update(['receiver_city' => $i < 2 ? 'ALAMINOS' : 'BAMBAN']);
+    }
+    $this->stage = fn () => Transfers::stage(Transfers::find($this->trip->id));
+});
+
+it('moves through Loading → On the way → Receiving → Done, and is late after the delivery date', function () {
+    $this->rows[0]->update(['is_loaded' => true, 'loaded_at' => now()]);
+    expect(($this->stage)())->toBe('loading');
+
+    Whtripinvoice::where('whdeliverylog_id', $this->trip->id)->update(['is_loaded' => true, 'loaded_at' => now()]);
+    expect(($this->stage)())->toBe('road');
+
+    $this->rows[0]->update(['is_unloaded' => true, 'received_at' => now()]);
+    expect(($this->stage)())->toBe('receiving')
+        ->and(Transfers::isLate(Transfers::find($this->trip->id)))->toBeFalse();
+
+    $this->trip->forceFill(['delivery_date' => now()->subDay()])->saveQuietly();
+    $t = Transfers::find($this->trip->id);
+    expect(Transfers::lateText($t))->toBe('1 day late')
+        ->and(Transfers::attention($this->user->warehouse_id)->first()['title'])->toContain('1 day late')
+        ->and(Transfers::summary($this->user->warehouse_id)['late'])->toBe(1);
+
+    Whtripinvoice::where('whdeliverylog_id', $this->trip->id)->update(['is_unloaded' => true]);
+    expect(($this->stage)())->toBe('done');
+});
+
+it('lists the boxes not received, and the office can mark one received or report it', function () {
+    Whtripinvoice::where('whdeliverylog_id', $this->trip->id)->update(['is_loaded' => true, 'loaded_at' => now()]);
+    $this->rows[0]->update(['is_unloaded' => true]);
+    $missing = Transfers::missing(Transfers::find($this->trip->id));
+    expect($missing->pluck('id')->all())->toBe([$this->rows[1]->id, $this->rows[2]->id]);
+
+    Transfers::markReceived($this->rows[1]->fresh(), $this->user);
+    expect($this->rows[1]->fresh()->is_unloaded)->toBeTrue()->and($this->rows[1]->fresh()->received_at)->not->toBeNull();
+
+    Transfers::reportMissing($this->rows[2]->fresh(), $this->user);
+    expect(BoxEvent::where('title', 'like', 'Reported missing%')->count())->toBe(1);
+});
+
+it('prints in parts by place, a place kept together', function () {
+    $parts = TransferPrint::parts($this->trip, 'place', true, false, 2);
+    expect(count($parts))->toBe(2)
+        ->and(array_column($parts[0], 'place'))->toBe(['Alaminos', 'Alaminos'])
+        ->and(array_column($parts[1], 'place'))->toBe(['Bamban'])
+        ->and(TransferPrint::partText($parts[0], 1))->toBe('#1–2 · Alaminos (2)');
+
+    $status = $this->get(route('transfer.print-receipts', ['trip' => $this->trip->id, 'order' => 'place', 'part' => 1]))->status();
+    expect($status)->not->toBe(404)->not->toBe(500);
+    $this->get(route('transfer.lists', ['ids' => $this->trip->id]))->assertOk()->assertSee('Transfer list · Trip '.$this->trip->trip_number)->assertSee('Alaminos');
+
+    $html = view('filament.transfers.print-window', TransferPrint::windowData(Transfers::find($this->trip->id)))->render();
+    expect($html)->toContain('per print')->toContain('By place');
+});
+
+it('shows the board, opens the panel, and keeps the list with tabs', function () {
+    Whtripinvoice::where('whdeliverylog_id', $this->trip->id)->update(['is_loaded' => true, 'loaded_at' => now()]);
+    $this->rows[0]->update(['is_unloaded' => true, 'received_at' => now()]);
+
+    Livewire::test(ListWhdeliverylogs::class)
+        ->assertSee('Received today')->assertSee('Receiving')->assertSee('Trip '.$this->trip->trip_number)
+        ->call('openTrip', $this->trip->id)->assertSee('JOURNEY')->assertSee('2 boxes not received yet')
+        ->call('markReceived', $this->rows[1]->id)
+        ->set('show', 'list')->assertSee('All open')->assertSee('On the way');
+    expect($this->rows[1]->fresh()->is_unloaded)->toBeTrue();
+});
+
+it('shows the trip on top of the edit page, the form folded, and Boxes on this trip with a Missing tab', function () {
+    Livewire::test(EditWhdeliverylog::class, ['record' => $this->trip->getRouteKey()])
+        ->assertSee('Trip '.$this->trip->trip_number.' →')->assertSee('✎ Edit details');
+
+    Whtripinvoice::where('whdeliverylog_id', $this->trip->id)->update(['is_loaded' => true]);
+    $this->rows[0]->update(['is_unloaded' => true]);
+    Livewire::test(WhtripinvoicesRelationManager::class, ['ownerRecord' => $this->trip, 'pageClass' => EditWhdeliverylog::class])
+        ->assertSee('Boxes on this trip')->assertSee('Missing')->assertSee('Print in parts')
+        ->set('activeTab', 'missing')->assertCanSeeTableRecords([$this->rows[1], $this->rows[2]])->assertCanNotSeeTableRecords([$this->rows[0]]);
+});

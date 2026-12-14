@@ -181,6 +181,12 @@ class WhdeliverylogsTable
                 ]),
             ], position: RecordActionsPosition::BeforeColumns)
             ->toolbarActions([
+                // Part 97 (board 132c): one PDF, a short list per trip (places, boxes, a tick box)
+                \Filament\Actions\BulkAction::make('printLists')
+                    ->label('🖨 Print transfer lists')
+                    ->color('warning')
+                    ->action(fn (\Illuminate\Support\Collection $records, $livewire) => $livewire->js('window.open('.json_encode(route('transfer.lists', ['ids' => $records->pluck('id')->join(',')])).', "_blank")'))
+                    ->deselectRecordsAfterCompletion(),
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),

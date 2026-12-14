@@ -20,13 +20,14 @@ class WhdeliverylogForm
                 Select::make('truck_id')
                     ->searchable()
                     ->preload()
-                    ->options(
-                        \App\Support\Rentals::usable(Truck::query()
-                            ->where('is_assigned', 0)
-                            ->where('logistichub_id', '=', Auth::user()->logistichub_id)
-                            ->where('is_active', 1))
-                            ->pluck('plate_no', 'id')
-                    )
+                    ->options(fn ($record) => \App\Support\Rentals::usable(Truck::query()
+                        ->where('is_assigned', 0)
+                        ->where('logistichub_id', '=', Auth::user()->logistichub_id)
+                        ->where('is_active', 1))
+                        ->pluck('plate_no', 'id')
+                        // Part 97: the trip's own truck is in use (assigned), so it was missing here and showed as its number
+                        ->union($record?->truck_id ? Truck::whereKey($record->truck_id)->pluck('plate_no', 'id') : []))
+                    ->getOptionLabelUsing(fn ($value) => Truck::whereKey($value)->value('plate_no') ?? $value)
                     ->label('Truck')
                     ->required(),
                 Select::make('warehouse_id')

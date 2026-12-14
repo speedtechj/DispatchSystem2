@@ -148,7 +148,9 @@ abstract class WarehouseTripScanPage extends Page
         }
 
         DB::transaction(function () use ($row, $invoice, $trip): void {
-            $row->update([$this->doneColumn() => true] + (static::$unloading ? [] : ['loaded_by' => Auth::id(), 'loaded_at' => now()]));
+            $row->update([$this->doneColumn() => true] + (static::$unloading
+                ? (\App\Support\Transfers\Transfers::ready() ? ['received_at' => now(), 'received_by' => Auth::id()] : []) // Part 97
+                : ['loaded_by' => Auth::id(), 'loaded_at' => now()]));
 
             // The box now physically sits in the destination warehouse.
             if (static::$unloading) {
