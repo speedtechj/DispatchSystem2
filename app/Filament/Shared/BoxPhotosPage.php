@@ -401,9 +401,27 @@ abstract class BoxPhotosPage extends Page
         if (trim($this->q) !== '') {
             $album = $this->album();
             $match = $album->match($this->q);
+            // Part 95e: a place or condition chip shows only those photos (not every photo of the box)
+            $fits = fn ($i) => ($this->place === '' || $i['step'] === $this->place || ($this->place === 'delivered' && $i['step'] === 'delivery'))
+                && ($this->cond === '' || $i['condition'] === $this->cond);
             $boxes = $album->boxes($match['ids'])
-                ->filter(fn ($b) => $b['items']->contains(fn ($i) => ($this->place === '' || $i['step'] === $this->place || ($this->place === 'delivered' && $i['step'] === 'delivery'))
-                    && ($this->cond === '' || $i['condition'] === $this->cond)))
+                ->map(function ($b) use ($fits) {
+                    if ($this->place === '' && $this->cond === '') {
+                        return $b;
+                    }
+                    $b['items'] = $b['items']->filter($fits);
+                    $keep = fn (array $keys) => array_values(array_filter($keys, fn ($k) => $b['items']->has($k)));
+                    $b['attempts'] = collect($b['attempts'])->map(fn ($a) => ['keys' => $keep($a['keys'])] + $a)->filter(fn ($a) => $a['keys'])->values();
+                    if ($b['delivered']) {
+                        $b['delivered']['keys'] = $keep($b['delivered']['keys']);
+                        if (! $b['delivered']['keys']) {
+                            $b['delivered'] = null;
+                        }
+                    }
+
+                    return $b;
+                })
+                ->filter(fn ($b) => $b['items']->isNotEmpty())
                 ->values();
         }
 

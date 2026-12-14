@@ -92,3 +92,23 @@ it('lets a partner hub delete only what their hub uploaded', function () {
     expect(BoxPhoto::find($mine->id))->toBeNull()->and(BoxPhoto::find($main->id))->not->toBeNull();
     expect(BoxEvent::where('title', 'like', 'Photo deleted%')->count())->toBe(1);
 });
+
+it('shows only the photos of the chosen place, not every photo of the box', function () {
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    $this->actingAs($this->admin);
+    foreach (['unload', 'load', 'load'] as $i => $step) {
+        Storage::disk('box')->put("x/$i.jpg", 'jpg');
+        BoxPhoto::create(['invoice_id' => $this->box->id, 'invoice' => $this->box->invoice, 'step' => $step, 'path' => "x/$i.jpg",
+            'user_id' => $this->admin->id, 'taken_at' => now()]);
+    }
+
+    $page = Livewire::test(\App\Filament\Pages\BoxPhotos::class)->set('q', $this->box->invoice);
+    expect($page->viewData('boxes')->first()['items'])->toHaveCount(3);
+
+    $page->set('place', 'unload');
+    expect($page->viewData('boxes')->first()['items']->pluck('step')->unique()->all())->toBe(['unload'])
+        ->and($page->viewData('photoCount'))->toBe(1);
+
+    $page->set('place', 'return');
+    expect($page->viewData('boxes'))->toBeEmpty();
+});
