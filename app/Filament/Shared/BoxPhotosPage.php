@@ -278,41 +278,67 @@ abstract class BoxPhotosPage extends Page
             });
     }
 
-    /** Part 78 (board 117): ＋ Add photo from the office (the phone hung, or taken with another camera). */
+    /**
+     * Part 78 (board 117): ＋ Add photo from the office (the phone hung, or taken with another camera).
+     * Part 95 (board 131): + Delivery (photo only, the status does not change); Partner hub may add to its
+     * own boxes with the hub's steps, and delete what their hub uploaded.
+     */
     public function addPhotoAction(): Action
     {
         return Action::make('addPhoto')->label('＋ Add photo')->color('warning')
-            ->visible(fn () => \Filament\Facades\Filament::getCurrentPanel()?->getId() !== 'company')
             ->modalHeading('Add photos to a box')->modalSubmitActionLabel('Save photos')->modalWidth('xl')
-            ->fillForm(fn () => ['invoice' => trim($this->q), 'step' => 'unload', 'condition' => 'good'])
+            ->fillForm(fn () => ['invoice' => trim($this->q), 'step' => \App\Support\Photos\PhotoRights::hub(Auth::user()) ? 'hub_receive' : 'unload', 'condition' => 'good'])
             ->schema([
-                TextInput::make('invoice')->label('Invoice')->required()->maxLength(40),
-                \Filament\Forms\Components\Select::make('step')->label('Step')->options(collect(BoxPhoto::SHORT)->except('chat')->all())->required()->native(false),
+                TextInput::make('invoice')->label('Invoice')->required()->maxLength(40)->live(onBlur: true),
+                \Filament\Forms\Components\Select::make('step')->label('Step')->options(fn () => \App\Support\Photos\PhotoRights::steps(Auth::user()))->required()->native(false)->live()
+                    ->helperText(fn () => \App\Support\Photos\PhotoRights::hub(Auth::user()) ? 'Only the steps of a partner hub. Unload, Load and WH transfer are the main hub’s.' : null),
+                \Filament\Schemas\Components\Text::make(fn (Get $get) => \App\Support\Photos\PhotoRights::deliveryStatus(static::findBox((string) $get('invoice')))['text'] ?? 'This box is not on a delivery trip: Delivery photos are only for boxes on a trip.')
+                    ->color(fn (Get $get) => match (\App\Support\Photos\PhotoRights::deliveryStatus(static::findBox((string) $get('invoice')))['done'] ?? null) { true => 'success', false => 'warning', default => 'danger' })
+                    ->visible(fn (Get $get) => $get('step') === 'delivery' && filled($get('invoice'))),
                 ToggleButtons::make('condition')->label('Condition')->options(BoxPhoto::CONDITIONS)->inline()->required(),
                 \Filament\Forms\Components\FileUpload::make('photos')->label('Photos')->image()->multiple()->maxFiles(10)->maxSize(12288)->storeFiles(false)->required(),
                 TextInput::make('note')->label('Note')->placeholder('e.g. taken with another phone')->maxLength(200),
             ])
-            ->action(function (array $data): void {
-                $code = \App\Support\InvoiceLookup::normalize((string) $data['invoice']);
-                $inv = Invoice::query()->where('invoice', $code)->latest('id')->first();
-                if (! $inv) {
-                    Notification::make()->title('No box '.$code)->body('Check the invoice number.')->danger()->send();
-
-                    return;
-                }
+            ->action(function (array $data, Action $action): void {
                 $user = Auth::user();
-                $ctx = ['container_id' => $inv->container_id, 'warehouse_id' => $user?->warehouse_id ?? $inv->warehouse_id];
+                $step = (string) $data['step'];
+                $inv = static::findBox((string) $data['invoice']);
+                $code = \App\Support\InvoiceLookup::normalize((string) $data['invoice']);
+                $hub = \App\Support\Photos\PhotoRights::hub($user);
+                $fail = match (true) {
+                    ! $inv => ['No box '.$code, 'Check the invoice number.'],
+                    ! array_key_exists($step, \App\Support\Photos\PhotoRights::steps($user)) => ['Pick another step', 'This step is not for your hub.'],
+                    ! \App\Support\Photos\PhotoRights::ownsBox($user, $inv) => [$inv->invoice.' is not a box of '.$hub?->hub_name, 'You can add photos only to your hub’s boxes.'],
+                    $step === 'delivery' && ! \App\Support\Photos\PhotoRights::deliveryRow($inv) => [$inv->invoice.' is not on a delivery trip', 'Delivery photos are only for boxes on a trip. Add it to a trip first, or pick another step.'],
+                    default => null,
+                };
+                if ($fail) {
+                    Notification::make()->title($fail[0])->body($fail[1])->danger()->send();
+                    $action->halt();
+                }
+                $ctx = ['container_id' => $inv->container_id, 'warehouse_id' => $hub ? null : ($user?->warehouse_id ?? $inv->warehouse_id), 'logistichub_id' => $hub?->id];
+                if ($step === 'delivery' && ($row = \App\Support\Photos\PhotoRights::deliveryRow($inv))) {
+                    $ctx['deliverylog_id'] = $row->deliveryloghub_id ?: $row->deliverylog_id; // the trip, for the photo's reference
+                }
                 $note = trim(($data['note'] ? $data['note'].' · ' : '').'added later from the office');
                 $n = 0;
                 foreach ((array) ($data['photos'] ?? []) as $file) {
                     if ($file instanceof \Illuminate\Http\UploadedFile) {
-                        \App\Support\Photos\BoxPhotos::store($file, (string) $data['step'], $inv, $ctx, $user, (string) $data['condition'], $note);
+                        \App\Support\Photos\BoxPhotos::store($file, $step, $inv, $ctx, $user, (string) $data['condition'], $note);
                         $n++;
                     }
                 }
-                Notification::make()->title($n.' '.\Illuminate\Support\Str::plural('photo', $n).' added to box '.$inv->invoice)->success()->send();
+                Notification::make()->title($n.' '.\Illuminate\Support\Str::plural('photo', $n).' added to box '.$inv->invoice)
+                    ->body($step === 'delivery' ? 'Photo only: the delivery status did not change.' : null)->success()->send();
                 $this->searchFor($inv->invoice);
             });
+    }
+
+    public static function findBox(string $invoice): ?Invoice
+    {
+        $code = \App\Support\InvoiceLookup::normalize(trim($invoice));
+
+        return $code === '' ? null : Invoice::query()->where('invoice', $code)->latest('id')->first();
     }
 
     public function deleteAction(): Action
@@ -321,18 +347,40 @@ abstract class BoxPhotosPage extends Page
             ->label('Delete photo')
             ->color('danger')
             ->link()
-            ->visible(fn () => (bool) Auth::user()?->hasRole('super_admin'))
             ->requiresConfirmation()
             ->modalHeading('Delete this photo?')
-            ->modalDescription('The photo file is removed for good. Delivery photos from the driver are not deleted here.')
+            ->modalDescription(function (array $arguments) {
+                $p = $this->photoFor($arguments);
+
+                return $p ? $p->invoice.' · '.(BoxPhoto::SHORT[$p->step] ?? $p->step).' · added by '.($p->user?->full_name ?? '—').($p->logistichub?->hub_name ? ', '.$p->logistichub->hub_name : '').'. Written in the box history.'
+                    : 'The photo file is removed for good. Delivery photos from the driver are not deleted here.';
+            })
             ->action(function (array $arguments): void {
+                $p = $this->photoFor($arguments);
                 $key = (string) ($arguments['key'] ?? '');
-                if (str_starts_with($key, 'p:')) {
-                    BoxPhoto::visibleTo(Auth::user())->find((int) substr($key, 2))?->delete();
+                if (! $p || ! \App\Support\Photos\PhotoRights::canDelete(Auth::user(), $p)) {
+                    Notification::make()->title('You can’t delete this photo')->body('Only photos your hub uploaded.')->danger()->send();
+
+                    return;
                 }
+                if ($p->invoice_id) {
+                    \App\Support\Boxes\BoxEvents::log((int) $p->invoice_id, 'photo', 'Photo deleted · '.(BoxPhoto::SHORT[$p->step] ?? $p->step), [
+                        'user' => Auth::user(), 'code' => $p->invoice, 'result' => 'info',
+                        'detail' => 'taken '.$p->taken_at?->format('M j, g:i A').' by '.($p->user?->full_name ?? '—'),
+                    ]);
+                }
+                $p->delete();
                 $this->selected = array_values(array_diff($this->selected, [$key]));
                 Notification::make()->title('Photo deleted')->send();
             });
+    }
+
+    /** The scan photo a key like "p:12" points to (only one this user may see). */
+    protected function photoFor(array $arguments): ?BoxPhoto
+    {
+        $key = (string) ($arguments['key'] ?? '');
+
+        return str_starts_with($key, 'p:') ? BoxPhoto::visibleTo(Auth::user())->with('user', 'logistichub')->find((int) substr($key, 2)) : null;
     }
 
     protected function stats(): array
@@ -354,7 +402,7 @@ abstract class BoxPhotosPage extends Page
             $album = $this->album();
             $match = $album->match($this->q);
             $boxes = $album->boxes($match['ids'])
-                ->filter(fn ($b) => $b['items']->contains(fn ($i) => ($this->place === '' || $i['step'] === $this->place)
+                ->filter(fn ($b) => $b['items']->contains(fn ($i) => ($this->place === '' || $i['step'] === $this->place || ($this->place === 'delivered' && $i['step'] === 'delivery'))
                     && ($this->cond === '' || $i['condition'] === $this->cond)))
                 ->values();
         }
@@ -375,6 +423,7 @@ abstract class BoxPhotosPage extends Page
                 'ref' => $i['ref'], 'who' => $i['who'], 'when' => $i['at']?->format('d M Y · g:i A'),
                 'cond' => $i['condition'], 'condLabel' => BoxPhoto::CONDITIONS[$i['condition']] ?? null,
                 'note' => $i['note'], 'size' => $i['size'], 'scan' => $i['kind'] === 'scan',
+                'del' => $i['kind'] === 'scan' && isset($i['photo']) && \App\Support\Photos\PhotoRights::canDelete(Auth::user(), $i['photo']), // Part 95
                 'stamp' => collect([$i['invoice'], $i['label'], $i['condition'] ? strtoupper($i['condition']) : null, $i['at']?->format('d M H:i'), $i['who']])->filter()->join(' | '),
             ]])->all(),
             'places' => self::PLACES,

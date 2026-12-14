@@ -81,7 +81,15 @@ it('waits for the office (Review & send), then emails the container\'s consolida
 });
 
 it('says when the container has no consolidator, and sends nothing when Unmanifested is off', function () {
-    $this->container->forceFill(['consolidator_id' => null])->save();
+    // the column is NOT NULL and has a foreign key: 0 means none. The test runs inside a transaction, where sqlite
+    // can't switch keys off, so the check waits until commit (never: the test rolls back). MySQL: checks off for this write.
+    $db = \Illuminate\Support\Facades\DB::connection();
+    $db->getDriverName() === 'sqlite' ? $db->statement('PRAGMA defer_foreign_keys = ON') : $db->statement('SET FOREIGN_KEY_CHECKS = 0');
+    $db->table('containers')->where('id', $this->container->id)->update(['consolidator_id' => 0]);
+    if ($db->getDriverName() !== 'sqlite') {
+        $db->statement('SET FOREIGN_KEY_CHECKS = 1');
+    }
+    $this->container->refresh();
     ($this->unload)()->call('scan', 'NOTONMANIFEST7')->call('openUnm')->assertSee('no consolidator on this container')
         ->set('unmShot', UploadedFile::fake()->image('label.jpg'))->call('addUnmShot')->call('saveUnm');
     $e = DamageEmail::whereNotNull('unmanifested_id')->sole();

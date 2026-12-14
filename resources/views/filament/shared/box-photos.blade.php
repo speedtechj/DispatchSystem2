@@ -268,9 +268,8 @@
                     <div class="flex items-center justify-between gap-3 border-t border-white/10 px-4 py-2.5 text-[0.75rem] text-white/55 sm:px-6">
                         <span class="truncate font-mono" x-text="it?.name"></span>
                         <span class="hidden sm:inline">Swipe or ‹ › · double-tap or 🔍 to zoom · Esc to close</span>
-                        @if (auth()->user()?->hasRole('super_admin'))
-                            <button type="button" class="text-(--bp-bad) underline" x-show="it?.scan" x-on:click="close(); $wire.mountAction('delete', { key: cur })">Delete this photo</button>
-                        @endif
+                        {{-- Part 95: super_admin, or a partner hub for what their hub uploaded --}}
+                        <button type="button" class="text-(--bp-bad) underline" x-show="it?.del" x-on:click="close(); $wire.mountAction('delete', { key: cur })">Delete this photo</button>
                     </div>
                 </div>
             @endif

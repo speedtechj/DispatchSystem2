@@ -23,6 +23,7 @@ class BoxPhoto extends Model
     public const SHORT = [
         'unload' => 'Unload', 'load' => 'Load', 'hub_load' => 'Hub load',
         'wh_load' => 'WH transfer load', 'wh_unload' => 'WH transfer unload', 'return' => 'Return', 'hub_receive' => 'Hub receive', 'chat' => 'Chat',
+        'delivery' => 'Delivery', // Part 95: added from Box photos (photo only, no status change)
     ];
 
     public const CONDITIONS = ['good' => 'Good', 'damaged' => 'Damaged', 'wet' => 'Wet', 'open' => 'Open'];
