@@ -188,9 +188,7 @@ class WhtripinvoicesRelationManager extends RelationManager
                 Action::make('printParts')
                     ->label('🖨 Print in parts')
                     ->color('warning')
-                    ->modalHeading(fn ($livewire) => 'Print · Trip '.$livewire->ownerRecord->trip_number)->modalWidth('2xl')
-                    ->modalSubmitAction(false)->modalCancelActionLabel('Close')
-                    ->modalContent(fn ($livewire) => view('filament.transfers.print-window', \App\Support\Transfers\TransferPrint::windowData(\App\Support\Transfers\Transfers::find($livewire->ownerRecord->id)))),
+                    ->url(fn ($livewire) => route('transfer.print', $livewire->ownerRecord->id))->openUrlInNewTab(), // Part 97e: own tab
                 Action::make('Assign Invoice')
                     ->label('＋ Assign boxes')
                     ->url(fn ($livewire) => Routeinvoice::getUrl(['ownerRecord' => $livewire->ownerRecord->getKey()])),

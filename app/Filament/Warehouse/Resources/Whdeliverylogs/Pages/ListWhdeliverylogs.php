@@ -90,8 +90,9 @@ class ListWhdeliverylogs extends ListRecords
                     'tab' => $this->tab,
                     'charts' => $this->charts,
                     'open' => $this->open,
-                    'sum' => Transfers::summary($wh),
-                    'counts' => Transfers::tabCounts($wh),
+                    // Part 97e: kept 1 minute, so clicking a trip does not count everything again
+                    'sum' => \Illuminate\Support\Facades\Cache::remember('transfers.sum.'.$wh, 60, fn () => Transfers::summary($wh)),
+                    'counts' => \Illuminate\Support\Facades\Cache::remember('transfers.tabs.'.$wh, 60, fn () => Transfers::tabCounts($wh)),
                     'rows' => $rows,
                     'places' => Transfers::placesFor($rows->pluck('id')->all()),
                     'panel' => $this->panelData(),

@@ -34,10 +34,9 @@ class EditWhdeliverylog extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            // Part 97e: the Print page in its own tab (receipts in parts, transfer list)
             Action::make('printTrip')->label('🖨 Print…')->color('warning')
-                ->modalHeading(fn () => 'Print · Trip '.$this->record->trip_number)->modalWidth('2xl')
-                ->modalSubmitAction(false)->modalCancelActionLabel('Close')
-                ->modalContent(fn () => view('filament.transfers.print-window', TransferPrint::windowData(Transfers::find($this->record->id)))),
+                ->url(fn () => route('transfer.print', $this->record->id))->openUrlInNewTab(),
             ActionGroup::make([
                 \App\Filament\Warehouse\Resources\Whdeliverylogs\TruckHereAction::make(),
                 DeleteAction::make()

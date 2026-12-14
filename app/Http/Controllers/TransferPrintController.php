@@ -42,6 +42,34 @@ class TransferPrintController extends InvoiceController
         return $response;
     }
 
+    /**
+     * Part 97e: the Print page in its own tab (no popup over the trips list, which made the page hang):
+     * the order, “only not received”, the parts with ✓ printed, Print next part, and the transfer list.
+     */
+    public function choose(Request $request, int $trip): \Illuminate\Http\Response
+    {
+        $trip = \App\Support\Transfers\Transfers::find($trip);
+        abort_unless($trip && Transfers::canSee($request->user(), $trip), 404);
+        $order = TransferPrint::order($request->query('order'));
+        $only = (bool) $request->query('only', 0);
+        $parts = TransferPrint::parts($trip, $order, true, $only);
+        $from = 1;
+        $list = [];
+        foreach ($parts as $i => $p) {
+            $list[] = ['n' => $i + 1, 'text' => TransferPrint::partText($p, $from), 'count' => count($p),
+                'url' => route('transfer.print-receipts', ['trip' => $trip->id, 'order' => $order, 'part' => $i + 1, 'only' => (int) $only]),
+                'printed' => TransferPrint::printed($trip, $order, true, $only, $p)];
+            $from += count($p);
+        }
+        $all = TransferPrint::rows($trip);
+
+        return response()->view('transfers.print-choose', [
+            'trip' => $trip, 'order' => $order, 'only' => $only, 'parts' => $list, 'orders' => TransferPrint::ORDERS,
+            'limit' => InvoiceController::bulkLimit(), 'total' => $all->count(), 'notReceived' => $all->where('received', false)->count(),
+            'listUrl' => route('transfer.lists', ['ids' => $trip->id]),
+        ]);
+    }
+
     /** /transfer-lists?ids=1,2,3 — one short list per trip: places, boxes, a tick box (to check at the other warehouse). */
     public function lists(Request $request): \Illuminate\Http\Response
     {

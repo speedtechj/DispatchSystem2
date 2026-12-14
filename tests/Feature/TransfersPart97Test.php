@@ -77,6 +77,10 @@ it('prints in parts by place, a place kept together', function () {
     expect($status)->not->toBe(404)->not->toBe(500);
     $this->get(route('transfer.lists', ['ids' => $this->trip->id]))->assertOk()->assertSee('Transfer list · Trip '.$this->trip->trip_number)->assertSee('Alaminos');
 
+    // Part 97e: the Print page in its own tab
+    $this->get(route('transfer.print', ['trip' => $this->trip->id, 'order' => 'place']))->assertOk()
+        ->assertSee('Print next part (Part 1 of')->assertSee('Transfer list')->assertSee('Only not received');
+
     $html = view('filament.transfers.print-window', TransferPrint::windowData(Transfers::find($this->trip->id)))->render();
     expect($html)->toContain('per print')->toContain('By place');
 });
