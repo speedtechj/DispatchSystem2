@@ -45,6 +45,9 @@ class GoingTo
     {
         $from = static::label($trip, $fromHub);
         $to = static::label($trip, $toHub);
+        if ((int) $toHub === (int) $trip->logistichub_id && ($r = \App\Support\Warehouses\Routes::ofTrip($trip->fresh()))) {
+            $to .= ' · route '.$r->name; // Part 91b
+        }
         $ids = Tripinvoice::where('deliverylog_id', $trip->id)->pluck('invoice_id')->filter()->unique()->values();
         if (static::ready()) {
             DB::table('trip_changes')->insert([

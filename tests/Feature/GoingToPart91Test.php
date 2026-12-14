@@ -63,3 +63,27 @@ it('works back from a partner hub to Direct too', function () {
         ->setActionData(['why' => 'Our own truck delivers'])->callMountedAction();
     expect(DB::table('trip_changes')->value('to'))->toContain('· Direct');
 });
+
+// Part 91b: the route of a Direct trip
+it('asks for the route when the trip becomes Direct, and clears it for a partner hub', function () {
+    if (! \App\Support\Warehouses\Routes::tripColumn()) {
+        $this->markTestSkipped('No routes in this database.');
+    }
+    $admin = auth()->user();
+    $wh = \App\Models\Warehouse::query()->value('id');
+    $admin->forceFill(['warehouse_id' => $wh])->save();
+    $route = \App\Models\Warehouses\WarehouseRoute::create(['warehouse_id' => $wh, 'name' => 'Laguna', 'is_active' => true]);
+    $this->trip->forceFill(['assigned_to' => $this->partner->id, 'route_id' => null])->save();
+
+    Livewire::test(EditDeliverylog::class, ['record' => $this->trip->getRouteKey()])
+        ->fillForm(['assigned_to' => $this->trip->logistichub_id])->call('save')
+        ->assertActionMounted('confirmGoingTo')
+        ->setActionData(['route' => $route->id, 'why' => 'Our truck delivers'])->callMountedAction();
+    expect((int) $this->trip->fresh()->route_id)->toBe($route->id)
+        ->and(DB::table('trip_changes')->latest('id')->value('to'))->toContain('route Laguna');
+
+    Livewire::test(EditDeliverylog::class, ['record' => $this->trip->getRouteKey()])
+        ->fillForm(['assigned_to' => $this->partner->id])->call('save')
+        ->setActionData(['why' => 'Cebu hub delivers'])->callMountedAction();
+    expect($this->trip->fresh()->route_id)->toBeNull();
+});
