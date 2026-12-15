@@ -149,7 +149,11 @@ class BoxSets
         }
         $loadedIds = $rows->filter(fn ($r) => $r->{$loadedColumn})->pluck('invoice_id')->all();
         $boxes = Invoice::with(['whSection:id,code', 'container:id,container_no'])->whereIn('set_key', $keys)
-            ->where(fn ($q) => static::stillOpen($q)->orWhereIn('invoices.id', $rows->pluck('invoice_id'))) // Part 99e
+            ->where(fn ($q) => static::stillOpen($q)
+                // Part 99h: a box loaded on another trip is on another truck, not left behind
+                ->whereNotExists(fn ($t) => $t->selectRaw('1')->from('tripinvoices')->whereColumn('tripinvoices.invoice_id', 'invoices.id')
+                    ->where('tripinvoices.'.$tripColumn, '!=', $trip->id)->where('tripinvoices.'.$loadedColumn, true))
+                ->orWhereIn('invoices.id', $rows->pluck('invoice_id'))) // Part 99e
             ->get()->groupBy('set_key');
         $reasons = SetSplit::where('deliverylog_id', $trip->id)->get()->keyBy('invoice_id');
         $onTrip = $rows->pluck('invoice_id')->all();

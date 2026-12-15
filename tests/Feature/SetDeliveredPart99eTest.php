@@ -40,3 +40,22 @@ it('does not count a box delivered on another trip as missing', function () {
     expect($open)->toHaveCount(1)
         ->and(collect($open[0]['missing'])->pluck('id')->all())->toBe([$left->id]);
 });
+
+/** Part 99h: a box of the set loaded on another trip is on another truck, not left behind. */
+it('does not count a box loaded on another trip as missing', function () {
+    $this->seed(DemoSeeder::class);
+    $row = Tripinvoice::whereNotNull('deliverylog_id')->firstOrFail();
+    $trip = Deliverylog::findOrFail($row->deliverylog_id);
+    $box = Invoice::findOrFail($row->invoice_id);
+    $box->forceFill(['set_key' => 'test-set-99h'])->saveQuietly();
+    $row->forceFill(['is_loaded' => true])->saveQuietly();
+
+    $other = $box->replicate();
+    $other->forceFill(['invoice' => '9990003', 'set_key' => 'test-set-99h', 'is_delivered' => false])->saveQuietly();
+    $otherTrip = $trip->replicate();
+    $otherTrip->forceFill(['trip_number' => 'T99H-OTHER'])->saveQuietly();
+    $otherRow = $row->replicate();
+    $otherRow->forceFill(['invoice_id' => $other->id, 'invoice' => $other->invoice, 'deliverylog_id' => $otherTrip->id, 'is_loaded' => true, 'is_delivered' => false])->saveQuietly();
+
+    expect(BoxSets::openOnTrip($trip->fresh()))->toBe([]);
+});
