@@ -27,6 +27,18 @@ class BoxSets
         return sha1($name.'|'.$digits.'|'.$city);
     }
 
+    /**
+     * Part 99e: boxes still to deliver. A box is delivered when the invoice says so OR one of its
+     * trip rows does (old boxes delivered on a trip can still have invoices.is_delivered = 0;
+     * Find box already reads both). Only boxes from the last 120 days count as one set.
+     */
+    public static function stillOpen($q, ?\Illuminate\Support\Carbon $since = null)
+    {
+        return $q->where(fn ($w) => $w->where('invoices.is_delivered', false)->orWhereNull('invoices.is_delivered'))
+            ->whereNotExists(fn ($t) => $t->selectRaw('1')->from('tripinvoices')->whereColumn('tripinvoices.invoice_id', 'invoices.id')->where('tripinvoices.is_delivered', true))
+            ->where('invoices.created_at', '>=', $since ?? now()->subDays(120));
+    }
+
     /** Every box of this box's set (itself included), oldest first. */
     public static function members(Invoice $invoice): Collection
     {
@@ -36,8 +48,7 @@ class BoxSets
 
         return Invoice::query()->with('container:id,container_no')
             ->where('set_key', $invoice->set_key)
-            ->where(fn ($q) => $q->where('is_delivered', false)->orWhereNull('is_delivered')->orWhere('id', $invoice->id))
-            ->where('created_at', '>=', ($invoice->created_at ?? now())->copy()->subDays(120))
+            ->where(fn ($q) => static::stillOpen($q, ($invoice->created_at ?? now())->copy()->subDays(120))->orWhere('invoices.id', $invoice->id))
             ->orderBy('id')->get();
     }
 
@@ -138,7 +149,8 @@ class BoxSets
         }
         $loadedIds = $rows->filter(fn ($r) => $r->{$loadedColumn})->pluck('invoice_id')->all();
         $boxes = Invoice::with(['whSection:id,code', 'container:id,container_no'])->whereIn('set_key', $keys)
-            ->where(fn ($q) => $q->where('is_delivered', false)->orWhereNull('is_delivered'))->get()->groupBy('set_key');
+            ->where(fn ($q) => static::stillOpen($q)->orWhereIn('invoices.id', $rows->pluck('invoice_id'))) // Part 99e
+            ->get()->groupBy('set_key');
         $reasons = SetSplit::where('deliverylog_id', $trip->id)->get()->keyBy('invoice_id');
         $onTrip = $rows->pluck('invoice_id')->all();
 
