@@ -16,11 +16,19 @@
                     </span>
                     <span class="ds-wc__chips">
                         @forelse ($c['areas'] as $a)
-                            <span class="ds-wc__chip ds-ha__chip">{{ $a->label() }}<button type="button" wire:click="removeArea({{ $a->id }})" wire:confirm="Remove {{ $a->label() }} from {{ $h->hub_name }}? Its boxes go direct from the warehouse." aria-label="Remove {{ $a->label() }}">✕</button></span>
+                            <span class="ds-wc__chip ds-ha__chip" wire:key="ha-{{ $a->id }}">{{ $a->label() }}<button type="button" wire:click="removeArea({{ $a->id }})" wire:loading.attr="disabled" wire:target="removeArea({{ $a->id }})" aria-label="Remove {{ $a->label() }}" title="Remove {{ $a->label() }}">✕</button></span>
                         @empty
                             <small class="ds-te__hint">No places yet: its boxes go direct from the warehouse.</small>
                         @endforelse
                     </span>
+                    @if ($undo && $undo['hub'] === $h->id)
+                        {{-- Part 99d: removed at once; Undo puts it back --}}
+                        <span wire:key="undo-{{ $h->id }}" style="display: flex; align-items: center; gap: .75rem; padding: .6rem .9rem; border-radius: .8rem; background: #0e2433; color: #fff; font-size: .9rem">
+                            <span style="flex: 1">Removed <b>{{ $undo['label'] }}</b>. Its boxes go direct from the warehouse.</span>
+                            <button type="button" wire:click="undoRemove" style="font-weight: 800; color: #f6be00; white-space: nowrap">↶ Undo</button>
+                            <button type="button" wire:click="$set('undo', null)" aria-label="Hide" style="opacity: .6">✕</button>
+                        </span>
+                    @endif
                     <form wire:submit="addPlace({{ $h->id }})" class="ds-ha__add">
                         <input type="text" list="ha-provinces" wire:model="add.{{ $h->id }}.province" class="ds-te__input" placeholder="Province" aria-label="Province">
                         <input type="text" wire:model="add.{{ $h->id }}.city" class="ds-te__input" placeholder="City (empty = whole province)" aria-label="City">

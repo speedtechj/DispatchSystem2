@@ -81,11 +81,33 @@ class HubAreasPage extends Page
         $this->conflict = null;
     }
 
+    /** Part 99d: the last place removed with ✕, so Undo can put it back. */
+    public ?array $undo = null;
+
+    /** Part 99d: ✕ removes the place at once (no question); Undo on the card puts it back. */
     public function removeArea(int $id): void
     {
-        if ($a = HubArea::find($id)) {
-            HubAreas::remove($a, Auth::user());
+        $a = HubArea::find($id);
+        if (! $a) {
+            $this->undo = null;
+            Notification::make()->title('Already removed')->warning()->send();
+
+            return;
         }
+        $this->undo = ['hub' => (int) $a->logistichub_id, 'province' => $a->province, 'city' => $a->city, 'barangay' => $a->barangay, 'label' => $a->label()];
+        HubAreas::remove($a, Auth::user());
+        $this->conflict = null;
+    }
+
+    public function undoRemove(): void
+    {
+        if ($u = $this->undo) {
+            $r = HubAreas::add($u['hub'], $u['province'], $u['city'], $u['barangay'], Auth::user());
+            if (isset($r['conflict'])) {
+                Notification::make()->title($u['label'].' now belongs to '.HubAreas::name((int) $r['conflict']->logistichub_id))->body('It was given to another hub after you removed it.')->warning()->send();
+            }
+        }
+        $this->undo = null;
     }
 
     public function decide(int $id, bool $yes): void
