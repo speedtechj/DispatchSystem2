@@ -353,7 +353,7 @@ abstract class BoxPhotosPage extends Page
                 $p = $this->photoFor($arguments);
 
                 return $p ? $p->invoice.' · '.(BoxPhoto::SHORT[$p->step] ?? $p->step).' · added by '.($p->user?->full_name ?? '—').($p->logistichub?->hub_name ? ', '.$p->logistichub->hub_name : '').'. Written in the box history.'
-                    : 'The photo file is removed for good. Delivery photos from the driver are not deleted here.';
+                    : 'The photo file is removed for good.';
             })
             ->action(function (array $arguments): void {
                 $p = $this->photoFor($arguments);
@@ -372,6 +372,65 @@ abstract class BoxPhotosPage extends Page
                 $p->delete();
                 $this->selected = array_values(array_diff($this->selected, [$key]));
                 Notification::make()->title('Photo deleted')->send();
+            });
+    }
+
+    /**
+     * Part 99 (board 134): 🗑 Delete… on the "photos selected" bar and in the viewer for the driver's photos.
+     * Asks why, skips what this user may not delete, and keeps one proof of delivery.
+     */
+    public function deletePhotosAction(): Action
+    {
+        $plan = fn (array $arguments) => \App\Support\Photos\DriverPhotos::plan($this->emailItems($arguments), Auth::user());
+        $count = fn (array $p) => $p['scan']->count() + $p['driverCount'];
+
+        return Action::make('deletePhotos')
+            ->label('🗑 Delete…')
+            ->color('danger')
+            ->modalIcon('heroicon-o-trash')
+            ->modalHeading(function (array $arguments) use ($plan, $count) {
+                $n = $count($plan($arguments));
+
+                return $n === 1 ? 'Delete 1 photo?' : 'Delete '.$n.' photos?';
+            })
+            ->modalDescription(function (array $arguments) use ($plan) {
+                $p = $plan($arguments);
+                $lines = [];
+                if ($p['driverCount']) {
+                    $lines[] = ($p['driverCount'] === 1 ? '1 is' : $p['driverCount'].' are').' the driver’s proof of delivery. The box stays Delivered.';
+                }
+                if ($p['scan']->isNotEmpty()) {
+                    $lines[] = $p['scan']->count().' scan photo'.($p['scan']->count() === 1 ? '' : 's').'.';
+                }
+                if ($p['kept']) {
+                    $lines[] = 'Keep at least one proof of delivery: one driver’s photo of '.($p['kept'] === 1 ? 'that box' : 'each box').' stays (🔒).';
+                }
+                if ($p['skipped']) {
+                    $lines[] = $p['skipped'].' skipped: you can’t delete '.($p['skipped'] === 1 ? 'it' : 'them').'.';
+                }
+
+                return implode(' ', $lines).' The files are removed for good. Written in the box history.';
+            })
+            ->schema([
+                \Filament\Forms\Components\Textarea::make('why')->label('Why')->required()->rows(2)->maxLength(300)
+                    ->placeholder('e.g. photo shows the receiver’s ID, not the box'),
+            ])
+            ->modalSubmitActionLabel(function (array $arguments) use ($plan, $count) {
+                $n = $count($plan($arguments));
+
+                return $n === 1 ? 'Delete 1 photo' : 'Delete '.$n.' photos';
+            })
+            ->action(function (array $data, array $arguments) use ($plan, $count): void {
+                $p = $plan($arguments);
+                if ($count($p) === 0) {
+                    Notification::make()->title('Nothing to delete')->body($p['kept'] ? 'A delivered box keeps at least one proof of delivery.' : 'You can’t delete these photos.')->warning()->send();
+
+                    return;
+                }
+                $done = \App\Support\Photos\DriverPhotos::run($p, Auth::user(), (string) ($data['why'] ?? ''));
+                $this->selected = [];
+                Notification::make()->title($done === 1 ? '1 photo deleted' : $done.' photos deleted')
+                    ->body(trim(($p['kept'] ? 'One proof of delivery stays. ' : '').($p['skipped'] ? $p['skipped'].' skipped.' : '')) ?: null)->success()->send();
             });
     }
 
@@ -426,6 +485,7 @@ abstract class BoxPhotosPage extends Page
         }
 
         $items = $boxes->flatMap(fn ($b) => $b['items']->values());
+        $driverDel = \App\Support\Photos\DriverPhotos::canDelete(Auth::user());
 
         return [
             'boxes' => $boxes,
@@ -441,7 +501,10 @@ abstract class BoxPhotosPage extends Page
                 'ref' => $i['ref'], 'who' => $i['who'], 'when' => $i['at']?->format('d M Y · g:i A'),
                 'cond' => $i['condition'], 'condLabel' => BoxPhoto::CONDITIONS[$i['condition']] ?? null,
                 'note' => $i['note'], 'size' => $i['size'], 'scan' => $i['kind'] === 'scan',
-                'del' => $i['kind'] === 'scan' && isset($i['photo']) && \App\Support\Photos\PhotoRights::canDelete(Auth::user(), $i['photo']), // Part 95
+                'del' => ($i['kind'] === 'scan' && isset($i['photo']) && \App\Support\Photos\PhotoRights::canDelete(Auth::user(), $i['photo'])) // Part 95
+                    || ($i['kind'] === 'delivered' && ($i['of'] ?? 0) > 1 && $driverDel), // Part 99: never the only proof of delivery
+                'drv' => $i['kind'] === 'delivered',
+                'lock' => $i['kind'] === 'delivered' && ($i['of'] ?? 0) <= 1 && $driverDel,
                 'stamp' => collect([$i['invoice'], $i['label'], $i['condition'] ? strtoupper($i['condition']) : null, $i['at']?->format('d M H:i'), $i['who']])->filter()->join(' | '),
             ]])->all(),
             'places' => self::PLACES,

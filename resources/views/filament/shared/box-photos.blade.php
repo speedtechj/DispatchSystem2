@@ -269,7 +269,10 @@
                         <span class="truncate font-mono" x-text="it?.name"></span>
                         <span class="hidden sm:inline">Swipe or ‹ › · double-tap or 🔍 to zoom · Esc to close</span>
                         {{-- Part 95: super_admin, or a partner hub for what their hub uploaded --}}
-                        <button type="button" class="text-(--bp-bad) underline" x-show="it?.del" x-on:click="close(); $wire.mountAction('delete', { key: cur })">Delete this photo</button>
+                        <button type="button" class="text-(--bp-bad) underline" x-show="it?.del && ! it?.drv" x-on:click="close(); $wire.mountAction('delete', { key: cur })">Delete this photo</button>
+                        {{-- Part 99: the driver's photo, super_admin only, with why --}}
+                        <button type="button" class="text-(--bp-bad) underline" x-show="it?.del && it?.drv" x-on:click="const k = cur; close(); $wire.mountAction('deletePhotos', { keys: [k] })">Delete this photo…</button>
+                        <span class="text-white/70" x-show="it?.lock" x-cloak>🔒 last proof of delivery</span>
                     </div>
                 </div>
             @endif
@@ -281,6 +284,8 @@
             <button type="button" class="is-ghost" x-on:click="sel = []">Clear</button>
             <button type="button" class="is-dark" wire:click="downloadSelected"><span x-text="sel.length > 1 ? '↓ Download ZIP' : '↓ Download'"></span></button>
             {{ $this->emailAction }}
+            {{-- Part 99: only when something selected may be deleted by this user --}}
+            <button type="button" style="background:#c0392b;color:#fff" x-show="sel.some(k => items[k]?.del)" x-on:click="$wire.mountAction('deletePhotos', { keys: [...sel] })">🗑 Delete…</button>
         </div>
     </div>
 
