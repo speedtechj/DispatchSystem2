@@ -15,6 +15,7 @@ use App\Support\Connectors\ConnectorError;
 use App\Support\Connectors\Recorder;
 use App\Support\Connectors\Rules;
 use App\Support\Connectors\Sender;
+use App\Support\Connectors\StandardMap;
 use App\Support\Connectors\Suggest;
 use BackedEnum;
 use Filament\Notifications\Notification;
@@ -85,7 +86,21 @@ class ConsolidatorConnections extends Page
 
     public ?string $stdGrant = null;
 
-    /** Backfill (board 79, C): way · container · dates */
+    /** Part 101 (board 137): ⭐ Standard mapping. Keys have dots, so they are stored with ~ (wire:model paths). */
+    public array $stdNames = [];
+
+    public bool $stdPlaces = false;
+
+    public ?array $stdPlan = null;
+
+    /** "linkId|key" => true: replace their row with the standard */
+    public array $stdReplace = [];
+
+    public bool $stdAddMissing = true;
+
+    protected ?array $stdCache = null;
+
+        /** Backfill (board 79, C): way · container · dates */
     public string $bfMode = 'way';
 
     public string $bfContainer = '';
@@ -163,7 +178,123 @@ class ConsolidatorConnections extends Page
 
     public function setTab(string $tab): void
     {
-        $this->tab = in_array($tab, ['conn', 'map', 'rules', 'outbox'], true) ? $tab : 'conn';
+        $this->tab = in_array($tab, ['conn', 'map', 'rules', 'outbox', 'std'], true) ? $tab : 'conn';
+        if ($this->tab === 'std') {
+            $this->loadStd();
+        }
+    }
+
+    // ---------------------------------------------------------------- ⭐ Standard (Part 101, board 137)
+
+    protected static function stdIn(string $key): string
+    {
+        return str_replace('.', '~', $key);
+    }
+
+    protected static function stdOut(string $k): string
+    {
+        return str_replace('~', '.', $k);
+    }
+
+    protected function loadStd(): void
+    {
+        $this->stdNames = collect(StandardMap::all())->mapWithKeys(fn ($n, $k) => [static::stdIn($k) => $n])->all();
+        $this->stdPlan = null;
+    }
+
+    protected function stdFromInputs(): array
+    {
+        return collect($this->stdNames)->mapWithKeys(fn ($n, $k) => [static::stdOut((string) $k) => trim((string) $n)])->filter()->all();
+    }
+
+    public function copyStd(int $linkId): void
+    {
+        $link = ConnectorLink::query()->find($linkId);
+        if (! $link) {
+            return;
+        }
+        $from = StandardMap::fromLink($link);
+        $this->stdNames = collect($from)->mapWithKeys(fn ($n, $k) => [static::stdIn($k) => $n])->all() + $this->stdNames;
+        Notification::make()->title('Copied '.count($from).' rows from '.$link->consolidatorName())->body('Check them, then press Save standard.')->success()->send();
+    }
+
+    public function saveStd(): void
+    {
+        $old = StandardMap::all();
+        $new = $this->stdFromInputs();
+        StandardMap::save($new);
+        $this->loadStd();
+        // rows that followed the old name are ready to move to the new one (you still confirm with Apply)
+        $this->stdReplace = [];
+        foreach (StandardMap::links() as $l) {
+            foreach ($l->mappings()->get() as $m) {
+                if (! $m->skip && isset($old[$m->key], $new[$m->key]) && StandardMap::norm($old[$m->key]) !== StandardMap::norm($new[$m->key])
+                    && StandardMap::norm((string) $m->status_name) === StandardMap::norm($old[$m->key])) {
+                    $this->stdReplace[$l->id.'|'.static::stdIn($m->key)] = true;
+                }
+            }
+        }
+        $moved = count($this->stdReplace);
+        Notification::make()->title('Standard saved')
+            ->body($moved ? $moved.' rows of consolidators that follow the standard can move to the new names: press Apply to all to check and apply.' : 'Nothing was changed for the consolidators yet. Press Apply to all to use it.')
+            ->success()->send();
+        if ($moved) {
+            $this->previewStd();
+        }
+    }
+
+    public function previewStd(): void
+    {
+        $std = StandardMap::all();
+        $this->stdPlan = StandardMap::links()->map(function ($l) use ($std) {
+            $p = StandardMap::plan($l, $std);
+
+            return ['id' => $l->id, 'name' => $l->consolidatorName(), 'push' => $l->isPush(),
+                'match' => count($p['match']) + count($p['set']), 'add' => count($p['add']),
+                'different' => collect($p['different'])->map(fn ($d) => $d + ['k' => static::stdIn($d['key']), 'label' => Codes::label(explode('@', $d['key'])[0]),
+                    'place' => str_contains($d['key'], '@') ? Str::title(str_replace('_', ' ', explode('@', $d['key'])[1])) : 'any'])->values()->all()];
+        })->values()->all();
+    }
+
+    public function applyStd(): void
+    {
+        $std = StandardMap::all();
+        if (! $std) {
+            Notification::make()->title('The standard is empty')->warning()->send();
+
+            return;
+        }
+        $done = [];
+        $errors = [];
+        foreach (StandardMap::links() as $l) {
+            $replace = collect($this->stdReplace)->filter()->keys()
+                ->filter(fn ($k) => str_starts_with((string) $k, $l->id.'|'))
+                ->map(fn ($k) => static::stdOut(substr((string) $k, strlen($l->id.'|'))))->values()->all();
+            $r = StandardMap::apply($l, $replace, $this->stdAddMissing, Auth::user(), $std);
+            $done[] = $l->consolidatorName().': '.$r['mapped'].' mapped'.($r['added'] ? ', '.$r['added'].' added' : '').($r['missing'] ? ', '.$r['missing'].' not in their CMS' : '');
+            if ($r['error']) {
+                $errors[] = $l->consolidatorName().': '.$r['error'];
+            }
+        }
+        $this->stdPlan = null;
+        $this->stdReplace = [];
+        $this->loadDraft();
+        Notification::make()->title('Standard applied')->body(implode(' · ', $done).'. What was already sent did not change.')->success()->persistent()->send();
+        if ($errors) {
+            Notification::make()->title('Some did not go through')->body(implode(' ', $errors))->danger()->persistent()->send();
+        }
+    }
+
+    protected function stdView(): array
+    {
+        $links = StandardMap::links();
+        $std = $this->stdFromInputs();
+        $rows = collect(Codes::rows())->filter(fn ($r) => $r['code'] !== 'ds.correction')
+            ->filter(fn ($r) => $this->stdPlaces || $r['place'] === null || isset($std[$r['key']]))
+            ->map(fn ($r) => $r + ['k' => static::stdIn($r['key']), 'use' => isset($std[$r['key']]) ? StandardMap::usage($std[$r['key']], $links) : null]);
+
+        return ['stdGroups' => $rows->groupBy('group'), 'stdLinks' => $links, 'stdCount' => count($std),
+            'stdPlaceCount' => collect(Codes::rows())->whereNotNull('place')->count()];
     }
 
     // ---------------------------------------------------------------- Connection
@@ -858,6 +989,7 @@ class ConsolidatorConnections extends Page
         ] + match ($this->tab) {
             'map' => $this->mapView($link),
             'outbox' => $this->outboxView($link),
+            'std' => $this->stdView(),
             default => [],
         };
     }
@@ -868,7 +1000,8 @@ class ConsolidatorConnections extends Page
         $rows = collect(Codes::rows())->map(function ($r) {
             $d = $this->draft[$r['key']] ?? null;
 
-            return $r + ['their' => $d ? ($d['skip'] ? 'Don\'t send' : '#'.$d['id'].' '.$d['name']) : null,
+            return $r + ['isStd' => $d && ! $d['skip'] && StandardMap::follows($d['name'] ?? null, $r['key'], $this->stdCache ??= StandardMap::all()), // Part 101
+                'their' => $d ? ($d['skip'] ? 'Don\'t send' : '#'.$d['id'].' '.$d['name']) : null,
                 'tag' => $d['tag'] ?? ($r['place'] ? 'Uses "any place"' : ($r['code'] === 'ds.correction' ? 'Optional' : 'Needs mapping')), 'skip' => $d['skip'] ?? false, 'set' => (bool) $d];
         });
         $sel = $this->selKey ? $rows->firstWhere('key', $this->selKey) : null;

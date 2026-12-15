@@ -69,12 +69,79 @@
         <b class="text-base">B · {{ $cur->company_name }} <span class="font-normal text-slate-500">· location code {{ $cur->code }}</span></b>
         <div class="flex flex-col gap-5 rounded-2xl bg-white p-6 shadow-[0_30px_60px_-34px_rgb(14_36_51/.45)] ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10">
             <nav class="flex flex-wrap gap-2" aria-label="Connection tabs">
-                @foreach (['conn' => ['Connection', null], 'map' => ['Status mapping', $needs ?: null], 'outbox' => ['Outbox', null]] as $k => [$label, $badge])
+                @foreach (['conn' => ['Connection', null], 'map' => ['Status mapping', $needs ?: null], 'outbox' => ['Outbox', null], 'std' => ['⭐ Standard', null]] as $k => [$label, $badge])
                     <button type="button" wire:click="setTab('{{ $k }}')" @class(['flex h-10 items-center gap-2 rounded-xl px-4 text-[14px] font-bold', 'bg-[#0e2433] text-white' => $tab === $k, 'bg-[#f6f8fa] text-[#0e2433] ring-1 ring-slate-200' => $tab !== $k])>
                         {{ $label }}@if ($badge)<span class="rounded-full bg-[#d64236] px-2 text-[11.5px] font-extrabold text-white">{{ $badge }}</span>@endif
                     </button>
                 @endforeach
             </nav>
+
+            {{-- ============================================================ ⭐ Standard (Part 101, board 137) --}}
+            @if ($tab === 'std')
+                <div class="flex flex-col gap-4">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span class="flex-1 min-w-[16rem]"><b class="text-[16px]">Standard mapping</b><br><small class="text-slate-500">One list for every consolidator (sea, land, delivery). Matched by name in each CMS. Only the next statuses use it; what was sent stays.</small></span>
+                        <x-filament::dropdown placement="bottom-end">
+                            <x-slot name="trigger"><x-filament::button color="gray" size="sm">⧉ Copy from…</x-filament::button></x-slot>
+                            <x-filament::dropdown.list>
+                                @foreach ($stdLinks as $l)
+                                    <x-filament::dropdown.list.item wire:click="copyStd({{ $l->id }})">{{ $l->consolidatorName() }}</x-filament::dropdown.list.item>
+                                @endforeach
+                            </x-filament::dropdown.list>
+                        </x-filament::dropdown>
+                        <x-filament::button color="gray" size="sm" wire:click="saveStd" wire:loading.attr="disabled">Save standard</x-filament::button>
+                        <x-filament::button size="sm" wire:click="previewStd" wire:loading.attr="disabled" :disabled="! $stdCount">Apply to all…</x-filament::button>
+                    </div>
+
+                    @if ($stdPlan !== null)
+                        <div class="flex flex-col gap-3 rounded-2xl bg-white p-5 shadow-[0_30px_60px_-34px_rgb(14_36_51/.45)] ring-2 ring-[#f6be00] dark:bg-white/5">
+                            <b class="text-[18px]">Apply the standard to {{ count($stdPlan) }} {{ count($stdPlan) === 1 ? 'consolidator' : 'consolidators' }}?</b>
+                            <small class="text-slate-500">Preview · nothing changes until you press Apply. Only the next statuses use it; what was sent stays. ✓ same name · ＋ not in their CMS yet · ⚠ they map something else</small>
+                            @foreach ($stdPlan as $p)
+                                <div class="flex flex-col gap-2 border-t border-slate-100 pt-2 dark:border-white/5" wire:key="sp-{{ $p['id'] }}">
+                                    <span class="flex flex-wrap items-center gap-2 text-[14px]"><b class="flex-1">{{ $p['name'] }}</b>
+                                        <span class="rounded-full bg-[#17895e]/12 px-2.5 py-0.5 text-[12px] font-extrabold text-[#17895e]">✓ {{ $p['match'] }}</span>
+                                        <span class="rounded-full bg-[#e8f1fb] px-2.5 py-0.5 text-[12px] font-extrabold text-[#2f6fb0]">＋ {{ $p['add'] }}</span>
+                                        <span @class(['rounded-full px-2.5 py-0.5 text-[12px] font-extrabold', 'bg-[#fff6d6] text-[#8a6400]' => count($p['different']), 'bg-slate-100 text-slate-500' => ! count($p['different'])])>{{ count($p['different']) ? '⚠ '.count($p['different']).' different' : '—' }}</span></span>
+                                    @foreach ($p['different'] as $d)
+                                        @php($rk = $p['id'].'|'.$d['k'])
+                                        <div class="flex flex-wrap items-center gap-2 rounded-xl bg-[#fff9e3] px-3 py-2 text-[13px] dark:bg-white/5" wire:key="sd-{{ $rk }}">
+                                            <span class="flex-1 min-w-[14rem]"><b>{{ $d['label'] }} · {{ $d['place'] }}</b><br><span class="text-slate-500">Now: <b class="text-[#0e2433] dark:text-white">{{ $d['now'] }}</b> → Standard: <b class="text-[#0e2433] dark:text-white">{{ $d['std'] }}</b></span></span>
+                                            <button type="button" wire:click="$set('stdReplace.{{ $rk }}', true)" @class(['rounded-lg px-3 py-1.5 font-extrabold', 'bg-[#0e2433] text-white' => $stdReplace[$rk] ?? false, 'ring-1 ring-slate-300' => ! ($stdReplace[$rk] ?? false)])>Use standard</button>
+                                            <button type="button" wire:click="$set('stdReplace.{{ $rk }}', false)" @class(['rounded-lg px-3 py-1.5 font-extrabold', 'bg-[#0e2433] text-white' => ! ($stdReplace[$rk] ?? false), 'ring-1 ring-slate-300' => $stdReplace[$rk] ?? false])>Keep theirs</button>
+                                        </div>
+                                    @endforeach
+                                    @if ($p['add'] && ! $p['push'])<small class="text-[#8a6400]">Pull mode: missing names cannot be added from here; add them in their CMS.</small>@endif
+                                </div>
+                            @endforeach
+                            <label class="flex items-center gap-2 text-[13.5px]"><input type="checkbox" wire:model.live="stdAddMissing" class="rounded"> Add the missing names to their CMS (＋)</label>
+                            <div class="flex justify-end gap-2">
+                                <x-filament::button color="gray" size="sm" wire:click="$set('stdPlan', null)">Cancel</x-filament::button>
+                                <x-filament::button size="sm" wire:click="applyStd" wire:loading.attr="disabled">Apply to {{ count($stdPlan) }} {{ count($stdPlan) === 1 ? 'consolidator' : 'consolidators' }}</x-filament::button>
+                            </div>
+                        </div>
+                    @endif
+
+                    <div class="overflow-hidden rounded-xl ring-1 ring-slate-200 dark:ring-white/10">
+                        <div class="grid grid-cols-[1.2fr_0.7fr_2fr_110px] gap-2 bg-[#f6f8fa] px-4 py-2.5 text-[12px] font-bold text-slate-500 dark:bg-white/5"><span>In Dispatch System</span><span>Place</span><span>Standard name (their status)</span><span>In their CMS</span></div>
+                        <div class="max-h-[720px] overflow-y-auto">
+                            @foreach ($stdGroups as $g => $rows)
+                                <div class="border-t border-slate-100 px-4 pt-3 pb-1 text-[11.5px] font-extrabold tracking-wide text-slate-400">{{ $g }}</div>
+                                @foreach ($rows as $r)
+                                    <div class="grid grid-cols-[1.2fr_0.7fr_2fr_110px] items-center gap-2 border-t border-slate-100 px-4 py-2 text-[13px] dark:border-white/5" wire:key="st-{{ $r['k'] }}">
+                                        <b>{{ $r['label'] }}</b>
+                                        <span class="text-slate-500">{{ $r['place'] ?? 'any' }}</span>
+                                        <input type="text" wire:model.blur="stdNames.{{ $r['k'] }}" placeholder="{{ $r['place'] ? '(same as any place)' : '— their status name —' }}" class="w-full rounded-lg border-0 px-3 py-1.5 text-[13px] ring-1 ring-slate-200 focus:ring-2 focus:ring-[#f6be00] dark:bg-white/5 dark:ring-white/10">
+                                        <span>@if ($r['use'])<span @class(['whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-extrabold', 'bg-[#17895e]/12 text-[#17895e]' => $r['use'][0] === $r['use'][1], 'bg-[#fff6d6] text-[#8a6400]' => $r['use'][0] !== $r['use'][1]])>{{ $r['use'][0] }} of {{ $r['use'][1] }}{{ $r['use'][0] !== $r['use'][1] ? ' · ＋'.($r['use'][1] - $r['use'][0]) : '' }}</span>@endif</span>
+                                    </div>
+                                @endforeach
+                            @endforeach
+                            <button type="button" wire:click="$toggle('stdPlaces')" class="flex w-full items-center gap-2 border-t border-slate-100 bg-[#f6f8fa] px-4 py-2.5 text-left text-[13px] font-bold dark:border-white/5 dark:bg-white/5">{{ $stdPlaces ? '▾ Hide places' : '▸ Show places' }} ({{ $stdPlaceCount }})<small class="font-normal text-slate-500">· Visayas / Mindanao, each hub. Empty = uses the "any" row.</small></button>
+                        </div>
+                    </div>
+                    <small class="text-slate-500">Press Save standard after typing. Editing later: consolidators whose rows follow the old name are picked for the new one in the preview; rows they chose themselves stay (“Keep theirs”).</small>
+                </div>
+            @endif
 
             {{-- ============================================================ Connection --}}
             @if ($tab === 'conn')
@@ -235,7 +302,7 @@
                                                 'bg-[#7c5cff]/12 text-[#5b3fd6]' => $r['tag'] === 'AI',
                                                 'bg-[#d64236]/12 text-[#d64236]' => $r['tag'] === 'Needs mapping',
                                                 'bg-slate-100 text-slate-500' => $r['tag'] === 'Optional',
-                                                ])>{{ $r['tag'] }}</span>@endif</span>
+                                                ])>{{ $r['tag'] }}</span>@endif @if ($r['isStd'] ?? false)<span class="ml-1 whitespace-nowrap rounded-full bg-[#17895e]/12 px-1.5 py-0.5 text-[11px] font-extrabold text-[#17895e]" title="Follows the standard (Part 101)">⭐</span>@endif</span>
                                         </button>
                                     @endforeach
                                 @endforeach
