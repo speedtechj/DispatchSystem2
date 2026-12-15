@@ -179,6 +179,31 @@ abstract class SeaShipmentPage extends Page
         }
     }
 
+    /** Part 100 (board 136): Mark as left, from the sea shipment page (office). */
+    public function markLeftAction(): \Filament\Actions\Action
+    {
+        return \Filament\Actions\Action::make('markLeft')
+            ->modalHeading(fn (array $arguments) => 'Mark trip '.(\App\Models\Deliverylog::find($arguments['trip'] ?? 0)?->trip_number).' as left?')
+            ->modalDescription('For a trip with no Driver app (rental truck, driver without phone). The trip goes to On the road and the consolidator gets In transit with this time.')
+            ->schema([
+                \Filament\Forms\Components\DateTimePicker::make('at')->label('Left at')->seconds(false)->default(now())->maxDate(now()->addMinutes(5))->required(),
+                \Filament\Forms\Components\Textarea::make('why')->label('Why')->rows(2)->maxLength(200)->required()->placeholder('e.g. rental truck, the driver has no app'),
+            ])
+            ->modalSubmitActionLabel('✓ Yes, mark as left')
+            ->action(function (array $data, array $arguments): void {
+                abort_if(static::$hubSide, 403);
+                $s = $this->shipment();
+                $trip = $s ? Shipments::notTaken($s)->firstWhere('id', (int) ($arguments['trip'] ?? 0)) : null;
+                if (! $trip) {
+                    Notification::make()->title('That trip was already taken')->warning()->send();
+
+                    return;
+                }
+                \App\Support\Trips\NotTaken::markLeft($trip, \Illuminate\Support\Carbon::parse($data['at']), (string) $data['why'], Auth::user());
+                Notification::make()->title('Trip '.$trip->trip_number.' marked as left')->body('Now you can mark Truck to port.')->success()->send();
+            });
+    }
+
     public function removeShipment(): void
     {
         abort_if(static::$hubSide, 403);
@@ -377,6 +402,9 @@ abstract class SeaShipmentPage extends Page
             'blockers' => $to && $to !== 'received' ? Shipments::blockers($s, $to) : [],
             'counts' => Shipments::counts($s),
             'track' => Shipments::trackText($s),
+            // Part 100 (board 136): trips nobody took yet (Truck to port waits for them)
+            'notTaken' => ! static::$hubSide && in_array($s->status, ['preparing', 'sealed'], true) ? Shipments::notTaken($s) : collect(),
+            'takenTrip' => ! static::$hubSide && in_array($s->status, ['preparing', 'sealed', 'to_port'], true) && $s->trip?->taken_at ? $s->trip : null,
             'openSets' => \App\Models\Deliverylog::whereIn('id', Shipments::tripIds($s))->get()->flatMap(fn ($t) => BoxSets::openOnTrip($t))->all(),
             'stops' => $stops = Shipments::stops($s),
             'wrong' => WrongHubBox::with('invoice', 'correctHub')->where('sea_shipment_id', $s->id)->get(),

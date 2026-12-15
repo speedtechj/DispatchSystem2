@@ -42,6 +42,21 @@
         </span>
     </div>
 
+    {{-- Part 100 (board 136): Truck to port waits until the trip is taken --}}
+    @foreach ($notTaken as $nt)
+        @php($drv = \App\Support\Trips\NotTaken::driver($nt))
+        <div wire:key="nt-{{ $nt->id }}" style="display: flex; gap: .9rem; align-items: center; flex-wrap: wrap; padding: .85rem 1rem; border-radius: 1rem; background: #fff4c6; color: #0e2433">
+            <span aria-hidden="true" style="width: 2.6rem; height: 2.6rem; flex: none; border-radius: .75rem; background: #f6be00; display: flex; align-items: center; justify-content: center; font-size: 1.2rem">🚚</span>
+            <span style="flex: 1; min-width: 14rem"><b>Trip {{ $nt->trip_number }} not taken yet</b><br>
+                <small style="color: #7a5a00">Truck to port waits until the leadman presses <b>I take the trip</b> in the Driver app. No driver app? Mark it as left.</small></span>
+            <button type="button" wire:click="mountAction('markLeft', { trip: {{ $nt->id }} })" style="padding: .6rem .9rem; border-radius: .7rem; background: #0e2433; color: #fff; font-weight: 800; white-space: nowrap">Mark as left…</button>
+            @if ($drv?->mobile_number)<a href="tel:{{ $drv->mobile_number }}" style="padding: .6rem .9rem; border-radius: .7rem; box-shadow: inset 0 0 0 1px #e0c97a; font-weight: 800; white-space: nowrap">📞 {{ $drv->first_name }}</a>@endif
+        </div>
+    @endforeach
+    @if ($notTaken->isEmpty() && $takenTrip)
+        <p style="margin: 0; color: #1f8a5b; font-weight: 700">✓ {{ $takenTrip->taken_by ? (\App\Models\User::find($takenTrip->taken_by)?->first_name ?? 'The driver') : 'The driver' }} took trip {{ $takenTrip->trip_number }} · {{ $takenTrip->taken_at?->format('g:i A') }} · {{ (int) $takenTrip->taken_boxes }} boxes</p>
+    @endif
+
     @if ($canMode && $s->mode === 'container' && $allBoxes > 0 && $allBoxes < \App\Support\Shipping\Shipments::LCL_HINT)
         <div class="ds-sv__hint"><span>Few boxes ({{ $allBoxes }}): LCL with a forwarder may cost less than a whole container.</span><button type="button" class="ds-fu__link" wire:click="setMode('lcl')">Send as LCL</button></div>
     @endif

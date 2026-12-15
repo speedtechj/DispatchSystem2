@@ -64,6 +64,31 @@ class TripActions
             });
     }
 
+    /**
+     * Part 100 (board 136): the office marks a trip as left when nobody can press I take the trip
+     * (rental truck, driver without the app). The consolidator gets In transit with this time.
+     */
+    public static function markLeft(): Action
+    {
+        return Action::make('markLeft')
+            ->label('Mark as left…')
+            ->icon(Heroicon::Truck)
+            ->color('gray')
+            ->visible(fn (Deliverylog $record) => TripFlow::ready() && $record->is_active && $record->is_lock && ! $record->taken_at && ! $record->back_at
+                && \App\Support\Trips\TripRules::isOffice(\Illuminate\Support\Facades\Auth::user()))
+            ->modalHeading(fn (Deliverylog $record) => 'Mark trip '.$record->trip_number.' as left?')
+            ->modalDescription('For a trip with no Driver app (rental truck, driver without phone). The trip goes to On the road and the consolidator gets In transit with this time.')
+            ->schema([
+                \Filament\Forms\Components\DateTimePicker::make('at')->label('Left at')->seconds(false)->default(now())->maxDate(now()->addMinutes(5))->required(),
+                \Filament\Forms\Components\Textarea::make('why')->label('Why')->rows(2)->maxLength(200)->required()->placeholder('e.g. rental truck, the driver has no app'),
+            ])
+            ->modalSubmitActionLabel('✓ Yes, mark as left')
+            ->action(function (Deliverylog $record, array $data): void {
+                \App\Support\Trips\NotTaken::markLeft($record, \Illuminate\Support\Carbon::parse($data['at']), (string) $data['why'], \Illuminate\Support\Facades\Auth::user());
+                Notification::make()->title('Trip '.$record->trip_number.' marked as left')->body('On the road since '.\Illuminate\Support\Carbon::parse($data['at'])->format('M j, g:i A').'.')->success()->send();
+            });
+    }
+
     /** Backup: release the truck by hand, with a reason. Normally the trip closes by itself. */
     public static function release(): Action
     {

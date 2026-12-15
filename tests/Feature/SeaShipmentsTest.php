@@ -81,7 +81,11 @@ it('makes a sea shipment from a trip, and only seals it when everything is loade
     SetSplit::create(['invoice_id' => $this->b2->id, 'deliverylog_id' => $this->trip->id, 'reason' => 'not_found', 'set_key' => $this->b2->set_key]);
 
     $page->set('f.seal_no', '0048213')->set('f.van_no', 'MSKU220871')->set('f.cost_freight', '32,500')->set('f.cost_trucking', '3800')->call('save')
-        ->call('advance')->call('advance');
+        ->call('advance')->call('advance')
+        ->assertSee('The driver has not taken trip '.$this->trip->fresh()->trip_number); // Part 100: take the trip first
+    expect($s->fresh()->status)->toBe('sealed');
+    \App\Support\TripFlow::take($this->trip->fresh(), $this->admin);
+    $page->call('advance');
     expect($s->fresh()->status)->toBe('to_port');
 
     // count only: 3 of 4 handed over

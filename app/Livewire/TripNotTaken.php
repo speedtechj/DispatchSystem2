@@ -34,7 +34,11 @@ class TripNotTaken extends Component
 
     protected function rows(): Collection
     {
-        $hub = (int) Auth::user()?->logistichub_id;
+        // Part 100: in Admin and Warehouse everyone works as the main hub (same as Part 99b),
+        // even when their account is linked to a partner hub; the Company panel shows its own hub's trips
+        $hub = in_array($this->panel, ['admin', 'warehouse'], true)
+            ? \App\Models\Logistichub::where(fn ($q) => $q->where('is_company', false)->orWhereNull('is_company'))->pluck('id')->map(fn ($i) => (int) $i)->all()
+            : (int) Auth::user()?->logistichub_id;
 
         return NotTaken::on($this->panel) && $hub ? NotTaken::trips($hub) : collect();
     }

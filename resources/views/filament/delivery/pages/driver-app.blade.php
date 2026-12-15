@@ -178,7 +178,15 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>
                         Scan a box to deliver
                     </button>
-                    @if ($stage === 'road')
+                    @if ($stage === 'road' && $seaBack)
+                        {{-- Part 100 (board 136): sea trip: the truck comes back, the boxes go on with the ship --}}
+                        <div style="padding: .85rem 1rem; border-radius: 1.1rem; background: rgb(31 138 91 / .18); font-size: .92rem; line-height: 1.5">⛴️ {{ $seaBack }}: the boxes go on with the ship. You don’t deliver or scan them back.</div>
+                        @if (\App\Support\Trips\Odometer::ready())
+                            @include('filament.delivery.partials.odometer-sheet', ['kind' => 'end', 'trip' => $trip, 'label' => 'Back from the port', 'call' => 'backAtHub', 'hint' => 'Trip '.$trip->trip_number.' closes and the truck is free for the next trip. The boxes stay on sea shipment '.$seaBack.'.'])
+                        @else
+                            <button type="button" class="ds-sa__primary" wire:click="backAtHub" wire:confirm="Back from the port? Trip {{ $trip->trip_number }} closes and the truck is free. The boxes stay on sea shipment {{ $seaBack }}.">Back from the port</button>
+                        @endif
+                    @elseif ($stage === 'road')
                         @if (\App\Support\Trips\Odometer::ready())
                             {{-- Part 96 (board 128b): the odometer at the end (optional: Skip) --}}
                             @include('filament.delivery.partials.odometer-sheet', ['kind' => 'end', 'trip' => $trip, 'label' => 'Back at the hub', 'call' => 'backAtHub', 'secondary' => true, 'hint' => 'Back at the hub: the number on the odometer, and a photo. Boxes not delivered ('.$p['left'].') are given to the hub and scanned back.'])

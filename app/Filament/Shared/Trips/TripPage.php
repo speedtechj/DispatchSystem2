@@ -98,6 +98,7 @@ class TripPage extends Page
                         ? Notification::make()->title('Asked the office to lock '.$trip->trip_number)->body('It locks when an admin approves (Overrides).')->warning()->send()
                         : Notification::make()->title('Trip '.$trip->trip_number.' is locked')->body('The leadman sees "Trip ready".')->success()->send();
                 }),
+            TripActions::markLeft()->record($trip), // Part 100
             TripActions::crew()->record($trip),
             TripActions::release()->record($trip),
             Action::make('boxes')

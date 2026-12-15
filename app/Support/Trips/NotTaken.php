@@ -90,14 +90,15 @@ class NotTaken
      *
      * @return Collection<int, array<string, mixed>>
      */
-    public static function trips(?int $hub, ?Carbon $now = null): Collection
+    /** @param  int|list<int>|null  $hub  one hub, or Part 100: the main hubs (Admin and Warehouse) */
+    public static function trips(int|array|null $hub, ?Carbon $now = null): Collection
     {
         if (! $hub || ! TripFlow::ready()) {
             return collect();
         }
         $now ??= now();
         $s = static::settings();
-        $q = Deliverylog::with('truck:id,plate_no')->where('logistichub_id', $hub)
+        $q = Deliverylog::with('truck:id,plate_no')->whereIn('logistichub_id', (array) $hub)
             ->where('is_active', true)->where('is_lock', true)->whereNull('taken_at')->whereNull('back_at');
         if (TripFlow::queueReady()) {
             $q->whereNull('waits_for');

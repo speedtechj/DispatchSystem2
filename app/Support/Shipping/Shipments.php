@@ -398,11 +398,47 @@ class Shipments
         }
     }
 
+    /**
+     * Part 100 (board 136): the trips whose truck drives this shipment to the port and that
+     * nobody took yet (driver: I take the trip · office: Mark as left).
+     */
+    public static function notTaken(SeaShipment $s): Collection
+    {
+        if (! \App\Support\TripFlow::ready()) {
+            return collect();
+        }
+        $ids = [(int) $s->deliverylog_id];
+        if (static::stopsReady()) {
+            foreach (static::stops($s) as $st) {
+                $ids[] = SeaTrucks::carrierOf($s, $st);
+            }
+        }
+
+        return Deliverylog::whereIn('id', array_unique($ids))->whereNull('taken_at')->where('is_active', true)->orderBy('id')->get();
+    }
+
+    /** Part 100: a sea trip (container or LCL; RoRo rides the ship) whose truck comes back from the port. */
+    public static function backFromPort(?Deliverylog $trip): ?SeaShipment
+    {
+        if (! $trip || ! static::ready()) {
+            return null;
+        }
+        $s = static::forTrip($trip->id);
+
+        return $s && $s->mode !== 'roro' && ! in_array((int) $trip->id, SeaTrucks::riderTripIds(), true) ? $s : null;
+    }
+
     /** What stops the shipment going to the next step (empty = can go). */
     public static function blockers(SeaShipment $s, ?string $to = null): array
     {
         $to ??= static::next($s);
         $out = [];
+        // Part 100 (board 136): Truck to port only after the trip was taken, so the consolidator gets In transit first
+        if ($to === 'to_port') {
+            foreach (static::notTaken($s) as $t) {
+                $out[] = 'The driver has not taken trip '.$t->trip_number.'. Ask the leadman to press I take the trip, or Mark as left.';
+            }
+        }
         $c = static::counts($s);
         if ($to === 'sealed') {
             if ($c['onTrip'] === 0) {

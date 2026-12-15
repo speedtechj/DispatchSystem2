@@ -233,6 +233,10 @@ class SeaTrucks
 
             return (bool) $stop?->update(['arrived_at' => now()]);
         }
+        // Part 100: "Leaving for the port" is the driver taking the trip
+        if ($key === 'to_port' && ($t = \App\Models\Deliverylog::find($tripId)) && ! $t->taken_at) {
+            \App\Support\TripFlow::take($t, Auth::user());
+        }
         $log = (array) $s->status_log;
         $log[] = ['status' => $key, 'at' => now()->toIso8601String(), 'by' => Auth::id(), 'driver' => true];
         $s->update(['status' => $key, 'status_log' => $log]);

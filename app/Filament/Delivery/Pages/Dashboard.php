@@ -712,9 +712,13 @@ class Dashboard extends BaseDashboard
         }
         $this->odoPhoto = null;
         \App\Support\TripFlow::back($trip);
+        // Part 100 (board 136): back from the port: the boxes are on the sea shipment, so the trip closes and the truck is free
+        if (\App\Support\Shipping\Shipments::backFromPort($trip) && $trip->fresh()->is_active) {
+            \App\Support\TripFlow::release($trip->fresh(), 'done', auto: true);
+        }
         $closed = ! $trip->fresh()->is_active;
         Notification::make()->title($closed ? 'Trip done · truck released' : 'Back at the hub')
-            ->body($closed ? 'Every box is delivered or returned.' : 'Give the boxes not delivered to the hub: they are scanned back with Return boxes. Then the trip closes by itself.')->success()->send();
+            ->body($closed ? (($sea = \App\Support\Shipping\Shipments::backFromPort($trip)) ? 'The boxes go on with sea shipment '.$sea->code.'.' : 'Every box is delivered or returned.') : 'Give the boxes not delivered to the hub: they are scanned back with Return boxes. Then the trip closes by itself.')->success()->send();
     }
 
     /** The card at the top of Today for the trip step (none while on the road). */
@@ -864,6 +868,8 @@ class Dashboard extends BaseDashboard
             'roro' => ($rs = \App\Support\Shipping\SeaTrucks::roroFor($trip->trip)) ? ['code' => $rs->code,
                 'now' => \App\Support\Shipping\Shipments::label($rs).' · '.\App\Support\Shipping\Shipments::stops($rs)->sortBy('stop')->map(fn ($x) => $x->hub?->hub_name.($x->arrived_at ? ' ✓' : ''))->join(' → '),
                 'next' => \App\Support\Shipping\SeaTrucks::roroNext($rs, (int) $trip->trip->id)] : null,
+            // Part 100 (board 136): a container / LCL trip: the truck comes back from the port, the boxes go on with the ship
+            'seaBack' => $has ? \App\Support\Shipping\Shipments::backFromPort($trip->trip)?->code : null,
             'trip' => $trip->trip,
             'stage' => $stage,
             'canTake' => $canTake = ($stage === 'ready' || ($stage === 'loading' && (\App\Support\Trips\TripLock::autoOnTake() && \App\Support\Trips\TripLock::isReady($trip->trip))))
