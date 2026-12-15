@@ -89,6 +89,7 @@
                                 @endforeach
                             </x-filament::dropdown.list>
                         </x-filament::dropdown>
+                        <x-filament::button color="gray" size="sm" wire:click="fillOurNames">✨ Fill with our names</x-filament::button>
                         <x-filament::button color="gray" size="sm" wire:click="saveStd" wire:loading.attr="disabled">Save standard</x-filament::button>
                         <x-filament::button size="sm" wire:click="previewStd" wire:loading.attr="disabled" :disabled="! $stdCount">Apply to all…</x-filament::button>
                     </div>
@@ -114,6 +115,9 @@
                                     @if ($p['add'] && ! $p['push'])<small class="text-[#8a6400]">Pull mode: missing names cannot be added from here; add them in their CMS.</small>@endif
                                 </div>
                             @endforeach
+                            @if (collect($stdPlan)->sum(fn ($p) => count($p['different'])))
+                                <button type="button" wire:click="useStdForAll" class="self-start rounded-lg px-3 py-1.5 text-[13px] font-extrabold ring-1 ring-slate-300">Use standard for all ⚠</button>
+                            @endif
                             <label class="flex items-center gap-2 text-[13.5px]"><input type="checkbox" wire:model.live="stdAddMissing" class="rounded"> Add the missing names to their CMS (＋)</label>
                             <div class="flex justify-end gap-2">
                                 <x-filament::button color="gray" size="sm" wire:click="$set('stdPlan', null)">Cancel</x-filament::button>
@@ -128,18 +132,27 @@
                             @foreach ($stdGroups as $g => $rows)
                                 <div class="border-t border-slate-100 px-4 pt-3 pb-1 text-[11.5px] font-extrabold tracking-wide text-slate-400">{{ $g }}</div>
                                 @foreach ($rows as $r)
+                                    @php($hid = $stdHidden[$r['k']] ?? false)
                                     <div class="grid grid-cols-[1.2fr_0.7fr_2fr_110px] items-center gap-2 border-t border-slate-100 px-4 py-2 text-[13px] dark:border-white/5" wire:key="st-{{ $r['k'] }}">
                                         <b>{{ $r['label'] }}</b>
                                         <span class="text-slate-500">{{ $r['place'] ?? 'any' }}</span>
-                                        <input type="text" wire:model.blur="stdNames.{{ $r['k'] }}" placeholder="{{ $r['place'] ? '(same as any place)' : '— their status name —' }}" class="w-full rounded-lg border-0 px-3 py-1.5 text-[13px] ring-1 ring-slate-200 focus:ring-2 focus:ring-[#f6be00] dark:bg-white/5 dark:ring-white/10">
-                                        <span>@if ($r['use'])<span @class(['whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-extrabold', 'bg-[#17895e]/12 text-[#17895e]' => $r['use'][0] === $r['use'][1], 'bg-[#fff6d6] text-[#8a6400]' => $r['use'][0] !== $r['use'][1]])>{{ $r['use'][0] }} of {{ $r['use'][1] }}{{ $r['use'][0] !== $r['use'][1] ? ' · ＋'.($r['use'][1] - $r['use'][0]) : '' }}</span>@endif</span>
+                                        <span class="flex items-center gap-2">
+                                            {{-- Part 101b: 👁 shown to consolidators · 🚫 never sent (our own tracking keeps it) --}}
+                                            <button type="button" wire:click="toggleHidden('{{ $r['k'] }}')" title="{{ $hid ? 'Hidden: never sent to consolidators. Tap to show.' : 'Shown to consolidators. Tap to hide.' }}" @class(['shrink-0 rounded-lg px-2 py-1 text-[12px] font-extrabold', 'bg-[#d64236]/12 text-[#d64236]' => $hid, 'bg-[#17895e]/12 text-[#17895e]' => ! $hid])>{{ $hid ? '🚫 Hidden' : '👁' }}</button>
+                                            @if ($hid)
+                                                <span class="text-slate-400">Not sent to consolidators</span>
+                                            @else
+                                                <input type="text" wire:model.blur="stdNames.{{ $r['k'] }}" placeholder="{{ $r['place'] ? '(same as any place)' : '— their status name —' }}" class="w-full rounded-lg border-0 px-3 py-1.5 text-[13px] ring-1 ring-slate-200 focus:ring-2 focus:ring-[#f6be00] dark:bg-white/5 dark:ring-white/10">
+                                            @endif
+                                        </span>
+                                        <span>@if ($r['use'] && ! $hid)<span @class(['whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-extrabold', 'bg-[#17895e]/12 text-[#17895e]' => $r['use'][0] === $r['use'][1], 'bg-[#fff6d6] text-[#8a6400]' => $r['use'][0] !== $r['use'][1]])>{{ $r['use'][0] }} of {{ $r['use'][1] }}{{ $r['use'][0] !== $r['use'][1] ? ' · ＋'.($r['use'][1] - $r['use'][0]) : '' }}</span>@endif</span>
                                     </div>
                                 @endforeach
                             @endforeach
                             <button type="button" wire:click="$toggle('stdPlaces')" class="flex w-full items-center gap-2 border-t border-slate-100 bg-[#f6f8fa] px-4 py-2.5 text-left text-[13px] font-bold dark:border-white/5 dark:bg-white/5">{{ $stdPlaces ? '▾ Hide places' : '▸ Show places' }} ({{ $stdPlaceCount }})<small class="font-normal text-slate-500">· Visayas / Mindanao, each hub. Empty = uses the "any" row.</small></button>
                         </div>
                     </div>
-                    <small class="text-slate-500">Press Save standard after typing. Editing later: consolidators whose rows follow the old name are picked for the new one in the preview; rows they chose themselves stay (“Keep theirs”).</small>
+                    <small class="text-slate-500">🚫 Hidden: the status still happens here (Scan app, Driver app, Box history, Consolidator tracking) but is never sent; what was sent before stays. Press Save standard after typing. Editing later: consolidators whose rows follow the old name are picked for the new one in the preview; rows they chose themselves stay (“Keep theirs”).</small>
                 </div>
             @endif
 

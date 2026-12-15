@@ -29,12 +29,64 @@ class StandardMap
         return collect($v)->map(fn ($n) => trim((string) $n))->filter()->all();
     }
 
-    /** @param array<string, string|null> $names */
-    public static function save(array $names): void
+    /** Part 101b: rows never shown to consolidators ("Don't send" at every consolidator). @return list<string> */
+    public static function hidden(): array
+    {
+        $v = AppSetting::get(static::KEY.'.hidden', []);
+        $v = is_string($v) ? (json_decode($v, true) ?: []) : (array) $v;
+
+        return array_values(array_unique(array_map('strval', $v)));
+    }
+
+    /** @param array<string, string|null> $names  @param list<string>|null $hidden */
+    public static function save(array $names, ?array $hidden = null): void
     {
         $known = collect(Codes::rows())->pluck('key')->all();
         $clean = collect($names)->only($known)->map(fn ($n) => trim((string) $n))->filter()->all();
         AppSetting::put(static::KEY, json_encode($clean, JSON_UNESCAPED_UNICODE));
+        if ($hidden !== null) {
+            AppSetting::put(static::KEY.'.hidden', json_encode(array_values(array_intersect(array_unique($hidden), $known))));
+        }
+    }
+
+    /**
+     * Part 101b: Dispatch System's names, written for the customer (board 137 list):
+     * every "any" row, the island rows (Visayas / Mindanao), and "In transit to <place>" on the place rows
+     * that already have an "arrived" name (so loaded and arrived are never the same status).
+     *
+     * @param  array<string, string>  $now
+     * @return array<string, string>
+     */
+    public static function ourNames(array $now = []): array
+    {
+        $out = $now;
+        foreach (Codes::rows() as $r) {
+            [$code, $place, $key] = [$r['code'], $r['place'], $r['key']];
+            if ($code === 'ds.correction') {
+                continue;
+            }
+            if ($place === null) {
+                $out[$key] = Codes::STANDARD[$code] ?? ($out[$key] ?? null);
+
+                continue;
+            }
+            $kind = Codes::ALL[$code][2] ?? null;
+            if ($kind === 'island') {
+                $out[$key] = match ($code) {
+                    'ds.to_port' => 'Handed to shipping line for '.$place,
+                    'ds.sailing' => 'In transit by sea to '.$place,
+                    'ds.arrived_port' => 'Arrived at '.$place.' port',
+                    default => $out[$key] ?? null,
+                };
+            } elseif (in_array($code, ['ds.transfer_out', 'ds.partner_out'], true)) {
+                $arrived = $code === 'ds.transfer_out' ? 'ds.transfer' : 'ds.partner_hub';
+                if (isset($out[$key]) || isset($out[Codes::key($arrived, $place)])) {
+                    $out[$key] = 'In transit to '.$place;
+                }
+            }
+        }
+
+        return collect($out)->filter()->map(fn ($n) => (string) $n)->all();
     }
 
     /** The standard from a consolidator whose mapping is already right. @return array<string, string> */
@@ -85,6 +137,19 @@ class StandardMap
         $theirs = static::theirs($link);
         $now = $link->mappings()->get()->keyBy('key');
         $out = ['match' => [], 'set' => [], 'add' => [], 'different' => []];
+        // Part 101b: hidden rows become "Don't send"
+        $hidden = static::hidden();
+        foreach ($hidden as $key) {
+            $m = $now->get($key);
+            if ($m && $m->skip) {
+                $out['match'][] = $key;
+            } elseif ($m && $m->status_name) {
+                $out['different'][] = ['key' => $key, 'now' => (string) $m->status_name, 'std' => '🚫 Not sent'];
+            } else {
+                $out['set'][] = $key;
+            }
+        }
+        $std = array_diff_key($std, array_flip($hidden));
         foreach ($std as $key => $name) {
             $m = $now->get($key);
             $cur = $m && ! $m->skip ? $m->status_name : null;
@@ -141,8 +206,16 @@ class StandardMap
         $keys = array_merge($plan['set'], $plan['add'], array_values(array_intersect($replace, array_column($plan['different'], 'key'))));
         $mapped = 0;
         $missing = 0;
-        DB::transaction(function () use ($link, $keys, $std, $theirs, &$mapped, &$missing) {
+        $hidden = static::hidden();
+        DB::transaction(function () use ($link, $keys, $std, $theirs, $hidden, &$mapped, &$missing) {
             foreach ($keys as $key) {
+                if (in_array($key, $hidden, true)) { // Part 101b: never shown to this consolidator
+                    ConnectorMapping::query()->updateOrCreate(['connector_link_id' => $link->id, 'key' => $key],
+                        ['trackstatus_id' => null, 'status_name' => null, 'skip' => true]);
+                    $mapped++;
+
+                    continue;
+                }
                 $t = $theirs->get(static::norm($std[$key]));
                 if (! $t) {
                     $missing++;

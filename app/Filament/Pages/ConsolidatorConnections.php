@@ -98,6 +98,9 @@ class ConsolidatorConnections extends Page
 
     public bool $stdAddMissing = true;
 
+    /** Part 101b: key(~) => true when the row is never shown to consolidators */
+    public array $stdHidden = [];
+
     protected ?array $stdCache = null;
 
         /** Backfill (board 79, C): way · container · dates */
@@ -200,6 +203,7 @@ class ConsolidatorConnections extends Page
     {
         $this->stdNames = collect(StandardMap::all())->mapWithKeys(fn ($n, $k) => [static::stdIn($k) => $n])->all();
         $this->stdPlan = null;
+        $this->stdHidden = collect(StandardMap::hidden())->mapWithKeys(fn ($k) => [static::stdIn($k) => true])->all();
     }
 
     protected function stdFromInputs(): array
@@ -222,7 +226,7 @@ class ConsolidatorConnections extends Page
     {
         $old = StandardMap::all();
         $new = $this->stdFromInputs();
-        StandardMap::save($new);
+        StandardMap::save($new, collect($this->stdHidden)->filter()->keys()->map(fn ($k) => static::stdOut((string) $k))->values()->all());
         $this->loadStd();
         // rows that followed the old name are ready to move to the new one (you still confirm with Apply)
         $this->stdReplace = [];
@@ -243,6 +247,29 @@ class ConsolidatorConnections extends Page
         }
     }
 
+    /** Part 101b: fill the list with Dispatch System's names (still needs Save standard). */
+    public function fillOurNames(): void
+    {
+        $names = StandardMap::ourNames($this->stdFromInputs());
+        $this->stdNames = collect($names)->mapWithKeys(fn ($n, $k) => [static::stdIn($k) => $n])->all();
+        Notification::make()->title('Filled with our names')->body('Check them, change any you like, then press Save standard.')->success()->send();
+    }
+
+    public function toggleHidden(string $k): void
+    {
+        $this->stdHidden[$k] = ! ($this->stdHidden[$k] ?? false);
+    }
+
+    /** Part 101b: every ⚠ row in the preview to "Use standard". */
+    public function useStdForAll(): void
+    {
+        foreach ($this->stdPlan ?? [] as $p) {
+            foreach ($p['different'] as $d) {
+                $this->stdReplace[$p['id'].'|'.$d['k']] = true;
+            }
+        }
+    }
+
     public function previewStd(): void
     {
         $std = StandardMap::all();
@@ -259,7 +286,7 @@ class ConsolidatorConnections extends Page
     public function applyStd(): void
     {
         $std = StandardMap::all();
-        if (! $std) {
+        if (! $std && ! StandardMap::hidden()) {
             Notification::make()->title('The standard is empty')->warning()->send();
 
             return;
@@ -290,10 +317,10 @@ class ConsolidatorConnections extends Page
         $links = StandardMap::links();
         $std = $this->stdFromInputs();
         $rows = collect(Codes::rows())->filter(fn ($r) => $r['code'] !== 'ds.correction')
-            ->filter(fn ($r) => $this->stdPlaces || $r['place'] === null || isset($std[$r['key']]))
+            ->filter(fn ($r) => $this->stdPlaces || $r['place'] === null || isset($std[$r['key']]) || ($this->stdHidden[static::stdIn($r['key'])] ?? false))
             ->map(fn ($r) => $r + ['k' => static::stdIn($r['key']), 'use' => isset($std[$r['key']]) ? StandardMap::usage($std[$r['key']], $links) : null]);
 
-        return ['stdGroups' => $rows->groupBy('group'), 'stdLinks' => $links, 'stdCount' => count($std),
+        return ['stdGroups' => $rows->groupBy('group'), 'stdLinks' => $links, 'stdCount' => count($std) + count(array_filter($this->stdHidden)),
             'stdPlaceCount' => collect(Codes::rows())->whereNotNull('place')->count()];
     }
 

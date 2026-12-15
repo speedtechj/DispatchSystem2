@@ -74,3 +74,33 @@ it('counts how many consolidators have a name', function () {
     expect(StandardMap::usage('arrived visayas port'))->toBe([1, 1])
         ->and(StandardMap::usage('Shipped to Mindanao port'))->toBe([0, 1]);
 });
+
+/** Part 101b: our names, hidden rows, and Use standard for all. */
+it('fills our names: any rows, islands, and In transit next to an arrived place row', function () {
+    $names = StandardMap::ourNames(['ds.transfer@tarlac' => 'Transferred Luzon Hub - Tarlac']);
+    expect($names['ds.unloaded'])->toBe('Arrived at Philippine Warehouse')
+        ->and($names['ds.load.1'])->toBe('Out for delivery')
+        ->and($names['ds.transfer@tarlac'])->toBe('Transferred Luzon Hub - Tarlac');
+    if (\Illuminate\Support\Facades\Schema::hasColumn('logistichubs', 'island')) {
+        expect($names['ds.arrived_port@mindanao'] ?? null)->toBe('Arrived at Mindanao port')
+            ->and($names['ds.to_port@visayas'] ?? null)->toBe('Handed to shipping line for Visayas');
+    }
+    if (in_array('ds.transfer_out@tarlac', collect(\App\Support\Connectors\Codes::rows())->pluck('key')->all(), true)) {
+        expect($names['ds.transfer_out@tarlac'])->toBe('In transit to Tarlac');
+    }
+});
+
+it('hides a row: Don\'t send at the consolidator, nothing sent before changes', function () {
+    ConnectorMapping::create(['connector_link_id' => $this->link->id, 'key' => 'ds.waiting_next_try', 'trackstatus_id' => 15, 'status_name' => 'Delivered', 'skip' => false]);
+    StandardMap::save(['ds.delivered' => 'Delivered'], ['ds.waiting_next_try', 'ds.back_to_hub.2']);
+    expect(StandardMap::hidden())->toBe(['ds.waiting_next_try', 'ds.back_to_hub.2']);
+
+    $p = StandardMap::plan($this->link->fresh());
+    expect($p['set'])->toContain('ds.back_to_hub.2')
+        ->and(collect($p['different'])->pluck('key')->all())->toBe(['ds.waiting_next_try']);
+
+    StandardMap::apply($this->link->fresh(), ['ds.waiting_next_try']); // Use standard for all
+    expect((bool) ConnectorMapping::where('key', 'ds.waiting_next_try')->value('skip'))->toBeTrue()
+        ->and((bool) ConnectorMapping::where('key', 'ds.back_to_hub.2')->value('skip'))->toBeTrue()
+        ->and(ConnectorMapping::where('key', 'ds.delivered')->value('trackstatus_id'))->toBe(15);
+});
