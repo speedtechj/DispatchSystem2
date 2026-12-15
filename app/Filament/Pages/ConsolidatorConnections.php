@@ -298,7 +298,7 @@ class ConsolidatorConnections extends Page
                 ->filter(fn ($k) => str_starts_with((string) $k, $l->id.'|'))
                 ->map(fn ($k) => static::stdOut(substr((string) $k, strlen($l->id.'|'))))->values()->all();
             $r = StandardMap::apply($l, $replace, $this->stdAddMissing, Auth::user(), $std);
-            $done[] = $l->consolidatorName().': '.$r['mapped'].' mapped'.($r['added'] ? ', '.$r['added'].' added' : '').($r['missing'] ? ', '.$r['missing'].' not in their CMS' : '');
+            $done[] = $l->consolidatorName().': '.$r['mapped'].' mapped, '.$r['added'].' added'.($r['missing'] ? ', '.$r['missing'].' not in their CMS' : '');
             if ($r['error']) {
                 $errors[] = $l->consolidatorName().': '.$r['error'];
             }
@@ -306,10 +306,11 @@ class ConsolidatorConnections extends Page
         $this->stdPlan = null;
         $this->stdReplace = [];
         $this->loadDraft();
-        Notification::make()->title('Standard applied')->body(implode(' · ', $done).'. What was already sent did not change.')->success()->persistent()->send();
-        if ($errors) {
-            Notification::make()->title('Some did not go through')->body(implode(' ', $errors))->danger()->persistent()->send();
-        }
+        // Part 101c: one message, errors first, so nothing is missed
+        Notification::make()->title($errors ? 'Standard applied, with problems' : 'Standard applied')
+            ->body(($errors ? '⚠ '.implode(' ', $errors).' — ' : '').implode(' · ', $done).'. What was already sent did not change.'
+                .(! $this->stdAddMissing ? ' (Add the missing names was off.)' : ''))
+            ->{$errors ? 'warning' : 'success'}()->persistent()->send();
     }
 
     protected function stdView(): array

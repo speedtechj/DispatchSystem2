@@ -189,20 +189,42 @@ class StandardMap
         $plan = static::plan($link, $std);
         $added = 0;
         $error = null;
-        if ($addMissing && $plan['add'] && $link->isPush()) {
-            $names = collect($plan['add'])->map(fn ($k) => ['name' => $std[$k], 'key' => $k])->unique('name')->values()->all();
-            try {
-                $res = (new Client($link))->send('POST', '/api/v1/statuses', [
-                    'statuses' => $names, 'by' => array_filter(['name' => $by?->full_name, 'role' => $by ? Recorder::role($by) : null]),
-                ]);
-                $added = collect($res['statuses'] ?? [])->where('result', 'added')->count();
-                Sender::refreshStatuses($link);
-                $link->refresh();
-            } catch (Throwable $e) {
-                $error = 'Could not add the missing names: '.$e->getMessage();
+        $got = []; // Part 101c: the ids from their answer (like "＋ Add our standard statuses"), by lower-case name
+        if ($addMissing && $plan['add']) {
+            if (! $link->isPush()) {
+                $error = 'Pull mode: missing names cannot be added from here; add them in their CMS.';
+            } else {
+                // the connector takes the status code as key (no place), one row per name
+                $names = collect($plan['add'])->map(fn ($k) => ['name' => $std[$k], 'key' => explode('@', $k)[0]])->unique('name')->values()->all();
+                try {
+                    $res = (new Client($link))->send('POST', '/api/v1/statuses', [
+                        'statuses' => $names, 'by' => array_filter(['name' => $by?->full_name, 'role' => $by ? Recorder::role($by) : null]),
+                    ]);
+                    foreach ($res['statuses'] ?? [] as $x) {
+                        if (! isset($x['id'], $x['name']) || ($x['result'] ?? '') === 'exists_off') {
+                            continue; // turned off in their CMS: not used
+                        }
+                        $got[static::norm((string) $x['name'])] = ['id' => (int) $x['id'], 'name' => (string) $x['name'], 'active' => true];
+                        $added += ($x['result'] ?? '') === 'added' ? 1 : 0;
+                    }
+                } catch (ConnectorError $e) {
+                    $error = match ((int) $e->getCode()) {
+                        404 => 'Their connector is older than 2.6 and cannot add statuses: update it first.',
+                        403 => 'Their connector may not add statuses yet: their IT runs the grant once (Status mapping › Add our standard statuses shows it).',
+                        default => 'Could not add the missing names: '.$e->getMessage(),
+                    };
+                } catch (Throwable $e) {
+                    $error = 'Could not add the missing names: '.$e->getMessage();
+                }
+                try {
+                    Sender::refreshStatuses($link);
+                    $link->refresh();
+                } catch (Throwable) {
+                    // the ids from the answer are enough
+                }
             }
         }
-        $theirs = static::theirs($link);
+        $theirs = static::theirs($link)->union($got);
         $keys = array_merge($plan['set'], $plan['add'], array_values(array_intersect($replace, array_column($plan['different'], 'key'))));
         $mapped = 0;
         $missing = 0;

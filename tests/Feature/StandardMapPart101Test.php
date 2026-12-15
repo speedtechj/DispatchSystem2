@@ -104,3 +104,29 @@ it('hides a row: Don\'t send at the consolidator, nothing sent before changes', 
         ->and((bool) ConnectorMapping::where('key', 'ds.back_to_hub.2')->value('skip'))->toBeTrue()
         ->and(ConnectorMapping::where('key', 'ds.delivered')->value('trackstatus_id'))->toBe(15);
 });
+
+
+/** Part 101c: missing names are added like "＋ Add our standard statuses" (key = code, ids from the answer) and mapped. */
+it('adds the missing names to their CMS and maps them with the ids from the answer', function () {
+    $this->link->forceFill(['mode' => 'push'])->save();
+    $sent = [];
+    \Illuminate\Support\Facades\Http::fake(function (\Illuminate\Http\Client\Request $r) use (&$sent) {
+        $path = parse_url($r->url(), PHP_URL_PATH);
+        if ($path === '/api/v1/statuses' && $r->method() === 'POST') {
+            $sent = $r['statuses'];
+
+            return \Illuminate\Support\Facades\Http::response(['statuses' => [['id' => 90, 'name' => 'Out for delivery', 'result' => 'added']]]);
+        }
+        if ($path === '/api/v1/statuses') {
+            return \Illuminate\Support\Facades\Http::response(['statuses' => []]); // a list read back without the new one
+        }
+
+        return \Illuminate\Support\Facades\Http::response(['saved' => 1, 'retried' => 0]);
+    });
+    StandardMap::save(['ds.load.1' => 'Out for delivery']);
+
+    $r = StandardMap::apply($this->link->fresh(), [], true);
+    expect($sent)->toBe([['name' => 'Out for delivery', 'key' => 'ds.load.1']])
+        ->and($r['added'])->toBe(1)->and($r['mapped'])->toBe(1)->and($r['error'])->toBeNull()
+        ->and(ConnectorMapping::where('key', 'ds.load.1')->value('trackstatus_id'))->toBe(90);
+});
