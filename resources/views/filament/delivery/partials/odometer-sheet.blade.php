@@ -21,8 +21,9 @@
 
     <template x-teleport="body">
         <div x-show="open" x-cloak>
-            <div x-on:click="open = false" style="position: fixed; inset: 0; z-index: 24; background: rgb(0 0 0 / 0.45)"></div>
-            <div class="ds-sa__sheet" wire:key="odo-{{ $kind }}-{{ $trip->id }}">
+            {{-- Part 99i: above the driver app (.ds-sa.ds-dr is z-index 32); it was hidden behind it --}}
+            <div x-on:click="open = false" style="position: fixed; inset: 0; z-index: 44; background: rgb(0 0 0 / 0.45)"></div>
+            <div class="ds-sa__sheet" style="z-index: 45; color: #eef3f6" x-bind:style="document.documentElement.dataset.appTheme === 'light' ? 'z-index: 45; color: #0e2433' : 'z-index: 45; color: #eef3f6'" wire:key="odo-{{ $kind }}-{{ $trip->id }}">
                 <span class="ds-sa__grab"></span>
                 <span class="ds-dr__sheethead">
                     <small style="opacity: .7">Trip {{ $trip->trip_number }}{{ $trip->truck?->plate_no ? ' · '.$trip->truck->plate_no : '' }}</small>

@@ -661,7 +661,16 @@ class Dashboard extends BaseDashboard
     public function takeTrip(mixed $odometer = null): void
     {
         $trip = $this->driverTrip()->trip;
-        if (! $trip || ! \App\Support\TripFlow::canTake($trip, Auth::user())) {
+        if (! $trip) {
+            return;
+        }
+        if (! \App\Support\TripFlow::canTake($trip, Auth::user())) {
+            // Part 99i: say why, not nothing
+            $lead = \App\Support\TripFlow::crew($trip)->first(fn ($c) => \App\Support\TripFlow::isLead($c));
+            Notification::make()->title('You can’t take this trip')
+                ->body($lead ? 'Only the leadman ('.($lead->user?->first_name ?? 'leadman').') takes the trip.' : 'You are not on this trip’s crew. Ask the office to add you.')
+                ->warning()->send();
+
             return;
         }
         // not locked yet: it locks by itself when every check is green (Trip rules); otherwise the office locks it
