@@ -278,6 +278,16 @@
             @endif
         @endif
 
+        {{-- Part 99c: one neat row (no wrapped labels); here so no rebuild is needed --}}
+        <style>
+            .ds-bp__dock { width: max-content; max-width: calc(100vw - 2rem); }
+            .ds-bp__dock > * { flex-shrink: 0; white-space: nowrap; }
+            .ds-bp__docktext { flex-shrink: 1; min-width: 0; }
+            .ds-bp__dock > button, .ds-bp__dock > .fi-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; height: 2.5rem; padding: 0 1rem; border-radius: 0.8rem; font-size: 0.88rem; line-height: 1; }
+            .ds-bp__dock > .is-bad { background: #c0392b; color: #fff; font-weight: 800; }
+            .ds-bp__dock > .is-bad:hover { background: #a93226; }
+            @media (max-width: 40rem) { .ds-bp__dock { width: auto; } .ds-bp__dock > * { flex-shrink: 1; } }
+        </style>
         <div class="ds-bp__dock" x-show="sel.length" x-cloak x-transition.opacity>
             <span class="ds-bp__dockn" x-text="sel.length"></span>
             <span class="ds-bp__docktext"><strong x-text="sel.length === 1 ? '1 photo selected' : sel.length + ' photos selected'"></strong><small x-text="'about ' + selSize"></small></span>
@@ -285,7 +295,7 @@
             <button type="button" class="is-dark" wire:click="downloadSelected"><span x-text="sel.length > 1 ? '↓ Download ZIP' : '↓ Download'"></span></button>
             {{ $this->emailAction }}
             {{-- Part 99: only when something selected may be deleted by this user --}}
-            <button type="button" style="background:#c0392b;color:#fff" x-show="sel.some(k => items[k]?.del)" x-on:click="$wire.mountAction('deletePhotos', { keys: [...sel] })">🗑 Delete…</button>
+            <button type="button" class="is-bad" x-show="sel.some(k => items[k]?.del)" x-on:click="$wire.mountAction('deletePhotos', { keys: [...sel] })">🗑 Delete…</button>
         </div>
     </div>
 
