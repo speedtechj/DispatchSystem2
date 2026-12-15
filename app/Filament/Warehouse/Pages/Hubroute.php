@@ -54,7 +54,12 @@ class Hubroute extends Page implements HasTable
         $route = Routes::tripColumn() && $trip->route_id ? Routes::find(Auth::user()?->warehouse_id, (int) $trip->route_id) : null;
         $n = $route ? count(Routes::ids((int) Auth::user()->warehouse_id, Auth::user()->logistichub_id ? (int) Auth::user()->logistichub_id : null, $route->id)) : 0;
 
-        return 'Trip '.$trip->trip_number.($route ? ' · 🛣️ '.$route->name.' · '.$n.' '.($n === 1 ? 'box' : 'boxes').' of the route waiting (tap ✕ on the 🛣️ filter to see every box)' : '');
+        // Part 102 (board 138b): a trip to a hub: the boxes of its Hub areas
+        $hub = \App\Support\Trips\AssignFilters::hubOfTrip($trip);
+        $h = $hub ? count(\App\Support\Trips\AssignFilters::hubIds((int) Auth::user()->warehouse_id, $hub)) : 0;
+
+        return 'Trip '.$trip->trip_number.($route ? ' · 🛣️ '.$route->name.' · '.$n.' '.($n === 1 ? 'box' : 'boxes').' of the route waiting (tap ✕ on the 🛣️ filter to see every box)' : '')
+            .($hub ? ' · 🏠 '.\App\Support\Hubs\HubAreas::name($hub).' · '.$h.' '.($h === 1 ? 'box' : 'boxes').' of its areas waiting (tap ✕ on the 🏠 filter to see every box)' : '');
     }
 
     /** Part 55 (board 98b): boxes of the trip's route only (the 🛣️ chip; clear it to see every box). */
@@ -77,6 +82,26 @@ class Hubroute extends Page implements HasTable
                 : '🛣️ '.((int) $data['value'] === 0 ? 'No route' : (Routes::find($wh, (int) $data['value'])?->name ?? 'Route')))];
     }
 
+    /** Part 102 (board 138b): boxes of the trip's hub areas (the 🏠 chip; clear it to see every box). */
+    protected function hubAreaFilter(): array
+    {
+        $trip = $this->ownerRecord ? $this->ownerTripQuery()->find($this->ownerRecord) : null;
+        $hub = \App\Support\Trips\AssignFilters::hubOfTrip($trip);
+        if (! $hub) {
+            return [];
+        }
+        $wh = (int) Auth::user()->warehouse_id;
+
+        return [SelectFilter::make('hubarea')
+            ->label('🏠 Hub areas')
+            ->options([$hub => \App\Support\Hubs\HubAreas::name($hub)])
+            ->default($hub)
+            ->query(fn (Builder $query, array $data) => filled($data['value'] ?? null)
+                ? $query->whereIn('invoices.id', \App\Support\Trips\AssignFilters::hubIds($wh, (int) $data['value']))
+                : $query)
+            ->indicateUsing(fn (array $data) => filled($data['value'] ?? null) ? '🏠 '.\App\Support\Hubs\HubAreas::name((int) $data['value']).' areas' : null)];
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -87,7 +112,7 @@ class Hubroute extends Page implements HasTable
             ->groups(InvoicePickerTable::groups())
             ->searchable(InvoicePickerTable::searchable())
             ->columns(InvoicePickerTable::columns())
-            ->filters([...$this->routeFilter(), ...InvoicePickerTable::filters()])
+            ->filters([...$this->routeFilter(), ...$this->hubAreaFilter(), ...InvoicePickerTable::filters()])
             ->deferFilters(false)
             ->striped()
             ->emptyStateIcon(Heroicon::OutlinedInboxStack)

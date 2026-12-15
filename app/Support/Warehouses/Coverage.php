@@ -50,6 +50,17 @@ class Coverage
         ];
     }
 
+    /** Part 102: this warehouse has its own provinces or towns (not only "the rest"). */
+    public static function covers(?int $warehouseId): bool
+    {
+        if (! $warehouseId) {
+            return false;
+        }
+        $m = static::map();
+
+        return in_array((int) $warehouseId, $m['provinces'], true) || in_array((int) $warehouseId, $m['towns'], true);
+    }
+
     /** Coverage is in use once any province or town is set. */
     public static function active(): bool
     {

@@ -42,6 +42,40 @@ class Routeinvoice extends Page implements HasTable
         return WhdeliverylogResource::getEloquentQuery();
     }
 
+    /** Part 102 (board 138b): a transfer: the boxes whose Warehouse coverage is the receiving warehouse (🏭). */
+    protected function coverageFilter(): array
+    {
+        $trip = $this->ownerRecord ? $this->ownerTripQuery()->find($this->ownerRecord) : null;
+        $to = \App\Support\Trips\AssignFilters::coverageOfTrip($trip);
+        if (! $to || $to === (int) Auth::user()->warehouse_id) {
+            return [];
+        }
+        $here = (int) Auth::user()->warehouse_id;
+
+        return [\Filament\Tables\Filters\SelectFilter::make('coverage')
+            ->label('🏭 Warehouse coverage')
+            ->options([$to => \App\Support\Warehouses\Coverage::name($to)])
+            ->default($to)
+            ->query(fn (Builder $query, array $data) => filled($data['value'] ?? null)
+                ? $query->whereIn('invoices.id', \App\Support\Trips\AssignFilters::coverageIds($here, (int) $data['value']))
+                : $query)
+            ->indicateUsing(fn (array $data) => filled($data['value'] ?? null) ? '🏭 '.\App\Support\Warehouses\Coverage::name((int) $data['value']).' coverage' : null)];
+    }
+
+    /** Part 102: "Transfer TR-5 · 🏭 Warehouse 2 coverage · 120 boxes here belong to it". */
+    public function getSubheading(): ?string
+    {
+        $trip = $this->ownerTripQuery()->find($this->ownerRecord);
+        if (! $trip) {
+            return null;
+        }
+        $to = \App\Support\Trips\AssignFilters::coverageOfTrip($trip);
+        $here = (int) Auth::user()->warehouse_id;
+        $n = $to && $to !== $here ? count(\App\Support\Trips\AssignFilters::coverageIds($here, $to)) : 0;
+
+        return 'Trip '.$trip->trip_number.($to && $to !== $here ? ' · 🏭 '.\App\Support\Warehouses\Coverage::name($to).' coverage · '.$n.' '.($n === 1 ? 'box' : 'boxes').' here belong to it (tap ✕ on the 🏭 filter to see every box)' : '');
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -52,7 +86,7 @@ class Routeinvoice extends Page implements HasTable
             ->groups(InvoicePickerTable::groups())
             ->searchable(InvoicePickerTable::searchable())
             ->columns(InvoicePickerTable::columns())
-            ->filters(InvoicePickerTable::filters(verifiedByDefault: true))
+            ->filters([...$this->coverageFilter(), ...InvoicePickerTable::filters(verifiedByDefault: true)])
             ->deferFilters(false)
             ->striped()
             ->emptyStateIcon(Heroicon::OutlinedInboxStack)
