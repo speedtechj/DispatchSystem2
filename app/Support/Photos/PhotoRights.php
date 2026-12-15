@@ -21,6 +21,11 @@ class PhotoRights
     public static function hub(?User $user): ?Logistichub
     {
         static $memo = [];
+        // Part 99b: in the Admin and Warehouse panels everyone works as the main hub,
+        // even when their account is linked to a partner hub. Partner hub rules are for the Company panel.
+        if (in_array(\Filament\Facades\Filament::getCurrentPanel()?->getId(), ['admin', 'warehouse'], true)) {
+            return null;
+        }
         $id = (int) $user?->logistichub_id;
         if (! $id) {
             return null;

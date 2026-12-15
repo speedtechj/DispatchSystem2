@@ -55,6 +55,7 @@ it('says Delivery is only for boxes on a delivery trip', function () {
 });
 
 it('gives a partner hub only its steps and its own boxes', function () {
+    Filament::setCurrentPanel(Filament::getPanel('company'));
     expect(array_keys(PhotoRights::steps($this->hubUser)))->toEqualCanonicalizing(PhotoRights::HUB_STEPS)
         ->and(array_keys(PhotoRights::steps($this->admin)))->toContain('unload', 'delivery');
 
@@ -79,9 +80,11 @@ it('lets a partner hub delete only what their hub uploaded', function () {
     $main = BoxPhoto::create(['invoice_id' => $this->box->id, 'invoice' => $this->box->invoice, 'step' => 'unload', 'path' => 'x/b.jpg',
         'user_id' => $this->admin->id, 'taken_at' => now()]);
 
+    Filament::setCurrentPanel(Filament::getPanel('company'));
     expect(PhotoRights::canDelete($this->hubUser, $mine))->toBeTrue()
-        ->and(PhotoRights::canDelete($this->hubUser, $main))->toBeFalse()
-        ->and(PhotoRights::canDelete($this->admin, $main))->toBeTrue();
+        ->and(PhotoRights::canDelete($this->hubUser, $main))->toBeFalse();
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    expect(PhotoRights::canDelete($this->admin, $main))->toBeTrue();
 
     Filament::setCurrentPanel(Filament::getPanel('company'));
     $this->actingAs($this->hubUser);

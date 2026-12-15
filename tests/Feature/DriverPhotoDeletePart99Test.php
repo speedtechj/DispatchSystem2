@@ -57,6 +57,7 @@ it('needs a reason', function () {
 });
 
 it('always keeps one proof of delivery', function () {
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
     $plan = DriverPhotos::plan(collect(($this->keys)([0, 1, 2, 3]))->map(fn ($k) => ['key' => $k, 'kind' => 'delivered']), $this->admin);
     expect($plan['driverCount'])->toBe(3)->and($plan['kept'])->toBe(1);
 
@@ -65,9 +66,14 @@ it('always keeps one proof of delivery', function () {
 });
 
 it('lets only the main hub super_admin delete the driver photos', function () {
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
     expect(DriverPhotos::canDelete($this->admin))->toBeTrue()
-        ->and(DriverPhotos::canDelete($this->hubUser->assignRole('super_admin')))->toBeFalse()
         ->and(DriverPhotos::canDelete(null))->toBeFalse();
+    // a super_admin linked to a partner hub: main hub in Admin, partner in Company (Part 99b)
+    $this->hubUser->assignRole('super_admin');
+    expect(DriverPhotos::canDelete($this->hubUser))->toBeTrue();
+    Filament::setCurrentPanel(Filament::getPanel('company'));
+    expect(DriverPhotos::canDelete($this->hubUser))->toBeFalse();
 
     $plan = DriverPhotos::plan(collect(($this->keys)([0]))->map(fn ($k) => ['key' => $k, 'kind' => 'delivered']), $this->hubUser);
     expect($plan['driverCount'])->toBe(0)->and($plan['skipped'])->toBe(1);
