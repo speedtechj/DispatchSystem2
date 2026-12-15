@@ -130,3 +130,26 @@ it('adds the missing names to their CMS and maps them with the ids from the answ
         ->and($r['added'])->toBe(1)->and($r['mapped'])->toBe(1)->and($r['error'])->toBeNull()
         ->and(ConnectorMapping::where('key', 'ds.load.1')->value('trackstatus_id'))->toBe(90);
 });
+
+/** Part 101d: a ⚠ row (they map something else) set to "Use standard" gets its new name added, then mapped. */
+it('adds the name of a row they mapped differently when you choose Use standard', function () {
+    $this->link->forceFill(['mode' => 'push'])->save();
+    \Illuminate\Support\Facades\Http::fake(function (\Illuminate\Http\Client\Request $r) {
+        $path = parse_url($r->url(), PHP_URL_PATH);
+        if ($path === '/api/v1/statuses' && $r->method() === 'POST') {
+            return \Illuminate\Support\Facades\Http::response(['statuses' => [['id' => 91, 'name' => 'Arrived at Philippine Warehouse', 'result' => 'added']]]);
+        }
+        if ($path === '/api/v1/statuses') {
+            return \Illuminate\Support\Facades\Http::response(['statuses' => []]);
+        }
+
+        return \Illuminate\Support\Facades\Http::response(['saved' => 1, 'retried' => 0]);
+    });
+    ConnectorMapping::create(['connector_link_id' => $this->link->id, 'key' => 'ds.unloaded', 'trackstatus_id' => 31, 'status_name' => 'Transfer to Region 2 Hub', 'skip' => false]);
+    StandardMap::save(['ds.unloaded' => 'Arrived at Philippine Warehouse']);
+    expect(StandardMap::plan($this->link->fresh())['different'][0]['new'])->toBeTrue();
+
+    $r = StandardMap::apply($this->link->fresh(), ['ds.unloaded'], true);
+    expect($r['added'])->toBe(1)->and($r['mapped'])->toBe(1)
+        ->and(ConnectorMapping::where('key', 'ds.unloaded')->value('trackstatus_id'))->toBe(91);
+});

@@ -107,7 +107,7 @@
                                     @foreach ($p['different'] as $d)
                                         @php($rk = $p['id'].'|'.$d['k'])
                                         <div class="flex flex-wrap items-center gap-2 rounded-xl bg-[#fff9e3] px-3 py-2 text-[13px] dark:bg-white/5" wire:key="sd-{{ $rk }}">
-                                            <span class="flex-1 min-w-[14rem]"><b>{{ $d['label'] }} · {{ $d['place'] }}</b><br><span class="text-slate-500">Now: <b class="text-[#0e2433] dark:text-white">{{ $d['now'] }}</b> → Standard: <b class="text-[#0e2433] dark:text-white">{{ $d['std'] }}</b></span></span>
+                                            <span class="flex-1 min-w-[14rem]"><b>{{ $d['label'] }} · {{ $d['place'] }}</b><br><span class="text-slate-500">Now: <b class="text-[#0e2433] dark:text-white">{{ $d['now'] }}</b> → Standard: <b class="text-[#0e2433] dark:text-white">{{ $d['std'] }}</b>@if ($d['new'] ?? false) <span class="text-[#2f6fb0]">(＋ will be added)</span>@endif</span></span>
                                             <button type="button" wire:click="$set('stdReplace.{{ $rk }}', true)" @class(['rounded-lg px-3 py-1.5 font-extrabold', 'bg-[#0e2433] text-white' => $stdReplace[$rk] ?? false, 'ring-1 ring-slate-300' => ! ($stdReplace[$rk] ?? false)])>Use standard</button>
                                             <button type="button" wire:click="$set('stdReplace.{{ $rk }}', false)" @class(['rounded-lg px-3 py-1.5 font-extrabold', 'bg-[#0e2433] text-white' => ! ($stdReplace[$rk] ?? false), 'ring-1 ring-slate-300' => $stdReplace[$rk] ?? false])>Keep theirs</button>
                                         </div>

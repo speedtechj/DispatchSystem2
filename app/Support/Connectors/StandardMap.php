@@ -156,7 +156,8 @@ class StandardMap
             if ($cur !== null && static::norm($cur) === static::norm($name)) {
                 $out['match'][] = $key;
             } elseif ($cur !== null || ($m && $m->skip)) {
-                $out['different'][] = ['key' => $key, 'now' => $m->skip ? '(not sent)' : (string) $cur, 'std' => $name];
+                $out['different'][] = ['key' => $key, 'now' => $m->skip ? '(not sent)' : (string) $cur, 'std' => $name,
+                    'new' => ! $theirs->has(static::norm($name))]; // Part 101d: Use standard will add this name
             } elseif ($theirs->has(static::norm($name))) {
                 $out['set'][] = $key;
             } else {
@@ -190,12 +191,18 @@ class StandardMap
         $added = 0;
         $error = null;
         $got = []; // Part 101c: the ids from their answer (like "＋ Add our standard statuses"), by lower-case name
-        if ($addMissing && $plan['add']) {
+        // Part 101d: also the names of the ⚠ rows you chose "Use standard" for, when their CMS does not have them yet
+        $theirsNow = static::theirs($link);
+        $hiddenNow = static::hidden();
+        $toAdd = collect($plan['add'])->merge(array_values(array_intersect($replace, array_column($plan['different'], 'key'))))
+            ->reject(fn ($k) => in_array($k, $hiddenNow, true) || ! isset($std[$k]) || $theirsNow->has(static::norm($std[$k])))
+            ->unique()->values()->all();
+        if ($addMissing && $toAdd) {
             if (! $link->isPush()) {
                 $error = 'Pull mode: missing names cannot be added from here; add them in their CMS.';
             } else {
                 // the connector takes the status code as key (no place), one row per name
-                $names = collect($plan['add'])->map(fn ($k) => ['name' => $std[$k], 'key' => explode('@', $k)[0]])->unique('name')->values()->all();
+                $names = collect($toAdd)->map(fn ($k) => ['name' => $std[$k], 'key' => explode('@', $k)[0]])->unique('name')->values()->all();
                 try {
                     $res = (new Client($link))->send('POST', '/api/v1/statuses', [
                         'statuses' => $names, 'by' => array_filter(['name' => $by?->full_name, 'role' => $by ? Recorder::role($by) : null]),
