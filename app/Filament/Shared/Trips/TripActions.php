@@ -34,14 +34,22 @@ class TripActions
     }
 
     /** Crew people that can be put on a trip (of this hub when the person works at a partner hub). */
+    /** Part 104: only the crew of the trip's own hub (Tarlac sees Tarlac), plus anyone already on the trip. */
     protected static function crewOptions(Deliverylog $trip): array
     {
-        $hub = Auth::user()?->logistichub_id;
+        $hub = $trip->logistichub_id ?: Auth::user()?->logistichub_id;
+        $on = TripFlow::crew($trip)->pluck('user_id')->filter()->all();
+        $ofHub = fn () => User::with('workposition')->where('is_active', true)
+            ->where(fn ($q) => $q->where(fn ($q) => $q->where('is_crew', true)->when($hub, fn ($q) => $q->where('logistichub_id', $hub)))
+                ->orWhereIn('id', $on ?: [0]))
+            ->orderBy('first_name')->get();
+        $people = $ofHub();
+        if ($hub && $people->whereNotIn('id', $on)->isEmpty()) {
+            $hub = null; // no crew set up for this hub yet: show everyone, as before
+            $people = $ofHub();
+        }
 
-        return User::with('workposition')->where('is_crew', true)->where('is_active', true)
-            ->when(\Filament\Facades\Filament::getCurrentPanel()?->getId() === 'company' && $hub, fn ($q) => $q->where('logistichub_id', $hub))
-            ->orderBy('first_name')->get()
-            ->mapWithKeys(fn (User $u) => [$u->id => $u->full_name.($u->workposition ? ' · '.$u->workposition->position_description : '')])->all();
+        return $people->mapWithKeys(fn (User $u) => [$u->id => $u->full_name.($u->workposition ? ' · '.$u->workposition->position_description : '')])->all();
     }
 
     public static function crew(): Action

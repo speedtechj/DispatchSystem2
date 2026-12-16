@@ -190,3 +190,21 @@ it('counts people on an inactive truck as without a truck', function () {
     Livewire::test(\App\Filament\Pages\CrewBoard::class)->assertSeeInOrder(['Crew without a truck', $this->driver->full_name])
         ->assertDontSee($this->trip->truck->plate_no);
 });
+
+/** Part 104: the crew list of a trip shows only its own hub (plus who is already on it). */
+it('lists only the crew of the trip hub in Crew on this trip', function () {
+    $other = \App\Models\Logistichub::where('id', '!=', $this->trip->logistichub_id)->value('id');
+    if (! $other) {
+        $hub = \App\Models\Logistichub::findOrFail($this->trip->logistichub_id)->replicate();
+        $hub->save();
+        $other = $hub->id;
+    }
+    $this->sub->update(['is_crew' => true, 'is_active' => true, 'logistichub_id' => $this->trip->logistichub_id]);
+    $far = $this->driver->replicate()->fill(['email' => 'far@example.com', 'first_name' => 'Faraway', 'is_crew' => true, 'is_active' => true, 'logistichub_id' => $other]);
+    $far->save();
+    $options = (fn ($t) => static::crewOptions($t))->call(new \App\Filament\Shared\Trips\TripActions, $this->trip);
+    expect($options)->toHaveKey($this->sub->id)->not->toHaveKey($far->id);
+    foreach (TripFlow::crew($this->trip)->pluck('user_id') as $id) {
+        expect($options)->toHaveKey($id);
+    }
+});
