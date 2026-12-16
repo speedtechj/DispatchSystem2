@@ -163,13 +163,18 @@ class BoxSets
             if ($set->count() < 2) {
                 continue;
             }
-            $missing = $set->reject(fn ($b) => in_array($b->id, $loadedIds, true));
-            if ($missing->isEmpty() || $set->count() === $missing->count()) {
+            $all = $set->reject(fn ($b) => in_array($b->id, $loadedIds, true));
+            if ($all->isEmpty() || $set->count() === $all->count()) {
                 continue; // complete, or none of it loaded yet
             }
+            // Part 103 (board 139): only a box of the same batch (container) as the boxes on this trip is left behind;
+            // a box of another batch goes with its own batch: shown as info, it never stops the trip
+            $batches = $set->filter(fn ($b) => in_array($b->id, $loadedIds, true))->pluck('container_id')->filter()->unique()->all();
+            [$missing, $other] = $all->partition(fn ($b) => in_array($b->id, $onTrip, true) || ! $b->container_id || $batches === [] || in_array($b->container_id, $batches, true));
             $first = $set->first();
             $out[] = [
-                'key' => $key, 'name' => Str::title((string) $first->receiver_name), 'have' => $set->count() - $missing->count(), 'of' => $set->count(),
+                'key' => $key, 'name' => Str::title((string) $first->receiver_name), 'have' => $set->count() - $all->count(), 'of' => $set->count(),
+                'other' => $other->map(fn ($b) => ['id' => $b->id, 'invoice' => $b->invoice, 'container' => $b->container?->container_no])->values()->all(),
                 'missing' => $missing->map(fn ($b) => ['id' => $b->id, 'invoice' => $b->invoice,
                     'where' => in_array($b->id, $onTrip, true) ? 'on this trip, not loaded'.($b->whSection ? ' · section '.$b->whSection->code : '')
                         : (! $b->is_verified ? 'not unloaded yet'.($b->container ? ' · container '.$b->container->container_no : '') : ($b->whSection ? 'section '.$b->whSection->code : 'in the warehouse')),

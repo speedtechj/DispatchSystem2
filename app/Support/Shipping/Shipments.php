@@ -484,6 +484,17 @@ class Shipments
         \App\Support\Boxes\BoxEvents::many(Tripinvoice::whereIn('deliverylog_id', static::tripIds($s))->pluck('invoice_id'), 'sea',
             static::label($s, $to).' · '.$s->code, ['user' => $by ?? Auth::user(), 'ref_type' => 'sea', 'ref_id' => $s->id,
                 'detail' => match ($to) { 'sealed' => $s->seal_no ? 'Seal '.$s->seal_no : null, 'sailed' => trim(($s->vessel ?? '').($s->eta ? ' · ETA '.$s->eta->format('M j') : ''), ' ·') ?: null, default => null }]);
+        // Part 103 (board 139): the boxes of another batch get a note: they go with their own batch
+        if ($to === 'sealed') {
+            foreach (Deliverylog::whereIn('id', static::tripIds($s))->get() as $t) {
+                foreach (\App\Support\Boxes\BoxSets::openOnTrip($t) as $o) {
+                    foreach ($o['other'] ?? [] as $b) {
+                        \App\Support\Boxes\BoxEvents::log((int) $b['id'], 'sea', 'Other batch: not on trip '.$t->trip_number, ['user' => $by ?? Auth::user(),
+                            'ref_type' => 'sea', 'ref_id' => $s->id, 'detail' => 'The rest of '.$o['name'].'’s boxes left on '.$s->code.'; this one goes with its own batch.']);
+                    }
+                }
+            }
+        }
 
         return true;
     }

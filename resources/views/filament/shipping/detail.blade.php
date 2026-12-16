@@ -216,11 +216,43 @@
             @if ($counts['missingHub']->isNotEmpty())
                 <p class="ds-sp__warn">Not scanned in at the hub yet: {{ $counts['missingHub']->take(10)->join(', ') }}{{ $counts['missingHub']->count() > 10 ? '…' : '' }}</p>
             @endif
-            @if ($openSets)
-                <div class="ds-sp__sets">
-                    <b>Customers with boxes left behind</b>
-                    @foreach ($openSets as $o)
-                        <span>{{ $o['name'] }} · {{ $o['have'] }} of {{ $o['of'] }} · @foreach ($o['missing'] as $m){{ $m['invoice'] }} ({{ $m['reason'] ? \App\Models\Boxes\SetSplit::REASONS[$m['reason']] ?? $m['reason'] : 'no reason yet' }}) @endforeach</span>
+            @php($sameSets = collect($openSets)->filter(fn ($o) => count($o['missing']))->values())
+            @php($otherSets = collect($openSets)->filter(fn ($o) => count($o['other'] ?? []))->values())
+            @if ($sameSets->isNotEmpty())
+                {{-- Part 103 (board 139): same batch: a reason is needed before Loaded & sealed --}}
+                <div class="ds-sp__sets" style="background: #fff4c6; color: #0e2433">
+                    <b>⚠ Left behind · same batch · {{ $sameSets->count() }} {{ $sameSets->count() === 1 ? 'customer' : 'customers' }}</b>
+                    @foreach ($sameSets as $o)
+                        <span wire:key="ss-{{ $o['key'] }}" style="display: flex; flex-direction: column; gap: .35rem; padding: .5rem .6rem; border-radius: .7rem; background: #fff">
+                            <span><b>{{ $o['name'] }}</b> · {{ $o['have'] }} of {{ $o['of'] }}</span>
+                            @foreach ($o['missing'] as $m)
+                                <span style="display: flex; flex-wrap: wrap; gap: .35rem; align-items: center"><b>{{ $m['invoice'] }}</b> <small style="color: #5b6b78">({{ $m['where'] }})</small>
+                                    @if ($canPress && ! $hubSide)
+                                        @foreach (\App\Models\Boxes\SetSplit::REASONS as $rk => $rl)
+                                            <button type="button" wire:click="splitReason({{ $m['id'] }}, '{{ $rk }}')" @class(['rounded-lg px-2 py-0.5 text-[12px] font-bold', 'bg-[#0e2433] text-white' => $m['reason'] === $rk, 'ring-1 ring-slate-300' => $m['reason'] !== $rk])>{{ $rl }}</button>
+                                        @endforeach
+                                    @else
+                                        <small>{{ $m['reason'] ? \App\Models\Boxes\SetSplit::REASONS[$m['reason']] ?? $m['reason'] : 'no reason yet' }}</small>
+                                    @endif
+                                </span>
+                            @endforeach
+                        </span>
+                    @endforeach
+                    @if ($canPress && ! $hubSide)
+                        <span style="display: flex; flex-wrap: wrap; gap: .35rem; align-items: center"><b>Same reason for all:</b>
+                            @foreach (\App\Models\Boxes\SetSplit::REASONS as $rk => $rl)
+                                <button type="button" wire:click="sameReason('{{ $rk }}')" wire:confirm="Use “{{ $rl }}” for every box left behind with no reason?" class="rounded-lg px-2 py-0.5 text-[12px] font-bold ring-1 ring-slate-300">{{ $rl }}</button>
+                            @endforeach
+                        </span>
+                    @endif
+                </div>
+            @endif
+            @if ($otherSets->isNotEmpty())
+                {{-- Part 103 (board 139): another batch: info only, never stops the trip --}}
+                <div class="ds-sp__sets" style="background: #f1f4f7">
+                    <b>ℹ Other batch · not on this trip · {{ $otherSets->count() }} {{ $otherSets->count() === 1 ? 'customer' : 'customers' }} <small style="font-weight: 400; color: #5b6b78">· does not stop Loaded &amp; sealed</small></b>
+                    @foreach ($otherSets as $o)
+                        <span wire:key="os-{{ $o['key'] }}"><b>{{ $o['name'] }}</b> · {{ collect($o['other'])->pluck('invoice')->implode(', ') }} · <span style="color: #1d6fb8">other batch{{ collect($o['other'])->pluck('container')->filter()->unique()->isNotEmpty() ? ' · container '.collect($o['other'])->pluck('container')->filter()->unique()->implode(', ') : '' }}</span></span>
                     @endforeach
                 </div>
             @endif

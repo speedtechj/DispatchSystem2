@@ -179,6 +179,51 @@ abstract class SeaShipmentPage extends Page
         }
     }
 
+    /** Part 103 (board 139): why a box of the same batch stays behind, from the sea shipment page (office). */
+    public function splitReason(int $invoiceId, string $reason): void
+    {
+        abort_if(static::$hubSide, 403);
+        $n = $this->saveSplits($reason, [$invoiceId]);
+        if (! $n) {
+            Notification::make()->title('That box is not left behind any more')->warning()->send();
+        }
+    }
+
+    /** Part 103: one reason for every box of the same batch left behind with no reason. */
+    public function sameReason(string $reason): void
+    {
+        abort_if(static::$hubSide, 403);
+        $n = $this->saveSplits($reason, null);
+        Notification::make()->title($n ? $n.' '.($n === 1 ? 'box' : 'boxes').': '.(\App\Models\Boxes\SetSplit::REASONS[$reason] ?? $reason) : 'Nothing without a reason')->success()->send();
+    }
+
+    /** @param  list<int>|null  $only  null = every box left behind with no reason */
+    protected function saveSplits(string $reason, ?array $only): int
+    {
+        $s = $this->shipment();
+        if (! $s || ! array_key_exists($reason, \App\Models\Boxes\SetSplit::REASONS)) {
+            return 0;
+        }
+        $n = 0;
+        foreach (\App\Models\Deliverylog::whereIn('id', Shipments::tripIds($s))->get() as $trip) {
+            foreach (\App\Support\Boxes\BoxSets::openOnTrip($trip) as $o) {
+                foreach ($o['missing'] as $m) {
+                    if ($only !== null ? ! in_array((int) $m['id'], $only, true) : $m['reason'] !== null) {
+                        continue;
+                    }
+                    $split = \App\Models\Boxes\SetSplit::updateOrCreate(['invoice_id' => $m['id'], 'deliverylog_id' => $trip->id],
+                        ['reason' => $reason, 'user_id' => Auth::id(), 'set_key' => $o['key']]);
+                    if ($split->wasRecentlyCreated) {
+                        rescue(fn () => \App\Support\Boxes\BoxSets::textRestFollows($split, $trip), null, false);
+                    }
+                    $n++;
+                }
+            }
+        }
+
+        return $n;
+    }
+
     /** Part 100 (board 136): Mark as left, from the sea shipment page (office). */
     public function markLeftAction(): \Filament\Actions\Action
     {

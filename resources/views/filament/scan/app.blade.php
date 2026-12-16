@@ -759,11 +759,13 @@
                     <button type="button" class="ds-sa__secondary" wire:click="closeCount" wire:confirm="Close the count{{ isset($countResult['title']) ? '' : ' of section '.$countResult['code'] }}?">Close the count</button>
                 </div>
             @endif
-            @if (count($openSets))
+            @php($sameSets = collect($openSets)->filter(fn ($o) => count($o['missing']))->values())
+            @php($otherSets = collect($openSets)->filter(fn ($o) => count($o['other'] ?? []))->values())
+            @if ($sameSets->isNotEmpty())
                 @if ($noReason)<p class="ds-sx__stop">⛔ Not ready to leave: {{ $noReason }} {{ $noReason === 1 ? 'customer has' : 'customers have' }} boxes left behind with no reason.</p>@endif
                 <div class="ds-sx__open">
-                    <strong>{{ count($openSets) }} {{ count($openSets) === 1 ? 'customer is' : 'customers are' }} missing boxes</strong>
-                    @foreach ($openSets as $os)
+                    <strong>{{ $sameSets->count() }} {{ $sameSets->count() === 1 ? 'customer is' : 'customers are' }} missing boxes</strong>
+                    @foreach ($sameSets as $os)
                         <div class="ds-sx__openrow" wire:key="os-{{ $os['key'] }}">
                             <span><b>{{ $os['name'] }}</b> · {{ $os['have'] }} of {{ $os['of'] }} on the truck</span>
                             @foreach ($os['missing'] as $mb)
@@ -776,6 +778,10 @@
                     <small>Find the boxes, or pick why each one stays behind. The office sees it on the trip.</small>
                 </div>
             @endif
+            {{-- Part 103 (board 139): another batch: info only, no reason needed --}}
+            @foreach ($otherSets as $os)
+                <p wire:key="oth-{{ $os['key'] }}" style="margin: .4rem 0 0; padding: .6rem .8rem; border-radius: .9rem; background: rgb(29 111 184 / .18); font-size: .9rem">ℹ <b>{{ $os['name'] }}</b>: {{ collect($os['other'])->pluck('invoice')->implode(', ') }} · other batch{{ collect($os['other'])->pluck('container')->filter()->unique()->isNotEmpty() ? ' ('.collect($os['other'])->pluck('container')->filter()->unique()->implode(', ').')' : '' }}. No reason needed.</p>
+            @endforeach
             <button type="button" class="ds-sa__primary" wire:click="pick({{ $choice }})">Keep scanning</button>
             <button type="button" class="ds-sa__secondary" wire:click="home">Back to start</button>
         </section>
