@@ -200,7 +200,7 @@ class ListWhdeliverylogs extends ListRecords
     {
         if ($t = $this->trip($id)) {
             Whdeliverylog::whereKey($t->id)->first()?->update(['is_lock' => ! $t->is_lock]);
-            Notification::make()->title($t->is_lock ? 'Trip unlocked' : 'Trip locked')->success()->send();
+            Notification::make()->title(($t->is_lock ? 'Trip '.$t->trip_number.' unlocked' : 'Trip '.$t->trip_number.' locked'))->success()->send();
         }
     }
 
@@ -210,6 +210,64 @@ class ListWhdeliverylogs extends ListRecords
             Whdeliverylog::whereKey($t->id)->first()?->update(['is_active' => true]);
             Notification::make()->title('Trip open again')->success()->send();
         }
+    }
+
+    /**
+     * Part 103e: the panel covers the page, so a modal opened over it could not be closed (it hung).
+     * Close the panel first, open the modal, and open the panel again after the modal.
+     */
+    public ?int $backTo = null;
+
+    public function ask(string $action, int $trip): void
+    {
+        if (! in_array($action, ['lockTrip', 'closeTrip', 'reopenTrip'], true) || ! $this->trip($trip)) {
+            return;
+        }
+        $this->backTo = $trip;
+        $this->open = null;
+        $this->mountAction($action, ['trip' => $trip]);
+    }
+
+    /** After the modal (done or cancelled), the panel of that trip comes back. */
+    protected function afterActionCalled(Action $action): void
+    {
+        $this->panelBack();
+    }
+
+    #[\Filament\Support\Components\Attributes\Exposed]
+    public function unmountAction(bool | string | null $cancelParentActions = null): void
+    {
+        parent::unmountAction($cancelParentActions);
+        $this->panelBack();
+    }
+
+    protected function panelBack(): void
+    {
+        if ($this->backTo && ! count($this->mountedActions ?? [])) {
+            [$this->open, $this->backTo] = [$this->backTo, null];
+        }
+    }
+
+    /** Part 103d: Lock / Unlock with a Filament modal (no wire:confirm, which did not open from the panel). */
+    public function lockTripAction(): Action
+    {
+        return Action::make('lockTrip')
+            ->requiresConfirmation()
+            ->modalHeading(fn (array $arguments) => ($this->trip((int) ($arguments['trip'] ?? 0))?->is_lock ? 'Unlock' : 'Lock').' trip '.$this->trip((int) ($arguments['trip'] ?? 0))?->trip_number.'?')
+            ->modalDescription(fn (array $arguments) => $this->trip((int) ($arguments['trip'] ?? 0))?->is_lock
+                ? 'Boxes can be added or removed again.' : 'No more boxes can be added or removed.')
+            ->modalSubmitActionLabel(fn (array $arguments) => $this->trip((int) ($arguments['trip'] ?? 0))?->is_lock ? 'Yes, unlock' : 'Yes, lock')
+            ->action(fn (array $arguments) => $this->toggleLock((int) ($arguments['trip'] ?? 0)));
+    }
+
+    /** Part 103d: Open the trip again, with a Filament modal. */
+    public function reopenTripAction(): Action
+    {
+        return Action::make('reopenTrip')
+            ->requiresConfirmation()
+            ->modalHeading(fn (array $arguments) => 'Open trip '.$this->trip((int) ($arguments['trip'] ?? 0))?->trip_number.' again?')
+            ->modalSubmitActionLabel('Yes, open it')
+            ->action(fn (array $arguments) => $this->reopenTrip((int) ($arguments['trip'] ?? 0)));
     }
 
     /** 🖨 Print: box receipts in parts, or the transfer list (board 132c). */

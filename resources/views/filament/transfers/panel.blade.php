@@ -67,12 +67,12 @@
             <a href="{{ $editUrl }}" style="{{ $btn }}; background: #0e2433; color: #fff; box-shadow: none">✎ Edit</a>
             <a href="{{ route('transfer.print', $trip->id) }}" target="_blank" rel="noopener" style="{{ $btn }}">🖨 Print</a>
             @if ($tel = \App\Support\Transfers\Transfers::tel($driver))<a href="{{ $tel }}" style="{{ $btn }}">📞 {{ \Illuminate\Support\Str::before(\App\Support\People\People::name($driver), ' ') }}</a>@else<span style="{{ $btn }}; opacity: .45">📞 —</span>@endif
-            <button type="button" wire:click="toggleLock({{ $trip->id }})" wire:confirm="{{ $trip->is_lock ? 'Unlock' : 'Lock' }} trip {{ $trip->trip_number }}?" style="{{ $btn }}">{{ $trip->is_lock ? '🔓 Unlock…' : '🔒 Lock…' }}</button>
+            <button type="button" wire:click="ask('lockTrip', {{ $trip->id }})" style="{{ $btn }}">{{ $trip->is_lock ? '🔓 Unlock…' : '🔒 Lock…' }}</button>
         </div>
         @if ($trip->is_active)
-            <button type="button" wire:click="mountAction('closeTrip', { trip: {{ $trip->id }} })" style="{{ $btn }}; color: #c0392b">Close the trip…</button>
+            <button type="button" wire:click="ask('closeTrip', {{ $trip->id }})" style="{{ $btn }}; color: #c0392b">Close the trip…</button>
         @else
-            <button type="button" wire:click="reopenTrip({{ $trip->id }})" wire:confirm="Open trip {{ $trip->trip_number }} again?" style="{{ $btn }}">Open the trip again</button>
+            <button type="button" wire:click="ask('reopenTrip', {{ $trip->id }})" style="{{ $btn }}">Open the trip again</button>
         @endif
         <small style="color: #5b6b78">Lock and Close ask first.</small>
     </aside>

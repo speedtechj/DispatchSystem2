@@ -122,3 +122,30 @@ it('shows a new trip with no boxes in All open and Loading', function () {
         ->and($ids('done'))->not->toContain($new->id)
         ->and(Transfers::stage(Transfers::find($new->id)))->toBe('empty');
 });
+
+/** Part 103d: Lock, Unlock, Close and Open again from the panel open their modals and work. */
+it('locks, closes and opens the trip again from the panel', function () {
+    $id = $this->trip->id;
+    Livewire::test(ListWhdeliverylogs::class)
+        ->call('openTrip', $id)
+        ->call('ask', 'lockTrip', $id)->assertSet('open', null)->assertActionMounted('lockTrip') // Part 103e: panel closed under the modal
+        ->callMountedAction()->assertSet('open', $id); // and back after
+    expect((bool) $this->trip->fresh()->is_lock)->toBeTrue();
+
+    Livewire::test(ListWhdeliverylogs::class)
+        ->call('openTrip', $id)->call('ask', 'closeTrip', $id)
+        ->call('unmountAction')->assertSet('open', $id); // cancelled: the panel comes back
+    expect((bool) $this->trip->fresh()->is_active)->toBeTrue();
+
+    Livewire::test(ListWhdeliverylogs::class)
+        ->callAction('lockTrip', arguments: ['trip' => $id]);
+    expect((bool) $this->trip->fresh()->is_lock)->toBeFalse();
+
+    Livewire::test(ListWhdeliverylogs::class)
+        ->callAction('closeTrip', data: ['why' => 'Done by hand'], arguments: ['trip' => $id])->assertHasNoActionErrors();
+    expect((bool) $this->trip->fresh()->is_active)->toBeFalse();
+
+    Livewire::test(ListWhdeliverylogs::class)
+        ->callAction('reopenTrip', arguments: ['trip' => $id]);
+    expect((bool) $this->trip->fresh()->is_active)->toBeTrue();
+});
