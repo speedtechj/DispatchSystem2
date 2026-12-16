@@ -79,7 +79,7 @@ it('prints in parts by place, a place kept together', function () {
 
     // Part 97e: the Print page in its own tab
     $this->get(route('transfer.print', ['trip' => $this->trip->id, 'order' => 'place']))->assertOk()
-        ->assertSee('Print next part (Part 1 of')->assertSee('Transfer list')->assertSee('Only not received');
+        ->assertSee('Part 1')->assertSee('Print again')->assertSee('Transfer list')->assertSee('Only not received'); // Part 1 was printed above
 
     $html = view('filament.transfers.print-window', TransferPrint::windowData(Transfers::find($this->trip->id)))->render();
     expect($html)->toContain('per print')->toContain('By place');
@@ -110,4 +110,15 @@ it('shows the trip on top of the edit page, the form folded, and Boxes on this t
     Livewire::test(WhtripinvoicesRelationManager::class, ['ownerRecord' => $this->trip, 'pageClass' => EditWhdeliverylog::class])
         ->assertSee('Boxes on this trip')->assertSee('Missing')->assertSee('Print in parts')
         ->set('activeTab', 'missing')->assertCanSeeTableRecords([$this->rows[1], $this->rows[2]])->assertCanNotSeeTableRecords([$this->rows[0]]);
+});
+
+/** Part 103b: a new transfer trip with no boxes yet shows in All open and Loading (it showed only in the old table). */
+it('shows a new trip with no boxes in All open and Loading', function () {
+    $new = $this->trip->replicate();
+    $new->forceFill(['trip_number' => 'T103B', 'is_active' => true, 'user_whid' => $this->user->warehouse_id])->save();
+    $ids = fn (string $tab) => Transfers::listFor($this->user->warehouse_id, $tab)->pluck('id')->all();
+    expect($ids('open'))->toContain($new->id)
+        ->and($ids('loading'))->toContain($new->id)
+        ->and($ids('done'))->not->toContain($new->id)
+        ->and(Transfers::stage(Transfers::find($new->id)))->toBe('empty');
 });

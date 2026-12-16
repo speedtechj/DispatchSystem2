@@ -31,6 +31,14 @@ class Whdeliverylog extends Model
             }
         });
 
+        // Part 103b: a new or changed trip shows at once in the Warehouse transfers list (its numbers are cached 60s)
+        static::saved(function (Whdeliverylog $trip): void {
+            foreach (array_filter([$trip->user_whid, $trip->getOriginal('user_whid')]) as $wh) {
+                \Illuminate\Support\Facades\Cache::forget('transfers.sum.'.$wh);
+                \Illuminate\Support\Facades\Cache::forget('transfers.tabs.'.$wh);
+            }
+        });
+
         static::creating(function (Whdeliverylog $trip): void {
             if (filled($trip->trip_number)) {
                 return;

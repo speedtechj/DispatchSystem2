@@ -61,8 +61,10 @@ class Transfers
         $open = fn (Builder $b) => $b->where('whdeliverylogs.is_active', true)->whereRaw("$total > 0");
 
         return match ($stage) {
-            'open' => $q->where('whdeliverylogs.is_active', true)->whereRaw("$done < $total"),
-            'loading' => $q->where($open)->whereRaw("$loaded < $total")->whereRaw("$done = 0"),
+            // Part 103b: a new trip with no boxes yet is open and loading (it was hidden: 0 < 0 is false)
+            'open' => $q->where('whdeliverylogs.is_active', true)->where(fn ($w) => $w->whereRaw("$total = 0")->orWhereRaw("$done < $total")),
+            'loading' => $q->where('whdeliverylogs.is_active', true)->where(fn ($w) => $w->whereRaw("$total = 0")
+                ->orWhere(fn ($x) => $x->whereRaw("$total > 0")->whereRaw("$loaded < $total")->whereRaw("$done = 0"))),
             'road' => $q->where($open)->whereRaw("$loaded = $total")->whereRaw("$done = 0"),
             'receiving' => $q->where($open)->whereRaw("$done > 0")->whereRaw("$done < $total"),
             'done' => $q->whereRaw("$total > 0")->whereRaw("$done = $total"),
