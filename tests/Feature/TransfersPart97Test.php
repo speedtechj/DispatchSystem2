@@ -149,3 +149,14 @@ it('locks, closes and opens the trip again from the panel', function () {
         ->callAction('reopenTrip', arguments: ['trip' => $id]);
     expect((bool) $this->trip->fresh()->is_active)->toBeTrue();
 });
+
+/** Part 103f: the panel asks inside itself (no modal) and closes with why. */
+it('closes the trip from the panel question, why required', function () {
+    $id = $this->trip->id;
+    Livewire::test(ListWhdeliverylogs::class)->call('openTrip', $id)
+        ->assertSee('Close trip '.$this->trip->trip_number.'?')->assertSee('Yes, lock')
+        ->call('closeTripWhy', $id, '  ');
+    expect((bool) $this->trip->fresh()->is_active)->toBeTrue();
+    Livewire::test(ListWhdeliverylogs::class)->call('closeTripWhy', $id, 'Done by hand')->call('toggleLock', $id);
+    expect((bool) $this->trip->fresh()->is_active)->toBeFalse()->and((bool) $this->trip->fresh()->is_lock)->toBeTrue();
+});

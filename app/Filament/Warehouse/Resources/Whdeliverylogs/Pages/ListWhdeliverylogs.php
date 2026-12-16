@@ -248,6 +248,22 @@ class ListWhdeliverylogs extends ListRecords
         }
     }
 
+    /** Part 103f: Close the trip from the question inside the panel (why is required). */
+    public function closeTripWhy(int $id, string $why): void
+    {
+        $why = trim($why);
+        if ($why === '') {
+            Notification::make()->title('Say why first')->warning()->send();
+
+            return;
+        }
+        if ($t = $this->trip($id)) {
+            Whdeliverylog::whereKey($t->id)->first()?->update(['is_active' => false]);
+            Log::info('Transfer trip closed', ['trip' => $t->trip_number, 'by' => Auth::id(), 'why' => $why]);
+            Notification::make()->title('Trip '.$t->trip_number.' closed')->success()->send();
+        }
+    }
+
     /** Part 103d: Lock / Unlock with a Filament modal (no wire:confirm, which did not open from the panel). */
     public function lockTripAction(): Action
     {
