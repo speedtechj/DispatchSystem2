@@ -189,7 +189,8 @@ class Sorter
         $code = Str::upper(trim($code));
         $out = fn (string $kind, string $big, string $sub, array $more = []) => static::record($u, $code, $kind, $more + ['big' => $big, 'sub' => $sub]) + ['kind' => $kind, 'code' => $code, 'big' => $big, 'sub' => $sub,
             'combo' => $more['combo'] ?? null, 'btn' => $more['btn'] ?? 'OK, scan next', 'dock' => $more['dock'] ?? null, 'color' => $more['color'] ?? null, 'trip' => $more['trip'] ?? null, 'set' => $more['set'] ?? null, 'rname' => $more['rname'] ?? null,
-            'invoice' => $more['invoice'] ?? null, 'wh' => $more['wh'] ?? null]; // Part 105: the box, for its photo
+            'invoice' => $more['invoice'] ?? null, 'wh' => $more['wh'] ?? null, // Part 105: the box, for its photo
+            'over' => $more['over'] ?? null]; // Part 113: over the truck space (a warning, not a stop)
         if ($code === '') {
             return $out('unknown', 'Box not found', 'Scan the box sticker or type its number.', ['btn' => 'OK']);
         }
@@ -251,20 +252,16 @@ class Sorter
             return $out('wrong_route', 'Not for these trips', $where.' is on route '.($route?->name ?? '?').'. The open trips are '.$open.'. Put it back: '.$back.'.', $more + ['route' => $rid, 'btn' => 'OK, I\'ll put it back']);
         }
         $size = BoxSizes::spaceOf($box->boxtype);
-        $trip = $mine->first(fn ($t) => static::spaceOn($t) + $size <= static::cap($t));
-        if (! $trip) {
-            $t = $mine->first();
-
-            return $out('full', '⚠ Truck full: '.($route?->name ?? 'route'), static::spaceOn($t).' / '.static::cap($t).' space on '.($t->truck?->plate_no ?? 'the truck').'. Put it aside for the next '.($route?->name ?? '').' trip, or ask the office for one more trip.',
-                $more + ['route' => $rid, 'trip' => (int) $t->id, 'btn' => 'OK, I\'ll put it aside']);
-        }
+        // Part 113 (board 145): no stop when the trucks are full: the box goes on the trip with the most room, with a warning
+        [$trip, $over] = static::pickTrip($mine, $size);
         if ($trip->is_lock) {
             return $out('locked', 'Trip locked', 'Trip '.$trip->trip_number.' is locked. Ask the office.', $more + ['btn' => 'OK']);
         }
         app(TripAssignment::class)->addToDeliveryTrip($trip, [$box]);
+        $over && static::tellOver($trip, $u, $route?->name ?? $trip->trip_number);
 
         return $out('ok', '➜ '.($route?->name ?? $trip->trip_number), $tag.'. On trip '.$trip->trip_number.($trip->truck ? ' · truck '.$trip->truck->plate_no : '').'. Take it to the truck.',
-            $more + ['route' => $rid, 'trip' => (int) $trip->id, 'dock' => null, 'color' => $route?->color, 'combo' => static::comboText($box, $trip), 'set' => static::setInfo($box, $trip), 'rname' => $route?->name]);
+            $more + ['over' => $over ? ['space' => static::spaceOn($trip), 'cap' => static::cap($trip)] : null, 'route' => $rid, 'trip' => (int) $trip->id, 'dock' => null, 'color' => $route?->color, 'combo' => static::comboText($box, $trip), 'set' => static::setInfo($box, $trip), 'rname' => $route?->name]);
     }
 
     /**
@@ -294,23 +291,48 @@ class Sorter
             return $out('wrong_route', 'Not for these trips', $where.' goes to '.$name.'. The open trips are '.$open.'. Put it back: '.$back.'.', $more + ['btn' => 'OK, I\'ll put it back']);
         }
         $size = BoxSizes::spaceOf($box->boxtype);
-        $trip = $mine->first(fn ($t) => static::spaceOn($t) + $size <= static::cap($t));
-        if (! $trip) {
-            $t = $mine->first();
-
-            return $out('full', '⚠ Truck full: '.$name, static::spaceOn($t).' / '.static::cap($t).' space on '.($t->truck?->plate_no ?? 'the truck').'. Put it aside for the next trip, or ask the office for one more trip.',
-                $more + [$kind === 'wh' ? 'wh' : 'trip' => (int) $t->id, 'btn' => 'OK, I\'ll put it aside']);
-        }
+        [$trip, $over] = static::pickTrip($mine, $size); // Part 113: no stop when full
         if ($kind === 'wh') {
             app(TripAssignment::class)->addToWarehouseTrip($trip, [$box]);
         } else {
             app(TripAssignment::class)->addToDeliveryTrip($trip, [$box]);
         }
         $info = static::info($trip);
+        $over && static::tellOver($trip, $u, $name);
 
         return $out('ok', '➜ '.$name, $tag.'. On trip '.$trip->trip_number.($trip->truck ? ' · truck '.$trip->truck->plate_no : '').'. Take it to the truck.',
-            $more + [$kind === 'wh' ? 'wh' : 'trip' => (int) $trip->id, 'dock' => null, 'color' => $info['color'], 'rname' => $name,
+            $more + ['over' => $over ? ['space' => static::spaceOn($trip), 'cap' => static::cap($trip)] : null, $kind === 'wh' ? 'wh' : 'trip' => (int) $trip->id, 'dock' => null, 'color' => $info['color'], 'rname' => $name,
                 'combo' => $kind === 'wh' ? null : static::comboText($box, $trip), 'set' => $kind === 'wh' ? null : static::setInfo($box, $trip)]);
+    }
+
+    /**
+     * Part 113: the first trip with room; when none has room, the one with the most room (over the space).
+     * @return array{0: Deliverylog|Whdeliverylog, 1: bool}
+     */
+    protected static function pickTrip($mine, float $size): array
+    {
+        $fit = $mine->first(fn ($t) => static::spaceOn($t) + $size <= static::cap($t));
+        if ($fit) {
+            return [$fit, false];
+        }
+
+        return [$mine->sortBy(fn ($t) => static::spaceOn($t) / max(1, static::cap($t)))->first(), true];
+    }
+
+    /** Part 113: the office bell, once a trip, when a box goes over the truck space. */
+    protected static function tellOver(Deliverylog|Whdeliverylog $trip, User $u, string $name): void
+    {
+        if (! \Illuminate\Support\Facades\Cache::add('sort-over:'.($trip instanceof Whdeliverylog ? 'w' : 'd').$trip->id, 1, now()->addDays(14))) {
+            return;
+        }
+        try {
+            $office = User::where('is_admin', true)->get()->merge(User::role('super_admin')->get())->unique('id');
+            \Filament\Notifications\Notification::make()->title('Over the truck space · trip '.$trip->trip_number)
+                ->body($name.': '.\App\Support\BoxSizes::fmt(static::spaceOn($trip)).' / '.static::cap($trip).' on '.($trip->truck?->plate_no ?? 'the truck').' (sorted by '.$u->first_name.'). Check it fits, or move boxes to another trip.')
+                ->warning()->sendToDatabase($office);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     /** Part 68: where else the box goes ("Hub · Baguio Hub"), for a box that is not for the kind being sorted. */

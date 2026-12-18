@@ -89,7 +89,8 @@
             </header>
             <div class="ds-so__chips">
                 @foreach ($mine as $i => $t)
-                    <span><i style="background: {{ $t['color'] }}"></i><b>{{ $t['name'] }}</b><small>{{ \App\Support\BoxSizes::fmt($t['space']) }}/{{ $t['cap'] }}</small><em><u style="width: {{ $pct($t['space'], $t['cap']) }}%; background: {{ $t['color'] }}"></u></em></span>
+                    @php($isOver = $t['cap'] && $t['space'] > $t['cap']) {{-- Part 113: red when over the truck space --}}
+                    <span @if ($isOver) style="background: #fdecea; color: #c0392b" @endif><i style="background: {{ $t['color'] }}"></i><b>{{ $t['name'] }}</b><small>{{ \App\Support\BoxSizes::fmt($t['space']) }}/{{ $t['cap'] }}{{ $isOver ? ' ⚠ over' : '' }}</small><em><u style="width: {{ $pct($t['space'], $t['cap']) }}%; background: {{ $t['color'] }}"></u></em></span>
                 @endforeach
             </div>
 
@@ -100,6 +101,10 @@
                     @if ($res['kind'] === 'ok')<small class="ds-so__take">Take it to</small>@endif
                     <b @class(['ds-so__route' => $res['kind'] === 'ok'])>{{ $res['kind'] === 'ok' && ! empty($res['rname']) ? $res['rname'] : $res['big'] }}</b>
                     <span>{{ $res['sub'] }}</span>
+                    @if (! empty($res['over']))
+                        {{-- Part 113 (board 145): over the truck space: a warning, the box is on the trip --}}
+                        <span style="padding: .55rem .7rem; border-radius: .7rem; background: #fff4c6; color: #7a5a00; font-size: .85rem; font-weight: 700">⚠ Over the truck space: {{ \App\Support\BoxSizes::fmt($res['over']['space']) }} / {{ $res['over']['cap'] }}. Check that it still fits. The office is told.</span>
+                    @endif
                     @if (! empty($res['set']))
                         <span @class(['ds-so__set', 'is-done' => $res['set']['left'] === 0])>
                             <b>{{ $res['set']['left'] === 0 ? '✓ Set complete · '.$res['set']['total'].' of '.$res['set']['total'] : 'Box '.$res['set']['on'].' of '.$res['set']['total'].' · '.$res['set']['name'] }}</b>

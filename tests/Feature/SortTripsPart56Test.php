@@ -133,16 +133,18 @@ it('sorts a scanned box onto the trip of its route, and refuses the rest', funct
         ->and(Sorter::scan($this->user, $ids, 'SRT005')['kind'])->toBe('other_trip')
         ->and(Sorter::scan($this->user, $ids, 'NOPE1')['kind'])->toBe('unknown');
 
-    // the truck is full: not added
+    // Part 113 (board 145): the truck is full: added anyway, with a warning
     $this->t1->forceFill(['capacity' => 1, 'reserve_pct' => 0])->save();
     ($this->box)('Metro Manila', 'Pasay', 'SRT006');
-    expect(Sorter::scan($this->user, $ids, 'SRT006')['kind'])->toBe('full')
-        ->and(Invoice::where('invoice', 'SRT006')->value('is_assigned'))->toBeFalsy();
+    $full = Sorter::scan($this->user, $ids, 'SRT006');
+    expect($full['kind'])->toBe('ok')->and($full['over'])->not->toBeNull()->and($full['over']['cap'])->toBe(1)
+        ->and(Invoice::where('invoice', 'SRT006')->value('is_assigned'))->toBeTruthy();
+    expect(Sorter::undo($this->user))->toBe('SRT006');
 
     // undo takes the last box back off its trip
     expect(Sorter::undo($this->user))->toBe('SRT002')
         ->and(Invoice::where('invoice', 'SRT002')->value('is_assigned'))->toBeFalsy()
-        ->and(SortScan::where('result', 'ok')->whereNotNull('undone_at')->count())->toBe(1);
+        ->and(SortScan::where('result', 'ok')->whereNotNull('undone_at')->count())->toBe(2);
 });
 
 it('tells the picker about a combo that is not whole, and gives the load order', function () {
