@@ -30,9 +30,9 @@
                     <small style="color: #5b6b78">Waiting behind it (not in the driver app): {{ implode(', ', $s['waiting']) }}</small>
                     <div x-show="ask" x-cloak style="display: flex; flex-direction: column; gap: .5rem; padding: .75rem; border-radius: .75rem; background: #fdecea">
                         <b>Release {{ $s['plate'] }} from trip {{ $t->trip_number }}?</b>
-                        @php($left = $left($t))
+                        @php($notDone = $left($t))
                         <small style="color: #5b6b78">{{ $t->trip_number }} closes. The next trip shows in the driver app.
-                            @if ($left) Boxes not delivered on {{ $t->trip_number }}: <b style="color: #c0392b">{{ $left }}</b> (they stay on that trip: return them in Return boxes).@endif
+                            @if ($notDone) Boxes not delivered on {{ $t->trip_number }}: <b style="color: #c0392b">{{ $notDone }}</b> (they stay on that trip: return them in Return boxes).@endif
                             @if ($nl) {{ $nl }} {{ Str::plural('box', $nl) }} never scanned at Load go back on the floor.@endif</small>
                         <span style="display: flex; gap: .4rem; flex-wrap: wrap">
                             @foreach ($reasons as $k => $label)
