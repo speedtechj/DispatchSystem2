@@ -27,6 +27,8 @@ class Codes
         'ds.to_port' => ['Sea shipment · to port', 'Sea shipment', 'island', 'hold'],
         'ds.sailing' => ['Sea shipment · sailing', 'Sea shipment', 'island', 'now'],
         'ds.arrived_port' => ['Sea shipment · arrived', 'Sea shipment', 'island', 'now'],
+        // Part 110 (board 143): a box of the set stayed when the container was sealed (sent only when ticked)
+        'ds.next_shipment' => ['Left behind · waiting for the next shipment', 'Sea shipment', null, 'now'],
         // Part 77 (board 116): loaded on the truck to a partner hub (sent when the truck leaves)
         'ds.partner_out' => ['Loaded for partner hub', 'Partner hub', 'partner', 'trip'],
         'ds.partner_hub' => ['Arrived at partner hub', 'Partner hub', 'partner', 'hold'],
@@ -54,6 +56,7 @@ class Codes
         'ds.to_port' => 'Preparing for inter-island shipment',
         'ds.sailing' => 'Shipped to island (in transit by sea)',
         'ds.arrived_port' => 'Arrived at island port',
+        'ds.next_shipment' => 'Waiting for the next shipment',
         'ds.partner_out' => 'In transit to local hub',
         'ds.partner_hub' => 'Arrived at local hub',
         'ds.load.1' => 'Out for delivery',

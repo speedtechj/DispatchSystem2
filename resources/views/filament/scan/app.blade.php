@@ -762,7 +762,7 @@
             @php($sameSets = collect($openSets)->filter(fn ($o) => count($o['missing']))->values())
             @php($otherSets = collect($openSets)->filter(fn ($o) => count($o['other'] ?? []))->values())
             @if ($sameSets->isNotEmpty())
-                @if ($noReason)<p class="ds-sx__stop">⛔ Not ready to leave: {{ $noReason }} {{ $noReason === 1 ? 'customer has' : 'customers have' }} boxes left behind with no reason.</p>@endif
+                @if ($noReason)<p class="ds-sx__stop">⚠ {{ $noReason }} {{ $noReason === 1 ? 'customer has' : 'customers have' }} boxes left behind. You can still go: the office is told when the container is sealed.</p>@endif
                 <div class="ds-sx__open">
                     <strong>{{ $sameSets->count() }} {{ $sameSets->count() === 1 ? 'customer is' : 'customers are' }} missing boxes</strong>
                     @foreach ($sameSets as $os)

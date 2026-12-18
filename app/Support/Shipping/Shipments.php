@@ -446,10 +446,7 @@ class Shipments
             } elseif ($c['loaded'] < $c['onTrip']) {
                 $out[] = ($c['onTrip'] - $c['loaded']).' boxes on the trip are not loaded (scanned) yet.';
             }
-            $open = Deliverylog::whereIn('id', static::tripIds($s))->get()->flatMap(fn ($t) => BoxSets::openOnTrip($t))->filter(fn ($o) => collect($o['missing'])->contains(fn ($m) => ! $m['reason']));
-            if ($open->isNotEmpty()) {
-                $out[] = $open->count().' '.str('customer')->plural($open->count()).' missing boxes without a reason: '.$open->take(3)->pluck('name')->join(', ').'.';
-            }
+            // Part 110 (board 143): boxes left behind no longer stop Loaded & sealed (a warning and a notice instead)
             if (! $s->seal_no && $s->mode !== 'lcl') {
                 $out[] = 'Type the seal number.';
             }
@@ -497,6 +494,47 @@ class Shipments
         }
 
         return true;
+    }
+
+    /**
+     * Part 110: customers with boxes of the same batch left behind (not loaded).
+     * @return \Illuminate\Support\Collection<int, array{name: string, have: int, of: int, missing: list<array>}>
+     */
+    public static function leftBehind(SeaShipment $s)
+    {
+        return Deliverylog::whereIn('id', static::tripIds($s))->get()->flatMap(fn ($t) => BoxSets::openOnTrip($t))
+            ->filter(fn ($o) => count($o['missing'] ?? []) > 0)->values();
+    }
+
+    /** Part 110: when the container is sealed: Box history and the office bell for each box left behind; the consolidator only when asked. */
+    public static function noticeLeftBehind(SeaShipment $s, ?User $by = null, bool $tellConsolidator = false): int
+    {
+        $by ??= Auth::user();
+        $n = 0;
+        $names = [];
+        foreach (static::leftBehind($s) as $o) {
+            $names[] = $o['name'].' ('.$o['have'].' of '.$o['of'].')';
+            foreach ($o['missing'] as $m) {
+                \App\Support\Boxes\BoxEvents::log((int) $m['id'], 'sea', 'Left behind: not on '.$s->code, ['user' => $by, 'ref_type' => 'sea', 'ref_id' => $s->id,
+                    'detail' => 'The other '.$o['have'].' of '.$o['of'].' boxes of '.$o['name'].' were sealed on '.$s->code.($m['reason'] ? ' · '.(\App\Models\Boxes\SetSplit::REASONS[$m['reason']] ?? $m['reason']) : ' · no reason given').'.']);
+                if ($tellConsolidator && ($inv = \App\Models\Invoice::find((int) $m['id'])) && \App\Support\Connectors\Recorder::ready()) {
+                    \App\Support\Connectors\Recorder::record($inv, 'ds.next_shipment', null, ['user' => $by, 'source' => 'left:'.$s->id.':'.$inv->id, 'trip' => $s->code]);
+                }
+                $n++;
+            }
+        }
+        if ($n) {
+            try {
+                $office = \App\Models\User::where('is_admin', true)->get()->merge(\App\Models\User::role('super_admin')->get())->unique('id');
+                \Filament\Notifications\Notification::make()->title('Box left behind · '.$s->code)
+                    ->body($n.' '.str('box')->plural($n).' stayed: '.implode(', ', array_slice($names, 0, 4)).(count($names) > 4 ? ' …' : ''))
+                    ->warning()->sendToDatabase($office);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $n;
     }
 
     /** When a step was reached. */

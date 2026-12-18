@@ -34,8 +34,8 @@
         <span class="ds-sp__track"><span aria-hidden="true">{{ $s->mode === 'roro' ? '⛴️' : ($s->mode === 'lcl' ? '📦' : '🚢') }}</span><span><b>{{ $track }}</b><small>What the receiver sees on tracking</small></span></span>
         <span class="ds-sp__acts">
             @if ($canPress)
-                @if ($preview)
-                    {{-- Part 109 (board 142): show what each consolidator will see first --}}
+                @if ($preview || $leftBehind->isNotEmpty())
+                    {{-- Part 109 (board 142) / 110 (board 143): show what each consolidator will see, and who is left behind, first --}}
                     <x-filament::button x-on:click="$dispatch('ds-sea-preview')" :color="$blockers ? 'gray' : 'primary'">Mark: {{ $nextLabel }}</x-filament::button>
                 @else
                     <x-filament::button wire:click="advance" :color="$blockers ? 'gray' : 'primary'">Mark: {{ $nextLabel }}</x-filament::button>
@@ -47,12 +47,20 @@
         </span>
     </div>
 
-    @if ($preview && $canPress)
-        <div x-data="{ show: false }" x-on:ds-sea-preview.window="show = true" x-show="show" x-cloak wire:key="sea-preview-{{ $next }}"
+    @if (($preview || $leftBehind->isNotEmpty()) && $canPress)
+        <div x-data="{ show: false, tell: false }" x-on:ds-sea-preview.window="show = true" x-show="show" x-cloak wire:key="sea-preview-{{ $next }}"
              style="display: flex; flex-direction: column; gap: .7rem; padding: 1rem 1.1rem; border-radius: 1rem; background: #fff; box-shadow: 0 10px 30px rgba(14,36,51,.14), 0 0 0 1px #dde3e8; color: #0e2433">
-            <b style="font-size: 1.05rem">Mark {{ $s->code }} as “{{ $nextLabel }}”?</b>
-            <small style="color: #5b6b78">Before it is sent: what each consolidator will see.</small>
-            @forelse ($preview['rows'] as $r)
+            <b style="font-size: 1.05rem">{{ $leftBehind->isNotEmpty() ? 'Continue with boxes left behind?' : 'Mark '.$s->code.' as “'.$nextLabel.'”?' }}</b>
+            @if ($leftBehind->isNotEmpty())
+                @foreach ($leftBehind->take(6) as $lb)
+                    <span style="font-size: .92rem">⚠ <b>{{ $lb['name'] }} · {{ $lb['have'] }} of {{ $lb['of'] }}</b> go on {{ $s->code }} · <b>{{ collect($lb['missing'])->pluck('invoice')->join(', ') }}</b> {{ count($lb['missing']) === 1 ? 'stays' : 'stay' }}.</span>
+                @endforeach
+                @if ($leftBehind->count() > 6)<small style="color: #5b6b78">+ {{ $leftBehind->count() - 6 }} more {{ Str::plural('customer', $leftBehind->count() - 6) }}</small>@endif
+                <small style="color: #5b6b78">The office is told (🔔) and it is written in the box history. The box shows in “Left behind” until it goes on a trip.</small>
+                <label style="display: flex; gap: .5rem; align-items: center; font-size: .9rem"><input type="checkbox" x-model="tell" class="rounded"> Also tell the consolidator: send <b>“Waiting for the next shipment”</b> for the boxes left behind</label>
+            @endif
+            @if ($preview)<small style="color: #5b6b78">Before it is sent: what each consolidator will see.</small>@endif
+            @forelse ($preview['rows'] ?? [] as $r)
                 @php($bad = $r['any'] || ! $r['name'])
                 <div style="padding: .6rem .75rem; border-radius: .75rem; background: {{ $bad ? '#fff4c6' : '#eaf6ef' }}">
                     <span style="display: flex; gap: .5rem; align-items: center; flex-wrap: wrap"><b>{{ $bad ? '⚠' : '✓' }} {{ $r['link'] }}</b>
@@ -67,9 +75,9 @@
                     </small>
                 </div>
             @empty
-                <small style="color: #5b6b78">No consolidator connected for these boxes: nothing is sent.</small>
+                @if ($preview)<small style="color: #5b6b78">No consolidator connected for these boxes: nothing is sent.</small>@endif
             @endforelse
-            @foreach ($preview['hubs'] as $h)
+            @foreach ($preview['hubs'] ?? [] as $h)
                 <div style="display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; padding: .55rem .75rem; border-radius: .75rem; background: #fdecea; font-size: .88rem">
                     ⚠ Hub <b>{{ $h['name'] }}</b>: island not saved (suggested <b>{{ Str::title($h['island']) }}</b>).
                     <button type="button" wire:click="saveIsland({{ $h['id'] }}, @js($h['island']))" style="padding: .3rem .7rem; border-radius: .5rem; background: #fff; font-weight: 800; box-shadow: inset 0 0 0 1px #dde3e8">Save {{ Str::title($h['island']) }}</button>
@@ -77,7 +85,7 @@
             @endforeach
             <span style="display: flex; gap: .5rem; justify-content: flex-end">
                 <button type="button" x-on:click="show = false" style="padding: .45rem .9rem; border-radius: .6rem; font-weight: 800; box-shadow: inset 0 0 0 1px #dde3e8">Cancel</button>
-                <button type="button" wire:click="advance" x-on:click="show = false" wire:loading.attr="disabled" style="padding: .45rem .9rem; border-radius: .6rem; font-weight: 800; background: #0e2433; color: #fff">Yes, {{ Str::lower($nextLabel) }}</button>
+                <button type="button" x-on:click="$wire.advance(tell); show = false" wire:loading.attr="disabled" style="padding: .45rem .9rem; border-radius: .6rem; font-weight: 800; background: #0e2433; color: #fff">{{ $leftBehind->isNotEmpty() ? 'Continue anyway' : 'Yes, '.Str::lower($nextLabel) }}</button>
             </span>
         </div>
     @endif

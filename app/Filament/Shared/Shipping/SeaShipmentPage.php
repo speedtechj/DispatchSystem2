@@ -143,7 +143,7 @@ abstract class SeaShipmentPage extends Page
         Notification::make()->title('Saved')->success()->send();
     }
 
-    public function advance(): void
+    public function advance(bool $tellConsolidator = false): void
     {
         $s = $this->shipment();
         abort_unless($s, 404);
@@ -159,7 +159,10 @@ abstract class SeaShipmentPage extends Page
 
             return;
         }
-        Notification::make()->title(Shipments::label($s->fresh(), $to))->success()->send();
+        // Part 110 (board 143): boxes left behind: Box history + the office bell (+ the consolidator when ticked)
+        $left = $to === 'sealed' ? Shipments::noticeLeftBehind($s->fresh(), Auth::user(), $tellConsolidator && ! static::$hubSide) : 0;
+        Notification::make()->title(Shipments::label($s->fresh(), $to))
+            ->body($left ? $left.' '.str('box')->plural($left).' left behind: the office is told.' : null)->success()->send();
     }
 
     /** Part 109: save the suggested island of a hub from the preview (Settings › Hubs · island & sea). */
@@ -459,6 +462,8 @@ abstract class SeaShipmentPage extends Page
             'counts' => Shipments::counts($s),
             // Part 109 (board 142): what each consolidator will see before a sea step is sent
             'preview' => $to && ! static::$hubSide ? \App\Support\Connectors\FixStatus::preview($s, $to) : null,
+            // Part 110: boxes left behind are asked about (Continue anyway), not blocked
+            'leftBehind' => $to === 'sealed' && ! static::$hubSide ? Shipments::leftBehind($s) : collect(),
             'track' => Shipments::trackText($s),
             // Part 100 (board 136): trips nobody took yet (Truck to port waits for them)
             'notTaken' => ! static::$hubSide && in_array($s->status, ['preparing', 'sealed'], true) ? Shipments::notTaken($s) : collect(),
