@@ -18,6 +18,7 @@ class ListDeliverylogs extends ListRecords
     protected function getHeaderWidgets(): array
     {
         return [
+            \App\Filament\Shared\Widgets\TripHealthWidget::class, // Part 107
             RoutesToday::class,
             TripBoard::make(['kind' => 'delivery', 'resource' => DeliverylogResource::class]),
         ];
