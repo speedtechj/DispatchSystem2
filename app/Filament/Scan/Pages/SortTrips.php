@@ -2,7 +2,10 @@
 
 namespace App\Filament\Scan\Pages;
 
+use App\Models\BoxPhoto;
 use App\Models\Deliverylog;
+use App\Models\Invoice;
+use App\Models\PhotoSetting;
 use App\Support\ScanModes;
 use App\Support\Warehouses\Routes;
 use App\Support\Warehouses\SortAi;
@@ -45,6 +48,18 @@ class SortTrips extends Page
 
     #[Locked]
     public int $n = 0;
+
+    /** Part 105 (board 140): how the sorted box looks, as on Load truck */
+    public ?string $condition = null;
+
+    public ?string $note = null;
+
+    /** The sorted box that still needs a photo (Damaged / Wet / Open) */
+    #[Locked]
+    public ?int $needPhoto = null;
+
+    #[Locked]
+    public int $photoNag = 0;
 
     public static function canAccess(): bool
     {
@@ -106,6 +121,7 @@ class SortTrips extends Page
 
     public function back(): void
     {
+        $this->resetPhoto();
         $this->screen = 'pick';
         $this->tick = $this->picked;
         $this->res = null;
@@ -116,6 +132,13 @@ class SortTrips extends Page
         if (! $this->picked || ($this->res && in_array($this->res['kind'], Sorter::BAD, true))) {
             return; // NOT ALLOWED: the picker must tap OK first
         }
+        if ($this->photoMissing()) { // Part 105: Damaged / Wet / Open needs its photo first
+            $this->photoNag++;
+            $this->dispatch('ds-sort-result', kind: 'bad');
+
+            return;
+        }
+        $this->resetPhoto();
         $this->res = Sorter::scan(Auth::user(), $this->picked, $code, $this->kind);
         $this->n++;
         $bad = in_array($this->res['kind'], Sorter::BAD, true);
@@ -130,16 +153,25 @@ class SortTrips extends Page
             $this->dispatch('ds-voice', text: $text);
         }
         $this->dispatch('ds-scanner', paused: $bad);
+        $this->allowPhotos();
     }
 
     public function ok(): void
     {
+        if ($this->photoMissing()) {
+            $this->photoNag++;
+            $this->dispatch('ds-sort-result', kind: 'bad');
+
+            return;
+        }
+        $this->resetPhoto();
         $this->res = null;
         $this->dispatch('ds-scanner', paused: false);
     }
 
     public function undo(): void
     {
+        $this->resetPhoto();
         $code = Sorter::undo(Auth::user());
         $this->res = $code ? ['kind' => 'undo', 'code' => $code, 'big' => '↶ Taken back', 'sub' => $code.' is off the trip again. Put it back where it was.', 'combo' => null, 'btn' => 'OK, scan next', 'dock' => null, 'color' => null, 'trip' => null]
             : ['kind' => 'undo', 'code' => '', 'big' => 'Nothing to take back', 'sub' => 'No box was put on a trip by you in the last hours.', 'combo' => null, 'btn' => 'OK', 'dock' => null, 'color' => null, 'trip' => null];
@@ -148,6 +180,7 @@ class SortTrips extends Page
 
     public function done(): void
     {
+        $this->resetPhoto();
         $this->screen = 'done';
         $this->res = null;
         // Part 63: warn by voice when a customer's boxes are not all on the trip
@@ -156,6 +189,84 @@ class SortTrips extends Page
         if ($n && \App\Support\Voice\Voice::speaks($v, 'sort', true)) {
             $this->dispatch('ds-voice', text: $v['lang'] === 'tl' ? $n.' set ang kulang' : $n.' '.str('set')->plural($n).' not complete');
         }
+    }
+
+    // ------------------------------------------------------------------ Part 105: Good / Damaged + Take photo (as on Load truck)
+
+    public function photoStep(): string
+    {
+        return $this->kind === 'wh' ? 'wh_load' : 'load';
+    }
+
+    public function photosOn(): bool
+    {
+        return PhotoSetting::current()->allows($this->photoStep());
+    }
+
+    /** The box on the sheet, when it was sorted onto a trip. */
+    public function sortedBox(): ?int
+    {
+        return $this->res && $this->res['kind'] === 'ok' && ! empty($this->res['invoice']) ? (int) $this->res['invoice'] : null;
+    }
+
+    public function setCondition(?string $condition): void
+    {
+        if (! $this->sortedBox() || ! $this->photosOn()) {
+            return;
+        }
+        $this->condition = array_key_exists((string) $condition, BoxPhoto::CONDITIONS) ? $condition : null;
+        $bad = in_array($this->condition, ['damaged', 'wet', 'open'], true);
+        $this->needPhoto = $bad && ! $this->hasPhoto($this->sortedBox()) ? $this->sortedBox() : null;
+        $this->dispatch('ds-scanner', paused: $bad); // hold the scan while the photo is taken; OK lets it go
+    }
+
+    public function photoMissing(): bool
+    {
+        if (! $this->needPhoto) {
+            return false;
+        }
+        if ($this->hasPhoto($this->needPhoto)) {
+            $this->needPhoto = null;
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /** The phone queued a photo of this box (it uploads in the back). */
+    public function photoQueued(int $invoiceId): void
+    {
+        if ($this->needPhoto === $invoiceId) {
+            $this->needPhoto = null;
+        }
+    }
+
+    protected function hasPhoto(int $invoiceId): bool
+    {
+        return BoxPhoto::where('invoice_id', $invoiceId)->where('step', $this->photoStep())->where('created_at', '>=', now()->subHours(2))->exists();
+    }
+
+    protected function resetPhoto(): void
+    {
+        $this->condition = null;
+        $this->note = null;
+        $this->needPhoto = null;
+    }
+
+    /** Let the phone send photos of the sorted box in the back (ScanPhotoController), like the Scan app. */
+    protected function allowPhotos(): void
+    {
+        $inv = $this->sortedBox();
+        if (! $inv || ! $this->photosOn()) {
+            return;
+        }
+        $u = Auth::user();
+        $context = ($this->kind === 'wh' ? ['whdeliverylog_id' => $this->res['wh'] ?? null] : ['deliverylog_id' => $this->res['trip'] ?? null])
+            + ['warehouse_id' => $u?->warehouse_id, 'logistichub_id' => $u?->logistichub_id];
+        $ok = collect(session('scan-app.photo-ok', []))->filter(fn ($v) => ($v['at'] ?? 0) > now()->subHours(2)->timestamp)->take(-40)->all();
+        $ok[$inv] = ['mode' => 'sort', 'step' => $this->photoStep(), 'context' => $context, 'at' => now()->timestamp];
+        session(['scan-app.photo-ok' => $ok]);
     }
 
     protected function getViewData(): array
@@ -179,6 +290,9 @@ class SortTrips extends Page
             'homeUrl' => ScanApp::getUrl(),
             'bad' => $this->res && in_array($this->res['kind'], Sorter::BAD, true),
             'scanner' => ScanModes::scanner('sortScan', 1500),
+            'photoBox' => ($pb = $this->sortedBox()) && $this->photosOn() ? Invoice::find($pb) : null,
+            'shots' => $pb && $this->photosOn() ? BoxPhoto::where('invoice_id', $pb)->where('step', $this->photoStep())->where('created_at', '>=', now()->subHours(2))->orderBy('id')->get() : collect(),
+            'conditions' => BoxPhoto::CONDITIONS,
         ];
     }
 }

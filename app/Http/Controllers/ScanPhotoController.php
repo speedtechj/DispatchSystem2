@@ -27,6 +27,17 @@ class ScanPhotoController extends Controller
 
         $ok = session('scan-app.photo-ok', [])[(int) $data['invoice_id']] ?? null;
         $user = $request->user();
+        // Part 105: a box sorted in Sort to trips (no scan mode: the step and trip come with it)
+        if ($ok && ($ok['mode'] ?? null) === 'sort' && ($ok['at'] ?? 0) >= now()->subHours(2)->timestamp) {
+            $step = (string) ($ok['step'] ?? 'load');
+            if (! PhotoSetting::current()->allows($step)) {
+                return response()->json(['message' => 'Photos are off for this scan.'], 403);
+            }
+            $note = trim('Sort to trips'.(! empty($data['note']) ? ' · '.$data['note'] : ''));
+            $photo = BoxPhotos::store($request->file('photo'), $step, Invoice::findOrFail((int) $data['invoice_id']), (array) ($ok['context'] ?? []), $user, $data['condition'] ?? null, $note);
+
+            return response()->json(['id' => $photo->id, 'issue' => $photo->condition && $photo->condition !== 'good']);
+        }
         $mode = $ok ? (ScanModes::for($user)[$ok['mode']] ?? null) : null;
         if (! $ok || ! $mode || ($ok['at'] ?? 0) < now()->subHours(2)->timestamp) {
             return response()->json(['message' => 'Scan the box again, then take the photo.'], 403);

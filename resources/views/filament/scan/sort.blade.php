@@ -107,7 +107,10 @@
                             <span class="ds-so__dots">@foreach ($res['set']['dots'] as $d)<i @class(['is-'.$d['state']])>{{ $d['n'] }}{{ $d['state'] === 'ok' ? ' ✓' : ($d['state'] === 'now' ? ' now' : '') }}</i>@endforeach</span>
                         </span>
                     @elseif ($res['combo'])<span class="ds-so__combo">📦📦 {{ $res['combo'] }}</span>@endif
-                    <button type="button" wire:click="ok">{{ $res['btn'] }}</button>
+                    @if ($photoBox)
+                        @include('filament.scan.sort-photo')
+                    @endif
+                    <button type="button" wire:click="ok">{{ $needPhoto ? 'Take a photo first' : $res['btn'] }}</button>
                 </div>
             @endif
 

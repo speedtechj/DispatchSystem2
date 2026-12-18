@@ -188,7 +188,8 @@ class Sorter
     {
         $code = Str::upper(trim($code));
         $out = fn (string $kind, string $big, string $sub, array $more = []) => static::record($u, $code, $kind, $more + ['big' => $big, 'sub' => $sub]) + ['kind' => $kind, 'code' => $code, 'big' => $big, 'sub' => $sub,
-            'combo' => $more['combo'] ?? null, 'btn' => $more['btn'] ?? 'OK, scan next', 'dock' => $more['dock'] ?? null, 'color' => $more['color'] ?? null, 'trip' => $more['trip'] ?? null, 'set' => $more['set'] ?? null, 'rname' => $more['rname'] ?? null];
+            'combo' => $more['combo'] ?? null, 'btn' => $more['btn'] ?? 'OK, scan next', 'dock' => $more['dock'] ?? null, 'color' => $more['color'] ?? null, 'trip' => $more['trip'] ?? null, 'set' => $more['set'] ?? null, 'rname' => $more['rname'] ?? null,
+            'invoice' => $more['invoice'] ?? null, 'wh' => $more['wh'] ?? null]; // Part 105: the box, for its photo
         if ($code === '') {
             return $out('unknown', 'Box not found', 'Scan the box sticker or type its number.', ['btn' => 'OK']);
         }

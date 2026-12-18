@@ -307,3 +307,30 @@ it('Part 62: Voice settings per warehouse and hub, spelled codes, section words,
     Livewire::test(ScanApp::class)->call('open', 'unload')->call('pick', $cont->id)->call('scan', 'V62-1')
         ->assertSet('status', 'success')->assertDispatched('ds-voice', text: 'Sa C B, Cebu');
 });
+
+/** Part 105 (board 140): Good / Damaged + Take photo after a box is sorted, as on Load truck. */
+it('asks how the sorted box looks, needs a photo for Damaged, and takes it in the back', function () {
+    Filament::setCurrentPanel(Filament::getPanel('scan'));
+    $a = routeTrip($this, $this->south->id, $this->t1->id);
+    $box = ($this->box)('Metro Manila', 'Pasay', 'PH0001');
+    ($this->box)('Metro Manila', 'Pasay', 'PH0002');
+
+    $page = Livewire::test(SortTrips::class)->set('tick', [$a->id])->call('start')
+        ->call('sortScan', 'PH0001')->assertSee('Take it to')->assertSee('How does the box look?', false)->assertSee('Take photo')
+        ->call('setCondition', 'damaged')->assertSet('needPhoto', $box->id)->assertSee('Take a photo first')->assertDispatched('ds-scanner', paused: true)
+        ->call('sortScan', 'PH0002')->assertSet('photoNag', 1);
+    expect(Invoice::where('invoice', 'PH0002')->value('is_assigned'))->toBeFalsy();
+
+    // the photo is sent in the back: the controller knows the box was sorted on this trip
+    \Illuminate\Support\Facades\Storage::fake('box');
+    $ok = session('scan-app.photo-ok')[$box->id] ?? null;
+    expect($ok['mode'] ?? null)->toBe('sort')->and($ok['context']['deliverylog_id'] ?? null)->toBe($a->id);
+    $this->withSession(['scan-app.photo-ok' => [$box->id => $ok]])->post(route('scan.box-photo'), [
+        'photo' => \Illuminate\Http\UploadedFile::fake()->image('box.jpg', 800, 600), 'invoice_id' => $box->id, 'condition' => 'damaged', 'note' => 'corner crushed',
+    ])->assertOk();
+    $photo = \App\Models\BoxPhoto::where('invoice_id', $box->id)->sole();
+    expect($photo->step)->toBe('load')->and($photo->condition)->toBe('damaged')->and($photo->deliverylog_id)->toBe($a->id)->and($photo->note)->toContain('Sort to trips');
+
+    $page->call('sortScan', 'PH0002')->assertSet('needPhoto', null)->assertSee('Take it to');
+    expect(Invoice::where('invoice', 'PH0002')->value('is_assigned'))->toBeTruthy();
+});
