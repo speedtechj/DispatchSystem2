@@ -154,7 +154,8 @@ class Hooks
         }
         $to ??= static::hubTripTarget($trip);
 
-        return $to && \App\Support\Shipping\Islands::ready() && \App\Support\Shipping\Islands::bySea($to);
+        // Part 112: a partner that picks up at our warehouse gets "Picked up by partner hub", not "In transit"
+        return $to && \App\Support\Shipping\Islands::ready() && (\App\Support\Shipping\Islands::bySea($to) || \App\Support\Shipping\Islands::pickup($to));
     }
 
     /** Load on truck (sent when the trip leaves) and Delivered. */
@@ -246,11 +247,12 @@ class Hooks
     }
 
     /** The island name of a hub, as the consolidator statuses use it (Visayas, Mindanao). */
-    public static function seaIsland(?int $hubId): ?string
+    public static function seaIsland(?int $hubId, ?Invoice $box = null): ?string
     {
         // Part 108b: the saved island, else the suggested one (Settings › Hubs · island & sea shows "(suggested)")
+        // Part 112: a "per box" hub: the island of the box's province
         $hub = $hubId ? Logistichub::query()->find($hubId) : null;
-        $island = $hub ? \App\Support\Shipping\Islands::islandOf($hub) : null;
+        $island = $hub ? \App\Support\Shipping\Islands::forBox($hub, $box) : null;
 
         return $island ? Str::title((string) $island) : null;
     }
@@ -266,9 +268,9 @@ class Hooks
         }
         // Part 108: each stop of the container with its own island (a Cebu box says Visayas, not the main hub's Mindanao)
         foreach (\App\Support\Shipping\Shipments::stops($s) as $stop) {
-            $place = static::seaIsland($stop->logistichub_id ?: $s->logistichub_id);
             $ids = Tripinvoice::query()->where('deliverylog_id', $stop->deliverylog_id)->pluck('invoice_id');
             foreach (Invoice::query()->whereKey($ids)->get() as $i) {
+                $place = static::seaIsland($stop->logistichub_id ?: $s->logistichub_id, $i);
                 if (Recorder::linkIdFor($i->location_code)) {
                     Recorder::record($i, $code, $place, ['source' => 'sea:'.$s->id.':'.$i->id, 'trip' => $s->code, 'location' => $s->port_to ?: $place]);
                 }

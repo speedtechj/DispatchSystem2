@@ -9,7 +9,18 @@
                 <span><select wire:change="setIsland({{ $r['h']->id }}, $event.target.value)" aria-label="Island of {{ $r['h']->hub_name }}">@foreach ($islands as $k => $l)<option value="{{ $k }}" @selected($r['island'] === $k)>{{ $l }}{{ ! $r['set'] && $r['island'] === $k ? ' (suggested)' : '' }}</option>@endforeach</select></span>
                 <span>
                     @if ($r['h']->is_company)
-                        <button type="button" wire:click="toggleSea({{ $r['h']->id }})" @class(['ds-sp__way', 'is-sea' => $r['sea']])>{{ $r['sea'] ? '🚢 By sea · shows in Sea shipments' : '🚚 By truck' }}</button>
+                        @if ($canPick)
+                            {{-- Part 112 (board 144): three ways --}}
+                            <span style="display: flex; gap: .3rem; flex-wrap: wrap">
+                                @foreach (['truck' => '🚚 By truck', 'sea' => '🚢 By sea', 'pick' => '🤝 Partner picks up'] as $wk => $wl)
+                                    @php($on = $wk === 'pick' ? $r['pick'] : ($wk === 'sea' ? ($r['sea'] && ! $r['pick']) : (! $r['sea'] && ! $r['pick'])))
+                                    <button type="button" wire:click="setWay({{ $r['h']->id }}, '{{ $wk }}')" @class(['ds-sp__way', 'is-sea' => $on]) style="flex: 1; white-space: nowrap">{{ $wl }}</button>
+                                @endforeach
+                            </span>
+                            @if ($r['pick'])<small>Their truck takes the boxes at our warehouse. They ship them themselves.</small>@endif
+                        @else
+                            <button type="button" wire:click="toggleSea({{ $r['h']->id }})" @class(['ds-sp__way', 'is-sea' => $r['sea']])>{{ $r['sea'] ? '🚢 By sea · shows in Sea shipments' : '🚚 By truck' }}</button>
+                        @endif
                     @else
                         <small>Main hub: the boxes start here</small>
                     @endif

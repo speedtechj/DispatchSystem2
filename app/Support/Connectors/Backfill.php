@@ -94,7 +94,7 @@ class Backfill
             $shipIds = \App\Support\Shipping\Shipments::stopsReady() ? \App\Models\Shipping\SeaShipmentStop::query()->whereIn('deliverylog_id', $tripIds)->pluck('sea_shipment_id')->all() : [];
             foreach (SeaShipment::query()->where(fn ($q) => $q->whereIn('deliverylog_id', $tripIds)->orWhereIn('id', $shipIds ?: [0]))->get() as $s) {
                 $stop = collect(\App\Support\Shipping\Shipments::stops($s))->first(fn ($x) => in_array((int) $x->deliverylog_id, $tripIds, true));
-                $island = Hooks::seaIsland($stop?->logistichub_id ?: $s->logistichub_id); // Part 108b: saved or suggested
+                $island = Hooks::seaIsland($stop?->logistichub_id ?: $s->logistichub_id, $i); // Part 108b / 112: saved, suggested or per box
                 foreach ((array) $s->status_log as $n => $log) {
                     $code = ['at_port' => 'ds.to_port', 'sailed' => 'ds.sailing', 'arrived' => 'ds.arrived_port'][$log['status'] ?? ''] ?? null;
                     if ($code) {

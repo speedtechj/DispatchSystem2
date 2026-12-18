@@ -18,6 +18,20 @@ use Livewire\Attributes\Url;
 /** One trip on one page: its step, truck, boxes, who took it, the crew, warnings, release and the next trip. */
 class TripPage extends Page
 {
+    use \Livewire\WithFileUploads;
+
+    /** Part 112 (board 144): hand over to the partner's own truck */
+    public string $hoPlate = '';
+
+    public string $hoDriver = '';
+
+    public ?int $hoCount = null;
+
+    /** @var array<int, mixed> */
+    public array $hoPhotos = [];
+
+    public ?string $hoSign = null;
+
     protected string $view = 'filament.trips.trip';
 
     protected static ?string $slug = 'trip';
@@ -109,6 +123,33 @@ class TripPage extends Page
         ];
     }
 
+    public function handover(): void
+    {
+        $trip = $this->trip();
+        $hub = \App\Support\Shipping\PartnerPickups::hubOf($trip);
+        abort_unless($trip && $hub && $trip->is_active, 404);
+        $this->validate([
+            'hoPlate' => 'required|string|max:40', 'hoDriver' => 'required|string|max:120', 'hoCount' => 'required|integer|min:0|max:100000',
+            'hoPhotos' => 'array|max:5', 'hoPhotos.*' => 'image|max:12288',
+        ], [], ['hoPlate' => 'their truck plate', 'hoDriver' => 'their driver', 'hoCount' => 'boxes handed over']);
+        $photos = [];
+        foreach ($this->hoPhotos as $f) {
+            $path = $f->store(\App\Support\Photos\Storage\PhotoFolders::dir('pickups', $trip->trip_number), 'public');
+            \App\Support\Photos\PhotoShrinker::file('public', $path);
+            $photos[] = $path;
+        }
+        $sign = null;
+        if ($this->hoSign && str_starts_with($this->hoSign, 'data:image/png;base64,') && strlen($this->hoSign) < 800000) {
+            $sign = \App\Support\Photos\Storage\PhotoFolders::dir('pickups', $trip->trip_number).'/sign-'.\Illuminate\Support\Str::random(8).'.png';
+            \Illuminate\Support\Facades\Storage::disk('public')->put($sign, base64_decode(substr($this->hoSign, 22)));
+        }
+        $p = \App\Support\Shipping\PartnerPickups::handover($trip, ['plate' => $this->hoPlate, 'driver' => $this->hoDriver, 'boxes' => (int) $this->hoCount,
+            'photos' => $photos, 'signature' => $sign], Auth::user());
+        $this->reset('hoPlate', 'hoDriver', 'hoCount', 'hoPhotos', 'hoSign');
+        $p ? Notification::make()->title('Picked up by '.$hub->hub_name.' · '.$p->boxes.' boxes')->body('Trip '.$trip->trip_number.' is closed here. They receive it in their partner panel.')->success()->send()
+            : Notification::make()->title('Already handed over')->warning()->send();
+    }
+
     protected function editUrl(Deliverylog $trip): ?string
     {
         $resource = collect(Filament::getCurrentPanel()?->getResources() ?? [])->first(fn ($r) => $r::getModel() === Deliverylog::class);
@@ -169,6 +210,11 @@ class TripPage extends Page
             'lockChecks' => $trip->is_active && ! $trip->is_lock && in_array($stage, ['planned', 'loading'], true) ? \App\Support\Trips\TripLock::checks($trip) : null,
             'autoLock' => \App\Support\Trips\TripLock::autoOnTake(),
             'warnings' => $warnings,
+            // Part 112 (board 144)
+            'pickupHub' => $pickupHub = \App\Support\Shipping\PartnerPickups::hubOf($trip),
+            'pickup' => $pickupHub ? \App\Support\Shipping\PartnerPickups::of($trip) : null,
+            'pickupCounts' => $pickupHub ? \App\Support\Shipping\PartnerPickups::counts($trip, $pickupHub) : null,
+            'pickupLeft' => $pickupHub ? collect(\App\Support\Boxes\BoxSets::openOnTrip($trip))->filter(fn ($o) => count($o['missing'] ?? []))->values() : collect(),
             'next' => $next,
             'nextBoxes' => $next ? TripFlow::boxes($next)->count() : 0,
             'stageInfo' => TripFlow::STAGES[$stage],

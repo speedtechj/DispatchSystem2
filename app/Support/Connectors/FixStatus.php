@@ -72,16 +72,16 @@ class FixStatus
             if ($hub && Islands::ready() && ! $hub->island) {
                 $hubs[$hubId] = ['id' => $hubId, 'name' => (string) $hub->hub_name, 'island' => Islands::islandOf($hub)];
             }
-            $place = Hooks::seaIsland($hubId);
             $ids = Tripinvoice::where('deliverylog_id', $stop->deliverylog_id)->pluck('invoice_id');
-            foreach (Invoice::whereKey($ids)->pluck('location_code')->countBy() as $loc => $n) {
-                $linkId = Recorder::linkIdFor($loc);
+            foreach (Invoice::whereKey($ids)->get(['id', 'location_code', 'receiver_province']) as $box) {
+                $linkId = Recorder::linkIdFor($box->location_code);
                 if (! $linkId || ! ($link = $links[$linkId] ?? null)) {
                     continue;
                 }
+                $place = Hooks::seaIsland($hubId, $box); // Part 112: per box hubs split by island
                 $k = $linkId.'|'.$place;
                 $rows[$k] ??= ['link' => $link->consolidatorName(), 'boxes' => 0, 'place' => $place] + static::theirName($link, $code, $place);
-                $rows[$k]['boxes'] += $n;
+                $rows[$k]['boxes']++;
             }
         }
 

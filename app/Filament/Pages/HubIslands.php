@@ -38,7 +38,7 @@ class HubIslands extends Page
     public function setIsland(int $id, string $island): void
     {
         if ($hub = Logistichub::find($id)) {
-            $hub->forceFill(['island' => array_key_exists($island, Islands::ISLANDS) ? $island : null])->save();
+            $hub->forceFill(['island' => array_key_exists($island, Islands::ISLANDS) || $island === Islands::PER_BOX ? $island : null])->save();
         }
     }
 
@@ -47,6 +47,22 @@ class HubIslands extends Page
         if ($hub = Logistichub::find($id)) {
             $hub->forceFill(['by_sea' => ! Islands::bySea($hub)])->save();
         }
+    }
+
+    /** Part 112 (board 144): By truck, By sea or Partner picks up. */
+    public function setWay(int $id, string $way): void
+    {
+        $hub = Logistichub::find($id);
+        if (! $hub || ! $hub->is_company || ! in_array($way, ['truck', 'sea', 'pick'], true)) {
+            return;
+        }
+        $fill = ['by_sea' => $way === 'sea'];
+        if (\App\Support\Shipping\PartnerPickups::ready()) {
+            $fill['partner_pickup'] = $way === 'pick';
+        } elseif ($way === 'pick') {
+            return;
+        }
+        $hub->forceFill($fill)->save();
     }
 
     public function setPort(int $id, string $port): void
@@ -60,10 +76,12 @@ class HubIslands extends Page
     {
         return [
             'hubs' => Logistichub::orderByDesc('is_company')->orderBy('hub_name')->get()->map(fn ($h) => [
-                'h' => $h, 'island' => Islands::islandOf($h), 'set' => (bool) $h->island, 'sea' => Islands::bySea($h),
+                'h' => $h, 'island' => Islands::perBox($h) ? Islands::PER_BOX : Islands::islandOf($h), 'set' => (bool) $h->island, 'sea' => Islands::bySea($h),
+                'pick' => Islands::pickup($h), // Part 112
                 'seaSet' => $h->by_sea !== null, 'suggest' => Islands::suggest($h), 'port' => $h->port, 'lastPort' => Islands::port($h),
             ]),
-            'islands' => Islands::ISLANDS,
+            'islands' => Islands::ISLANDS + [Islands::PER_BOX => 'Per box (from the receiver\'s province)'],
+            'canPick' => \App\Support\Shipping\PartnerPickups::ready(),
         ];
     }
 }

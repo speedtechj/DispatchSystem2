@@ -76,6 +76,7 @@ class StandardMap
                     'ds.to_port' => 'Handed to shipping line for '.$place,
                     'ds.sailing' => 'In transit by sea to '.$place,
                     'ds.arrived_port' => 'Arrived at '.$place.' port',
+                    'ds.partner_pickup' => 'Picked up by partner hub for shipping to '.$place,
                     default => $out[$key] ?? null,
                 };
             } elseif (in_array($code, ['ds.transfer_out', 'ds.partner_out'], true)) {

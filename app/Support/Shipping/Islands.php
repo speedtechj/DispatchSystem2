@@ -18,6 +18,9 @@ class Islands
 {
     public const ISLANDS = ['luzon' => 'Luzon', 'visayas' => 'Visayas', 'mindanao' => 'Mindanao'];
 
+    /** Part 112: the island of each box, from its receiver's province (a partner for Visayas AND Mindanao). */
+    public const PER_BOX = 'per_box';
+
     public const VISAYAS = ['aklan', 'antique', 'capiz', 'guimaras', 'iloilo', 'negros occidental', 'bohol', 'cebu', 'negros oriental', 'siquijor',
         'biliran', 'eastern samar', 'leyte', 'northern samar', 'samar', 'western samar', 'southern leyte'];
 
@@ -81,12 +84,54 @@ class Islands
 
     public static function islandOf(Logistichub $hub): string
     {
-        return static::ready() && $hub->island ? $hub->island : static::suggest($hub)['island'];
+        // Per box: the hub's own island (for lists and chips) is its first guess
+        return static::ready() && $hub->island && $hub->island !== self::PER_BOX ? $hub->island : static::suggest($hub)['island'];
+    }
+
+    /** Part 112: the island is taken from each box's province. */
+    public static function perBox(Logistichub $hub): bool
+    {
+        return static::ready() && $hub->island === self::PER_BOX;
+    }
+
+    /** Part 112: the island of one box going to this hub. A province we do not know: the hub's island. */
+    public static function forBox(Logistichub $hub, ?\App\Models\Invoice $box): string
+    {
+        if ($box && static::perBox($hub)) {
+            $p = Sections::clean($box->receiver_province);
+            if (in_array($p, self::VISAYAS, true) || in_array($p, self::MINDANAO, true)) {
+                return static::ofProvince($box->receiver_province);
+            }
+        }
+
+        return static::islandOf($hub);
+    }
+
+    /** Part 112: the box's province is not known (per box hubs only). */
+    public static function unknownProvince(?\App\Models\Invoice $box): bool
+    {
+        $p = Sections::clean($box?->receiver_province);
+
+        return ! in_array($p, self::VISAYAS, true) && ! in_array($p, self::MINDANAO, true);
+    }
+
+    /** Part 112: the partner's own truck takes the boxes at our warehouse. */
+    public static function pickup(Logistichub $hub): bool
+    {
+        static $col = [null, false];
+        if ($col[0] !== spl_object_id(app())) {
+            $col = [spl_object_id(app()), Schema::hasColumn('logistichubs', 'partner_pickup')];
+        }
+
+        return $col[1] && (bool) $hub->partner_pickup;
     }
 
     /** Boxes for this hub go by sea (or RoRo): set by hand, else Visayas and Mindanao. */
     public static function bySea(Logistichub $hub): bool
     {
+        if (static::pickup($hub)) {
+            return false; // Part 112: they ship it themselves
+        }
         if (static::ready() && $hub->by_sea !== null) {
             return (bool) $hub->by_sea;
         }
