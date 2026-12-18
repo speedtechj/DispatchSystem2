@@ -162,6 +162,17 @@ abstract class SeaShipmentPage extends Page
         Notification::make()->title(Shipments::label($s->fresh(), $to))->success()->send();
     }
 
+    /** Part 109: save the suggested island of a hub from the preview (Settings › Hubs · island & sea). */
+    public function saveIsland(int $hubId, string $island): void
+    {
+        abort_if(static::$hubSide, 403);
+        $hub = \App\Models\Logistichub::find($hubId);
+        if ($hub && \App\Support\Shipping\Islands::ready() && array_key_exists($island, \App\Support\Shipping\Islands::ISLANDS)) {
+            $hub->forceFill(['island' => $island])->save();
+            Notification::make()->title($hub->hub_name.': '.\Illuminate\Support\Str::title($island).' saved')->success()->send();
+        }
+    }
+
     public function openChange(bool $open = true): void
     {
         $this->changing = $open && ! static::$hubSide;
@@ -446,6 +457,8 @@ abstract class SeaShipmentPage extends Page
             'nextLabel' => $to ? Shipments::label($s, $to) : null,
             'blockers' => $to && $to !== 'received' ? Shipments::blockers($s, $to) : [],
             'counts' => Shipments::counts($s),
+            // Part 109 (board 142): what each consolidator will see before a sea step is sent
+            'preview' => $to && ! static::$hubSide ? \App\Support\Connectors\FixStatus::preview($s, $to) : null,
             'track' => Shipments::trackText($s),
             // Part 100 (board 136): trips nobody took yet (Truck to port waits for them)
             'notTaken' => ! static::$hubSide && in_array($s->status, ['preparing', 'sealed'], true) ? Shipments::notTaken($s) : collect(),

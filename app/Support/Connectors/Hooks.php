@@ -143,6 +143,20 @@ class Hooks
         return Logistichub::query()->find((int) $trip->assigned_to);
     }
 
+    /** Part 100b: a trip on a sea shipment, or to a hub reached by sea. */
+    public static function isSeaTrip(?Deliverylog $trip, ?Logistichub $to = null): bool
+    {
+        if (! $trip) {
+            return false;
+        }
+        if (\App\Support\Shipping\Shipments::ready() && \App\Support\Shipping\Shipments::forTrip($trip->id)) {
+            return true;
+        }
+        $to ??= static::hubTripTarget($trip);
+
+        return $to && \App\Support\Shipping\Islands::ready() && \App\Support\Shipping\Islands::bySea($to);
+    }
+
     /** Load on truck (sent when the trip leaves) and Delivered. */
     protected static function tripBoxSaved(Tripinvoice $t): void
     {
@@ -167,6 +181,12 @@ class Hooks
             $trip = $t->{$tripCol} ? Deliverylog::query()->find($t->{$tripCol}) : null;
             // Part 77 (board 116): on a trip TO another hub, the box is in transit to that hub, not out for delivery
             if ($col === 'is_loaded' && ($to = static::hubTripTarget($trip))) {
+                // Part 100b: a sea trip sends no "In transit": the sea statuses tell the trip (to port, sailing, arrived, at the hub)
+                if (static::isSeaTrip($trip, $to)) {
+                    Recorder::cancelWaiting('load:'.$t->id);
+
+                    continue;
+                }
                 $ev = Recorder::record($i, $to->is_company ? 'ds.partner_out' : 'ds.transfer_out', $to->hub_name, [
                     'source' => 'load:'.$t->id, 'trip' => $trip->trip_number, 'location' => $to->hub_name, 'state' => 'trip',
                 ]);
@@ -225,6 +245,16 @@ class Hooks
         Recorder::undoLatest((int) $r->invoice_id, ['ds.delivered', 'ds.delivered_damaged'], $r->user, Str::limit('Undo delivery: '.$why, 200, ''));
     }
 
+    /** The island name of a hub, as the consolidator statuses use it (Visayas, Mindanao). */
+    public static function seaIsland(?int $hubId): ?string
+    {
+        // Part 108b: the saved island, else the suggested one (Settings › Hubs · island & sea shows "(suggested)")
+        $hub = $hubId ? Logistichub::query()->find($hubId) : null;
+        $island = $hub ? \App\Support\Shipping\Islands::islandOf($hub) : null;
+
+        return $island ? Str::title((string) $island) : null;
+    }
+
     protected static function seaShipment(SeaShipment $s): void
     {
         if (! $s->wasChanged('status')) {
@@ -234,12 +264,14 @@ class Hooks
         if (! $code) {
             return;
         }
-        $island = $s->logistichub_id ? Logistichub::query()->whereKey($s->logistichub_id)->value('island') : null;
-        $place = $island ? Str::title((string) $island) : null;
-        $ids = Tripinvoice::query()->where('deliverylog_id', $s->deliverylog_id)->pluck('invoice_id');
-        foreach (Invoice::query()->whereKey($ids)->get() as $i) {
-            if (Recorder::linkIdFor($i->location_code)) {
-                Recorder::record($i, $code, $place, ['source' => 'sea:'.$s->id.':'.$i->id, 'trip' => $s->code, 'location' => $s->port_to ?: $place]);
+        // Part 108: each stop of the container with its own island (a Cebu box says Visayas, not the main hub's Mindanao)
+        foreach (\App\Support\Shipping\Shipments::stops($s) as $stop) {
+            $place = static::seaIsland($stop->logistichub_id ?: $s->logistichub_id);
+            $ids = Tripinvoice::query()->where('deliverylog_id', $stop->deliverylog_id)->pluck('invoice_id');
+            foreach (Invoice::query()->whereKey($ids)->get() as $i) {
+                if (Recorder::linkIdFor($i->location_code)) {
+                    Recorder::record($i, $code, $place, ['source' => 'sea:'.$s->id.':'.$i->id, 'trip' => $s->code, 'location' => $s->port_to ?: $place]);
+                }
             }
         }
     }

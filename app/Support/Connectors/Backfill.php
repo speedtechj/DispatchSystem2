@@ -89,8 +89,12 @@ class Backfill
         }
         $rows = Tripinvoice::query()->where('invoice_id', $i->id)->orderBy('id')->get();
         if (class_exists(SeaShipment::class)) {
-            foreach (SeaShipment::query()->whereIn('deliverylog_id', $rows->pluck('deliverylog_id'))->get() as $s) {
-                $island = $s->logistichub_id ? Logistichub::query()->whereKey($s->logistichub_id)->value('island') : null;
+            // Part 108: the shipment of the box's trip, as its main trip or another stop, with the island of that stop
+            $tripIds = $rows->pluck('deliverylog_id')->filter()->map(fn ($x) => (int) $x)->all();
+            $shipIds = \App\Support\Shipping\Shipments::stopsReady() ? \App\Models\Shipping\SeaShipmentStop::query()->whereIn('deliverylog_id', $tripIds)->pluck('sea_shipment_id')->all() : [];
+            foreach (SeaShipment::query()->where(fn ($q) => $q->whereIn('deliverylog_id', $tripIds)->orWhereIn('id', $shipIds ?: [0]))->get() as $s) {
+                $stop = collect(\App\Support\Shipping\Shipments::stops($s))->first(fn ($x) => in_array((int) $x->deliverylog_id, $tripIds, true));
+                $island = Hooks::seaIsland($stop?->logistichub_id ?: $s->logistichub_id); // Part 108b: saved or suggested
                 foreach ((array) $s->status_log as $n => $log) {
                     $code = ['at_port' => 'ds.to_port', 'sailed' => 'ds.sailing', 'arrived' => 'ds.arrived_port'][$log['status'] ?? ''] ?? null;
                     if ($code) {

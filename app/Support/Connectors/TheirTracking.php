@@ -58,9 +58,10 @@ class TheirTracking
     public static function ours(Invoice $i): array
     {
         return ConnectorEvent::query()->where('invoice_id', $i->id)->latest('id')->limit(30)->get()->map(fn (ConnectorEvent $e) => [
-            't' => ($e->corrects ? 'Undo → ' : '').$e->label, 'at' => $e->happened_at?->format('M j g:i A'),
+            't' => ($e->corrects ? (str_starts_with((string) $e->source, 'fix:') ? 'Correction → ' : 'Undo → ') : '').$e->label, 'at' => $e->happened_at?->format('M j g:i A'),
             'who' => implode(' · ', array_filter([$e->payload['by']['name'] ?? null, $e->payload['by']['role'] ?? null, $e->manual ? 'manual' : null, $e->priority === Backfill::PRIORITY ? 'backfill' : null])),
             'state' => $e->undone_by ? 'undone' : $e->state, 'msg' => $e->message, 'row' => $e->row_id,
+            'id' => $e->id, 'fix' => FixStatus::canFix($e), // Part 109: Change status…
         ])->all();
     }
 

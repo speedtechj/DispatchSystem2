@@ -87,6 +87,42 @@ class ConsolidatorTracking extends Page
             + TheirTracking::box($inv, $fresh) + ['ours' => TheirTracking::ours($inv)];
     }
 
+    /** Part 109 (board 142): Change status… on a row we saved */
+    public ?int $fixing = null;
+
+    public string $fixKey = '';
+
+    public string $fixWhy = '';
+
+    public bool $fixAll = true;
+
+    public function openFix(?int $id): void
+    {
+        $this->fixing = $id;
+        $this->fixKey = '';
+        $this->fixWhy = '';
+        $this->fixAll = true;
+    }
+
+    public function sendFix(): void
+    {
+        $e = $this->fixing ? \App\Models\Connectors\ConnectorEvent::find($this->fixing) : null;
+        $inv = $this->theirs ? ManualSend::findBox((string) $this->theirs['box']) : null;
+        if (! $e || ! $inv || (int) $e->invoice_id !== (int) $inv->id) {
+            return;
+        }
+        if ($this->fixKey === '' || trim($this->fixWhy) === '') {
+            \Filament\Notifications\Notification::make()->title('Pick the right status and say why')->warning()->send();
+
+            return;
+        }
+        $n = \App\Support\Connectors\FixStatus::send($e, $this->fixKey, $this->fixWhy, $this->fixAll, Auth::user());
+        $this->fixing = null;
+        \Filament\Notifications\Notification::make()->title($n ? 'Correction sent · '.$n.' '.\Illuminate\Support\Str::plural('box', $n) : 'Nothing to change')
+            ->body($n ? 'It goes first in the next send. Press Refresh in a minute.' : null)->{$n ? 'success' : 'warning'}()->send();
+        $this->findBox();
+    }
+
     public function refresh(): void
     {
         $this->findBox(true);

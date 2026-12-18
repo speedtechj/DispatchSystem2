@@ -34,13 +34,53 @@
         <span class="ds-sp__track"><span aria-hidden="true">{{ $s->mode === 'roro' ? '⛴️' : ($s->mode === 'lcl' ? '📦' : '🚢') }}</span><span><b>{{ $track }}</b><small>What the receiver sees on tracking</small></span></span>
         <span class="ds-sp__acts">
             @if ($canPress)
-                <x-filament::button wire:click="advance" :color="$blockers ? 'gray' : 'primary'">Mark: {{ $nextLabel }}</x-filament::button>
+                @if ($preview)
+                    {{-- Part 109 (board 142): show what each consolidator will see first --}}
+                    <x-filament::button x-on:click="$dispatch('ds-sea-preview')" :color="$blockers ? 'gray' : 'primary'">Mark: {{ $nextLabel }}</x-filament::button>
+                @else
+                    <x-filament::button wire:click="advance" :color="$blockers ? 'gray' : 'primary'">Mark: {{ $nextLabel }}</x-filament::button>
+                @endif
             @endif
             @if ($canReceive)
                 <x-filament::button color="success" wire:click="finishReceiving" wire:confirm="Finish receiving{{ $stops->count() > 1 ? ' at '.$receiveStop?->hub?->hub_name : '' }}? Boxes not scanned in get an Invoice Issue each.">Finish receiving{{ $stops->count() > 1 ? ' · '.$receiveStop?->hub?->hub_name : '' }}{{ $nextAfter ? ' · pass on to '.$nextAfter : '' }}</x-filament::button>
             @endif
         </span>
     </div>
+
+    @if ($preview && $canPress)
+        <div x-data="{ show: false }" x-on:ds-sea-preview.window="show = true" x-show="show" x-cloak wire:key="sea-preview-{{ $next }}"
+             style="display: flex; flex-direction: column; gap: .7rem; padding: 1rem 1.1rem; border-radius: 1rem; background: #fff; box-shadow: 0 10px 30px rgba(14,36,51,.14), 0 0 0 1px #dde3e8; color: #0e2433">
+            <b style="font-size: 1.05rem">Mark {{ $s->code }} as “{{ $nextLabel }}”?</b>
+            <small style="color: #5b6b78">Before it is sent: what each consolidator will see.</small>
+            @forelse ($preview['rows'] as $r)
+                @php($bad = $r['any'] || ! $r['name'])
+                <div style="padding: .6rem .75rem; border-radius: .75rem; background: {{ $bad ? '#fff4c6' : '#eaf6ef' }}">
+                    <span style="display: flex; gap: .5rem; align-items: center; flex-wrap: wrap"><b>{{ $bad ? '⚠' : '✓' }} {{ $r['link'] }}</b>
+                        <small style="padding: .1rem .45rem; border-radius: .4rem; background: #fff; font-weight: 800">{{ $r['boxes'] }} {{ Str::plural('box', $r['boxes']) }}</small>
+                        <small style="padding: .1rem .45rem; border-radius: .4rem; background: #fff; font-weight: 800">{{ $r['place'] ?? 'no island' }}</small></span>
+                    <small style="color: {{ $bad ? '#7a5a00' : '#5b6b78' }}">
+                        @if ($r['skip']) Not sent: this status is switched off in their Map.
+                        @elseif (! $r['name']) No status mapped: it waits in the Outbox (needs mapping).
+                        @elseif ($r['any']) No {{ $r['place'] ?? 'island' }} row: they would see the “any place” status: <b>{{ $r['name'] }}</b>
+                        @else They see: <b style="color: #0e2433">{{ $r['name'] }}</b>@endif
+                        @if ($bad && ($mapUrl = rescue(fn () => \App\Filament\Pages\ConsolidatorConnections::getUrl(panel: 'admin'), null, false))) · <a href="{{ $mapUrl }}" style="color: #1d6fb8; font-weight: 800">Fix in Map</a>@endif
+                    </small>
+                </div>
+            @empty
+                <small style="color: #5b6b78">No consolidator connected for these boxes: nothing is sent.</small>
+            @endforelse
+            @foreach ($preview['hubs'] as $h)
+                <div style="display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; padding: .55rem .75rem; border-radius: .75rem; background: #fdecea; font-size: .88rem">
+                    ⚠ Hub <b>{{ $h['name'] }}</b>: island not saved (suggested <b>{{ Str::title($h['island']) }}</b>).
+                    <button type="button" wire:click="saveIsland({{ $h['id'] }}, @js($h['island']))" style="padding: .3rem .7rem; border-radius: .5rem; background: #fff; font-weight: 800; box-shadow: inset 0 0 0 1px #dde3e8">Save {{ Str::title($h['island']) }}</button>
+                </div>
+            @endforeach
+            <span style="display: flex; gap: .5rem; justify-content: flex-end">
+                <button type="button" x-on:click="show = false" style="padding: .45rem .9rem; border-radius: .6rem; font-weight: 800; box-shadow: inset 0 0 0 1px #dde3e8">Cancel</button>
+                <button type="button" wire:click="advance" x-on:click="show = false" wire:loading.attr="disabled" style="padding: .45rem .9rem; border-radius: .6rem; font-weight: 800; background: #0e2433; color: #fff">Yes, {{ Str::lower($nextLabel) }}</button>
+            </span>
+        </div>
+    @endif
 
     {{-- Part 100 (board 136): Truck to port waits until the trip is taken --}}
     @foreach ($notTaken as $nt)

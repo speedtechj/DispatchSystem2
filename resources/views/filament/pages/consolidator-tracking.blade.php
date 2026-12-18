@@ -63,6 +63,33 @@
                             <span class="flex items-center justify-between gap-3"><b class="text-[14px]">{{ $o['t'] }}</b><small class="text-[12px] text-slate-500">{{ $o['at'] }}</small></span>
                             <small class="text-[12.5px] text-slate-600">{{ $o['who'] ?: '—' }}</small>
                             <span class="flex flex-wrap items-center gap-2"><span class="{{ $pill }} {{ $stCls($o['state']) }}">{{ $stT($o['state']) }}</span><small class="text-[11.5px] text-slate-500">{{ $o['msg'] ?: ($o['row'] ? 'row '.$o['row'] : '') }}</small></span>
+                            {{-- Part 109 (board 142): Change status… on a row we saved --}}
+                            @if (! empty($o['fix']))
+                                @if ($fixing === $o['id'])
+                                    @php($opts = \App\Support\Connectors\FixStatus::options(\App\Models\Connectors\ConnectorEvent::find($o['id'])))
+                                    @php($others = \App\Support\Connectors\FixStatus::others(\App\Models\Connectors\ConnectorEvent::find($o['id']))->count())
+                                    <div class="mt-2 flex flex-col gap-2 rounded-xl bg-white p-3 ring-1 ring-slate-200 dark:bg-white/5" wire:key="fix-{{ $o['id'] }}">
+                                        <b class="text-[13.5px]">Change their status for box {{ $theirs['box'] }}</b>
+                                        <label class="flex flex-col gap-1 text-[12px] text-slate-500">Right status (their list)
+                                            <select wire:model="fixKey" class="rounded-lg border-slate-300 text-[13.5px] text-slate-900 dark:bg-white/5 dark:text-white">
+                                                <option value="">Pick one…</option>
+                                                @foreach ($opts as $op)<option value="{{ $op['key'] }}">{{ $op['name'] }}</option>@endforeach
+                                            </select></label>
+                                        <label class="flex flex-col gap-1 text-[12px] text-slate-500">Why (required)
+                                            <input type="text" wire:model="fixWhy" maxlength="150" placeholder="e.g. Cebu box, not Mindanao" class="rounded-lg border-slate-300 text-[13.5px] text-slate-900 dark:bg-white/5 dark:text-white"></label>
+                                        @if ($others)
+                                            <label class="flex items-center gap-2 text-[13px]"><input type="checkbox" wire:model="fixAll" class="rounded">Fix the same status for the other <b>{{ $others }} {{ Str::plural('box', $others) }}</b> sent with it</label>
+                                        @endif
+                                        <small class="text-[11.5px] text-slate-500">Our wrong row is removed and the right one added, through the connector. Rows they added themselves are never touched.</small>
+                                        <span class="flex justify-end gap-2">
+                                            <button type="button" wire:click="openFix(null)" class="rounded-lg px-3 py-1.5 text-[13px] font-bold ring-1 ring-slate-300">Cancel</button>
+                                            <button type="button" wire:click="sendFix" wire:loading.attr="disabled" class="rounded-lg bg-[#0e2433] px-3 py-1.5 text-[13px] font-bold text-white">Send correction</button>
+                                        </span>
+                                    </div>
+                                @else
+                                    <button type="button" wire:click="openFix({{ $o['id'] }})" class="self-end rounded-lg bg-white px-3 py-1 text-[12.5px] font-bold ring-1 ring-slate-300 dark:bg-white/5">Change status…</button>
+                                @endif
+                            @endif
                         </div>
                     @empty
                         <p class="rounded-xl bg-[#f6f8fa] px-4 py-4 text-[13px] text-slate-500 dark:bg-white/5">Nothing sent from Dispatch System for this box yet.</p>
