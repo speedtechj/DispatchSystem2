@@ -4,7 +4,7 @@
     $chip = 'padding: .2rem .55rem; border-radius: .5rem; font-size: .78rem; font-weight: 800';
 @endphp
 <x-filament-widgets::widget>
-@if ($stacked->isNotEmpty() || $none->isNotEmpty() || $far)
+@if ($stacked->isNotEmpty() || $none->isNotEmpty() || $far || $multi)
 <div x-data="{ off: false }" x-show="! off" style="display: flex; flex-direction: column; gap: .9rem; color: #0e2433">
     @if ($stacked->isNotEmpty())
         <div style="display: flex; flex-direction: column; gap: .7rem; padding: 1rem 1.1rem; border-radius: 1rem; background: #fff8e0; box-shadow: 0 0 0 1px #f1dc8a">
@@ -63,6 +63,18 @@
                 @if ($none->count() > 8)<span style="font-size: .85rem; color: #1d6fb8; font-weight: 800">+{{ $none->count() - 8 }} more</span>@endif
             </span>
             <small style="color: #5b6b78">Tip: give each truck a team on the @if ($crewUrl)<a href="{{ $crewUrl }}" style="color: #1d6fb8; font-weight: 700">Crew board</a>@else Crew board @endif: new trips copy it by themselves.</small>
+        </div>
+    @endif
+
+    @if ($multi)
+        <div style="display: flex; flex-direction: column; gap: .4rem; padding: 1rem 1.1rem; border-radius: 1rem; background: #f3f0fd; box-shadow: 0 0 0 1px #d8cff5">
+            <b style="font-size: 1.05rem">🔁 {{ count($multi) }} {{ Str::plural('person', count($multi)) }} on more than one open trip · the driver app shows only one</b>
+            @foreach ($multi as $i => $m)
+                <span style="font-size: .9rem" wire:key="multi-{{ $i }}"><b>{{ $m['user'] }}</b>:
+                    @foreach ($m['trips'] as $tr)<a href="{{ $this->tripUrl($tr['id']) }}" style="font-weight: 800; color: {{ $tr['number'] === $m['shown'] ? '#1f8a5b' : '#1d6fb8' }}">{{ $tr['number'] }}</a>{{ $loop->last ? '' : ', ' }}@endforeach
+                    · app shows <b>{{ $m['shown'] ?? 'none' }}</b></span>
+            @endforeach
+            <small style="color: #5b6b78">Release the trips that are done, or change the crew of the others.</small>
         </div>
     @endif
 

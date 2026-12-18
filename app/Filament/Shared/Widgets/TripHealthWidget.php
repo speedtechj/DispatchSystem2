@@ -34,7 +34,7 @@ class TripHealthWidget extends Widget
 
     protected function panelPage(string $name): ?string
     {
-        $panel = Filament::getCurrentPanel()?->getId() === 'warehouse' ? 'Warehouse\\Pages\\' : 'Pages\\';
+        $panel = ['warehouse' => 'Warehouse\\Pages\\', 'company' => 'Company\\Pages\\'][Filament::getCurrentPanel()?->getId()] ?? 'Pages\\';
         $class = 'App\\Filament\\'.$panel.$name;
 
         return class_exists($class) ? $class : null;
@@ -69,9 +69,10 @@ class TripHealthWidget extends Widget
         $stacked = TripHealth::stacked($hub);
         $none = TripHealth::noCrew($hub);
         $far = TripHealth::otherHub($hub);
+        $multi = TripHealth::onMany($hub);
 
         return [
-            'stacked' => $stacked, 'none' => $none, 'far' => $far, 'admin' => $hub === null,
+            'stacked' => $stacked, 'none' => $none, 'far' => $far, 'multi' => $multi, 'admin' => $hub === null,
             'reasons' => TripFlow::RELEASE_REASONS, 'crewUrl' => ($c = $this->panelPage('CrewBoard')) ? $c::getUrl() : null,
             'left' => fn (Deliverylog $t) => TripFlow::ready() ? TripFlow::left($t) : 0,
         ];

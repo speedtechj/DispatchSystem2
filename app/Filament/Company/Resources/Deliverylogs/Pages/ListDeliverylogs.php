@@ -16,6 +16,7 @@ class ListDeliverylogs extends ListRecords
     protected function getHeaderWidgets(): array
     {
         return [
+            \App\Filament\Shared\Widgets\TripHealthWidget::class, // Part 107c: the same warnings for the partner hub
             TripBoard::make(['kind' => 'hub', 'resource' => DeliverylogResource::class]),
         ];
     }

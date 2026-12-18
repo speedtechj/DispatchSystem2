@@ -62,3 +62,28 @@ it('flags a trip crew of another hub for the hub', function () {
     TripCrew::create(['deliverylog_id' => $this->trip->id, 'user_id' => $far->id]);
     expect(collect(TripHealth::otherHub((int) $this->trip->logistichub_id))->where('kind', 'trip')->pluck('id')->all())->toContain($this->trip->id);
 });
+
+/** Part 107b/c: two trucks with stacked trips (the 500), and a person on two open trips. */
+it('shows two stacked trucks without error and who is on more than one open trip', function () {
+    // the demo has one truck: make a second one
+    $other = \App\Models\Truck::where('id', '!=', $this->trip->truck_id)->first();
+    if (! $other) {
+        $other = \App\Models\Truck::findOrFail($this->trip->truck_id)->replicate();
+        $other->forceFill(['plate_no' => 'TST 107'])->save();
+    }
+    $mk = fn ($truck) => Deliverylog::create(['truck_id' => $truck, 'logistichub_id' => $this->trip->logistichub_id, 'assigned_to' => $this->trip->assigned_to,
+        'user_id' => $this->admin->id, 'trip_day' => 1, 'eta' => today(), 'departure_date' => today(), 'is_active' => true]);
+    $mk($this->trip->truck_id);
+    $a = $mk($other->id);
+    $b = $mk($other->id);
+    Livewire::test(TripHealthWidget::class)->assertOk()->assertSee('2 trucks have more than one open trip');
+
+    if (TripFlow::ready()) {
+        $driver = User::where('email', 'driver@example.com')->firstOrFail();
+        TripFlow::setCrew($a, [$driver->id], 'other');
+        TripFlow::setCrew($b, [$driver->id], 'other');
+        $m = collect(TripHealth::onMany(null))->firstWhere('user', $driver->full_name);
+        expect($m)->not->toBeNull()->and(count($m['trips']))->toBeGreaterThanOrEqual(2);
+        Livewire::test(TripHealthWidget::class)->assertSee('on more than one open trip');
+    }
+});

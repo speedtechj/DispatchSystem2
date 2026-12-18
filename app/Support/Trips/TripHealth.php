@@ -85,4 +85,26 @@ class TripHealth
 
         return $out;
     }
+
+    /**
+     * People on more than one open trip: the driver app shows only one of them (the newest that is not waiting),
+     * so the other trips look "gone" for them. @return list<array{user: string, trips: list<array{id: int, number: string}>, shown: ?string}>
+     */
+    public static function onMany(?int $hub): array
+    {
+        if (! TripFlow::ready()) {
+            return [];
+        }
+        $open = static::open($hub)->pluck('trip_number', 'id');
+        $out = [];
+        foreach (TripCrew::whereIn('deliverylog_id', $open->keys())->get()->groupBy('user_id') as $uid => $rows) {
+            if ($rows->count() < 2 || ! ($u = User::find($uid)) || ! $u->is_active) {
+                continue;
+            }
+            $out[] = ['user' => (string) $u->full_name, 'trips' => $rows->sortBy('deliverylog_id')->map(fn ($r) => ['id' => (int) $r->deliverylog_id, 'number' => (string) $open[$r->deliverylog_id]])->values()->all(),
+                'shown' => TripFlow::tripFor($u)?->trip_number];
+        }
+
+        return $out;
+    }
 }
