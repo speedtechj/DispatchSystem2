@@ -262,6 +262,7 @@ class DeliverylogsTable
                         }),
                     TripActions::release(),
                     TripActions::crew(),
+                    TripActions::deleteEmpty(), // Part 114
                     EditAction::make()
                         ->label('Edit')
                         ->icon(Heroicon::PencilSquare)

@@ -98,6 +98,27 @@ class TripActions
     }
 
     /** Backup: release the truck by hand, with a reason. Normally the trip closes by itself. */
+    /** Part 114 (board 146): delete a trip made by mistake, only while it is empty. */
+    public static function deleteEmpty(): Action
+    {
+        return Action::make('deleteEmptyTrip')
+            ->label('Delete trip…')
+            ->icon('heroicon-o-trash')
+            ->color('danger')
+            ->disabled(fn (Deliverylog $record): bool => \App\Support\Trips\TripDelete::blocker($record) !== null)
+            ->tooltip(fn (Deliverylog $record): ?string => ($why = \App\Support\Trips\TripDelete::blocker($record)) ? $why.': use Release truck → Trip cancelled' : null)
+            ->requiresConfirmation()
+            ->modalHeading(fn (Deliverylog $record): string => 'Delete trip '.$record->trip_number.'?')
+            ->modalDescription(fn (Deliverylog $record): string => 'It has no boxes, no crew took it and no status was sent.'.($record->truck ? ' The truck '.$record->truck->plate_no.' is free again.' : ''))
+            ->modalSubmitActionLabel('Yes, delete')
+            ->action(function (Deliverylog $record): void {
+                $no = $record->trip_number;
+                \App\Support\Trips\TripDelete::delete($record, Auth::user())
+                    ? Notification::make()->title('Trip '.$no.' deleted')->success()->send()
+                    : Notification::make()->title('It is not empty any more')->body(\App\Support\Trips\TripDelete::blocker($record))->warning()->send();
+            });
+    }
+
     public static function release(): Action
     {
         return Action::make('releasetruct')
