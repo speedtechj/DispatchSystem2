@@ -15,6 +15,65 @@ use Illuminate\Support\Facades\Schema;
  */
 class TripDelete
 {
+    /** Part 119: answers of this request (app id, kind, trip id, last change). */
+    protected static array $memo = [];
+
+    protected static ?array $tripNo = null;
+
+    protected static ?int $watching = null;
+
+    protected static function memo(string $kind, $trip, \Closure $work): ?string
+    {
+        // kept 10 seconds at most (queue workers live long), and forgotten when a box joins or leaves a trip
+        $key = spl_object_id(app()).':'.intdiv(time(), 10).':'.$kind.':'.$trip->id.':'.($trip->updated_at?->getTimestamp() ?? 0).':'.(int) $trip->is_lock;
+        if (static::$watching !== spl_object_id(app())) {
+            static::$watching = spl_object_id(app());
+            static::$memo = [];
+            $forget = function (): void {
+                static::$memo = [];
+            };
+            foreach ([\App\Models\Tripinvoice::class, \App\Models\Whtripinvoice::class, \App\Models\Connectors\ConnectorEvent::class] as $m) {
+                if (class_exists($m)) {
+                    $m::created($forget);
+                    $m::updated($forget);
+                    $m::deleted($forget);
+                }
+            }
+        }
+        if (! array_key_exists($key, static::$memo)) {
+            if (count(static::$memo) > 2000) {
+                static::$memo = [];
+            }
+            static::$memo[$key] = $work();
+        }
+
+        return static::$memo[$key];
+    }
+
+    /** Forget the remembered answers (after a change made without the models). */
+    public static function forget(): void
+    {
+        static::$memo = [];
+    }
+
+    /** Was a status sent to the consolidator with this trip number? Part 119: uses the indexed trip_no when it is there. */
+    public static function statusSent($tripNumber): bool
+    {
+        if (blank($tripNumber)) {
+            return false;
+        }
+        if (static::$tripNo === null || static::$tripNo[0] !== spl_object_id(app())) {
+            static::$tripNo = [spl_object_id(app()), Schema::hasTable('connector_events'), Schema::hasTable('connector_events') && Schema::hasColumn('connector_events', 'trip_no')];
+        }
+        if (! static::$tripNo[1]) {
+            return false;
+        }
+
+        return static::$tripNo[2]
+            ? DB::table('connector_events')->where('trip_no', (string) $tripNumber)->exists()
+            : DB::table('connector_events')->where('payload->trip', (string) $tripNumber)->exists();
+    }
+
     /** Set-up rows only: removed with the trip. */
     protected const SETUP = ['trip_crews', 'trip_cities', 'trip_changes', 'trip_routes', 'trip_stops', 'trip_pickers', 'gallery_allows', 'sort_scans', 'set_splits'];
 
@@ -28,6 +87,13 @@ class TripDelete
 
     /** Why the trip cannot be deleted; null when it can. */
     public static function blocker(Deliverylog $trip): ?string
+    {
+        // Part 119: asked several times per row on a list (hidden, heading, action): worked out once per request
+        // the sent-status check is not remembered: it reads an index and must always be fresh
+        return static::memo('d', $trip, fn () => static::findBlocker($trip)) ?? (static::statusSent($trip->trip_number) ? 'A status was sent' : null);
+    }
+
+    protected static function findBlocker(Deliverylog $trip): ?string
     {
         if ($trip->is_lock) {
             return 'It is locked';
@@ -46,16 +112,13 @@ class TripDelete
                 return 'Has '.$what;
             }
         }
-        if (Schema::hasTable('connector_events') && $trip->trip_number
-            && DB::table('connector_events')->where('payload->trip', (string) $trip->trip_number)->exists()) {
-            return 'A status was sent';
-        }
 
         return null;
     }
 
     public static function delete(Deliverylog $trip, ?User $by): bool
     {
+        static::$memo = [];
         if (static::blocker($trip) !== null) {
             return false;
         }
@@ -86,6 +149,11 @@ class TripDelete
     /** Why the warehouse trip cannot be deleted; null when it can. */
     public static function whBlocker(Whdeliverylog $trip): ?string
     {
+        return static::memo('w', $trip, fn () => static::findWhBlocker($trip)) ?? (static::statusSent($trip->trip_number) ? 'A status was sent' : null);
+    }
+
+    protected static function findWhBlocker(Whdeliverylog $trip): ?string
+    {
         if ($trip->is_lock) {
             return 'It is locked';
         }
@@ -94,16 +162,13 @@ class TripDelete
                 return 'Has '.$what;
             }
         }
-        if (Schema::hasTable('connector_events') && $trip->trip_number
-            && DB::table('connector_events')->where('payload->trip', (string) $trip->trip_number)->exists()) {
-            return 'A status was sent';
-        }
 
         return null;
     }
 
     public static function deleteWh(Whdeliverylog $trip, ?User $by): bool
     {
+        static::$memo = [];
         if (static::whBlocker($trip) !== null) {
             return false;
         }
