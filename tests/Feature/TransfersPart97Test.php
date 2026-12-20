@@ -160,3 +160,15 @@ it('closes the trip from the panel question, why required', function () {
     Livewire::test(ListWhdeliverylogs::class)->call('closeTripWhy', $id, 'Done by hand')->call('toggleLock', $id);
     expect((bool) $this->trip->fresh()->is_active)->toBeFalse()->and((bool) $this->trip->fresh()->is_lock)->toBeTrue();
 });
+
+
+/** Part 114c: an empty warehouse trip can be deleted from the panel; one with boxes cannot. */
+it('deletes an empty warehouse trip and keeps one with boxes', function () {
+    expect(\App\Support\Trips\TripDelete::whBlocker($this->trip))->toBe('Has boxes');
+    $empty = $this->trip->replicate();
+    $empty->forceFill(['trip_number' => 'WT-114', 'is_lock' => false])->saveQuietly();
+    expect(\App\Support\Trips\TripDelete::whBlocker($empty))->toBeNull();
+    Livewire::test(ListWhdeliverylogs::class)->call('openTrip', $empty->id)->assertSee('Delete trip')->call('deleteEmpty', $empty->id)
+        ->call('deleteEmpty', $this->trip->id);
+    expect(Whdeliverylog::find($empty->id))->toBeNull()->and(Whdeliverylog::find($this->trip->id))->not->toBeNull();
+});

@@ -4,6 +4,7 @@ namespace App\Support\Trips;
 
 use App\Models\Deliverylog;
 use App\Models\User;
+use App\Models\Whdeliverylog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -76,6 +77,46 @@ class TripDelete
             }
         });
         Log::info('Trip deleted (empty)', ['trip' => $trip->trip_number, 'id' => $trip->id, 'by' => $by?->id]);
+
+        return true;
+    }
+
+    // ------------------------------------------------------------------ Part 114c: warehouse trips (transfers)
+
+    /** Why the warehouse trip cannot be deleted; null when it can. */
+    public static function whBlocker(Whdeliverylog $trip): ?string
+    {
+        if ($trip->is_lock) {
+            return 'It is locked';
+        }
+        foreach (['whtripinvoices' => 'boxes', 'box_photos' => 'photos', 'wh_crossdocks' => 'cross-dock boxes'] as $table => $what) {
+            if (Schema::hasTable($table) && Schema::hasColumn($table, 'whdeliverylog_id') && DB::table($table)->where('whdeliverylog_id', $trip->id)->exists()) {
+                return 'Has '.$what;
+            }
+        }
+        if (Schema::hasTable('connector_events') && $trip->trip_number
+            && DB::table('connector_events')->where('payload->trip', (string) $trip->trip_number)->exists()) {
+            return 'A status was sent';
+        }
+
+        return null;
+    }
+
+    public static function deleteWh(Whdeliverylog $trip, ?User $by): bool
+    {
+        if (static::whBlocker($trip) !== null) {
+            return false;
+        }
+        DB::transaction(function () use ($trip) {
+            foreach (['sort_scans', 'set_splits'] as $table) {
+                if (Schema::hasTable($table) && Schema::hasColumn($table, 'whdeliverylog_id')) {
+                    DB::table($table)->where('whdeliverylog_id', $trip->id)->delete();
+                }
+            }
+            $trip->delete();
+        });
+        \Illuminate\Support\Facades\Cache::forget('transfers.sum');
+        Log::info('Warehouse trip deleted (empty)', ['trip' => $trip->trip_number, 'id' => $trip->id, 'by' => $by?->id]);
 
         return true;
     }

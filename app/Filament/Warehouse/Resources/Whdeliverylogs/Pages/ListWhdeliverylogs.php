@@ -196,6 +196,20 @@ class ListWhdeliverylogs extends ListRecords
         }
     }
 
+    /** Part 114c: delete an empty warehouse trip from the panel. */
+    public function deleteEmpty(int $id): void
+    {
+        if (($t = $this->trip($id)) && ($row = Whdeliverylog::whereKey($t->id)->first())) {
+            $no = $row->trip_number;
+            if (\App\Support\Trips\TripDelete::deleteWh($row, Auth::user())) {
+                $this->open = null;
+                Notification::make()->title('Trip '.$no.' deleted')->success()->send();
+            } else {
+                Notification::make()->title('It is not empty any more')->warning()->send();
+            }
+        }
+    }
+
     public function toggleLock(int $id): void
     {
         if ($t = $this->trip($id)) {

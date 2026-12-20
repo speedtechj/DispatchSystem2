@@ -172,6 +172,22 @@ class WhdeliverylogsTable
                                 ->success()
                                 ->send();
                         }),
+                    // Part 114c: delete a warehouse trip made by mistake, only while it is empty
+                    Action::make('deleteEmptyWhTrip')
+                        ->label('Delete trip…')
+                        ->icon('heroicon-o-trash')
+                        ->color('danger')
+                        ->hidden(fn ($record): bool => \App\Support\Trips\TripDelete::whBlocker($record) !== null)
+                        ->requiresConfirmation()
+                        ->modalHeading(fn ($record): string => 'Delete trip '.$record->trip_number.'?')
+                        ->modalDescription('It has no boxes and no status was sent.')
+                        ->modalSubmitActionLabel('Yes, delete')
+                        ->action(function ($record): void {
+                            $no = $record->trip_number;
+                            \App\Support\Trips\TripDelete::deleteWh($record, Auth::user())
+                                ? Notification::make()->title('Trip '.$no.' deleted')->success()->send()
+                                : Notification::make()->title('It is not empty any more')->warning()->send();
+                        }),
                     EditAction::make()
                         ->label('Edit')
                         ->icon(Heroicon::PencilSquare)

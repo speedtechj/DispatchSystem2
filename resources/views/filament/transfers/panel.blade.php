@@ -74,6 +74,17 @@
         @else
             <button type="button" x-on:click="ask = ask === 'reopen' ? null : 'reopen'" style="{{ $btn }}">Open the trip again…</button>
         @endif
+        {{-- Part 114c: delete an empty trip (hidden when it has anything) --}}
+        @php($row = \App\Models\Whdeliverylog::find($trip->id))
+        @if ($row && \App\Support\Trips\TripDelete::whBlocker($row) === null)
+            <button type="button" x-on:click="ask = ask === 'delete' ? null : 'delete'" style="{{ $btn }}; color: #c0392b">🗑 Delete trip…</button>
+            <div x-show="ask === 'delete'" x-cloak style="display: flex; flex-direction: column; gap: .6rem; padding: .9rem; border-radius: .9rem; background: #fdecea">
+                <b>Delete trip {{ $trip->trip_number }}?</b>
+                <small style="color: #5b6b78">It has no boxes and no status was sent.</small>
+                <span style="display: flex; gap: .5rem; justify-content: flex-end"><button type="button" x-on:click="ask = null" style="{{ $btn }}">Cancel</button>
+                    <button type="button" wire:click="deleteEmpty({{ $trip->id }})" x-on:click="ask = null" style="{{ $btn }}; background: #c0392b; color: #fff; box-shadow: none">Yes, delete</button></span>
+            </div>
+        @endif
         {{-- Part 103f: the question is asked inside the panel (a modal over the panel hung) --}}
         <div x-show="ask === 'lock'" x-cloak style="display: flex; flex-direction: column; gap: .6rem; padding: .9rem; border-radius: .9rem; background: #f4f6f8">
             <b>{{ $trip->is_lock ? 'Unlock' : 'Lock' }} trip {{ $trip->trip_number }}?</b>
