@@ -20,7 +20,7 @@ return new class extends Migration
         try {
             $driver = DB::connection()->getDriverName();
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                DB::statement("ALTER TABLE connector_events ADD COLUMN trip_no VARCHAR(191) AS (LEFT(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.trip')), 191)) STORED NULL");
+                DB::statement("ALTER TABLE connector_events ADD COLUMN trip_no VARCHAR(191) AS (LEFT(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.trip')), 191)) STORED");
                 DB::statement('CREATE INDEX connector_events_trip_no_index ON connector_events (trip_no)');
             } elseif ($driver === 'sqlite') {
                 // SQLite only adds VIRTUAL generated columns to an existing table

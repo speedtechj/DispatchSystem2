@@ -116,9 +116,11 @@ class TripPage extends Page
             TripActions::crew()->record($trip),
             TripActions::release()->record($trip),
             Action::make('boxes')
-                ->label('Boxes & edit')
+                // Part 119e: a trip of another hub opens in Partner hubs (the edit page only opens this account's own hub trips: 404)
+                ->label(fn () => $this->ownTrip($trip) ? 'Boxes & edit' : 'Open in Partner hubs')
                 ->color('gray')
                 ->icon(Heroicon::PencilSquare)
+                ->visible(fn () => $this->editUrl($trip) !== null)
                 ->url(fn () => $this->editUrl($trip)),
         ];
     }
@@ -154,7 +156,24 @@ class TripPage extends Page
     {
         $resource = collect(Filament::getCurrentPanel()?->getResources() ?? [])->first(fn ($r) => $r::getModel() === Deliverylog::class);
 
-        return $resource && $resource::hasPage('edit') ? $resource::getUrl('edit', ['record' => $trip]) : null;
+        if ($resource && $resource::hasPage('edit') && $this->ownTrip($trip)) {
+            return $resource::getUrl('edit', ['record' => $trip]);
+        }
+        // Part 119e: the office looking at a partner hub's trip
+        if (Filament::getCurrentPanel()?->getId() === 'admin' && class_exists(\App\Filament\Pages\PartnerHubs::class) && \App\Filament\Pages\PartnerHubs::canAccess()
+            && \App\Support\Hubs\PartnerHubBoard::hubs()->contains('id', $trip->logistichub_id)) {
+            return \App\Filament\Pages\PartnerHubs::getUrl(['hub' => $trip->logistichub_id]);
+        }
+
+        return null;
+    }
+
+    /** The panel's trip list (and its edit page) holds this trip. */
+    protected function ownTrip(Deliverylog $trip): bool
+    {
+        $resource = collect(Filament::getCurrentPanel()?->getResources() ?? [])->first(fn ($r) => $r::getModel() === Deliverylog::class);
+
+        return $resource && rescue(fn () => $resource::getEloquentQuery()->whereKey($trip->id)->exists(), false, false);
     }
 
     protected function getViewData(): array
