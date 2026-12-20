@@ -75,3 +75,16 @@ it('offers boxes to top up the truck when everything is loaded and there is room
         ->call('topUpAdd', $this->waiting[0]->id)->assertSet('screen', 'scan');
     expect(Tripinvoice::where('deliverylog_id', $trip->id)->where('invoice', 'TS-4')->exists())->toBeTrue();
 });
+
+/** Part 116 (board 148): no capacity and no cargo size = no limit (it was 50). */
+it('treats a truck with no capacity and no cargo size as no limit', function () {
+    $truck = \App\Models\Truck::firstOrFail();
+    $truck->update(['capacity' => null, 'cargo_length_cm' => null, 'cargo_width_cm' => null, 'cargo_height_cm' => null]);
+    expect(TruckSpace::unlimited($truck->fresh()))->toBeTrue()
+        ->and(TruckSpace::usable($truck->fresh()))->toBe(TruckSpace::NO_LIMIT)
+        ->and(TruckSpace::show(TruckSpace::usable($truck->fresh())))->toBe('∞')
+        ->and(TruckSpace::room(TruckSpace::NO_LIMIT, 54))->toBe('∞');
+    $truck->update(['capacity' => 40]);
+    expect(TruckSpace::unlimited($truck->fresh()))->toBeFalse()->and(TruckSpace::usable($truck->fresh()))->toBe(40)
+        ->and(TruckSpace::show(40))->toBe('40');
+});

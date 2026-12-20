@@ -51,6 +51,18 @@
             <p @class(['ds-tp__warn', 'is-'.$w['tone']])>{{ $w['text'] }}</p>
         @endforeach
 
+        {{-- Part 115 (board 147): History of this trip --}}
+        @if ($history->isNotEmpty())
+            <details style="padding: .8rem 1rem; border-radius: 1rem; background: #fff; box-shadow: 0 0 0 1px #dde3e8; color: #0e2433">
+                <summary style="cursor: pointer; font-weight: 800">History · {{ $history->count() }} {{ Str::plural('change', $history->count()) }}</summary>
+                <div style="display: flex; flex-direction: column; gap: .3rem; margin-top: .6rem; font-size: .88rem">
+                    @foreach ($history as $h)
+                        <span><span style="color: #5b6b78">{{ $h->created_at?->format('M j g:i A') }}</span> · <b>{{ $h->who() }}</b> · {{ $h->whatChanged() }}</span>
+                    @endforeach
+                </div>
+            </details>
+        @endif
+
         {{-- Part 112 (board 144): the partner's own truck takes the boxes here --}}
         @if ($pickupHub)
             @php($in = 'padding: .55rem .7rem; border-radius: .6rem; border: 1px solid #dde3e8; width: 100%; background: #fff; color: #0e2433')

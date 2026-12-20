@@ -48,7 +48,7 @@
                         @endforelse
                     </span>
                 </span>
-                <span class="ds-fl__load"><small>{{ $c['loadLabel'] }}</small><small>{{ $c['load'] }} of {{ $c['space'] }} space</small></span>
+                <span class="ds-fl__load"><small>{{ $c['loadLabel'] }}</small><small>{{ $c['load'] }} {{ $c['space'] >= \App\Support\TruckSpace::NO_LIMIT ? 'space · ∞ no limit' : 'of '.$c['space'].' space' }}</small></span>
                 <span class="ds-fl__bar"><i style="width: {{ $c['pct'] }}%" @class(['is-full' => $c['pct'] > 90])></i></span>
                 @if (isset($flagged[$c['truck']->id]))<span class="ds-fl__note is-warn">Possible duplicate of {{ $flagged[$c['truck']->id] }}</span>
                 @elseif ($c['note'])<span class="ds-fl__note is-{{ $c['note'][1] }}">{{ $c['note'][0] }}</span>@endif

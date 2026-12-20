@@ -42,6 +42,9 @@ class AppServiceProvider extends ServiceProvider
         // Part 54a: a developer may open every page the Setup guide points to (like the super admin), without a role
         \Illuminate\Support\Facades\Gate::before(fn ($user) => \App\Support\Dev\Dev::is($user) ? true : null);
 
+        // Part 115 (board 147): Activity, an audit log (it only writes down what happens)
+        \App\Support\Activity\Activity::boot();
+
         // Part 74 (board 111): Dev panel › Email (Gmail or another mail server), put in when mail is first used
         $this->app->afterResolving('mail.manager', fn () => \App\Support\Mail\MailSettings::apply());
         // Part 75 (board 112): count every email that leaves (Dev panel › Email › Usage)

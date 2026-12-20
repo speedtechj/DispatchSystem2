@@ -110,21 +110,21 @@
                         @endforeach
                     </span>
                     <span class="ds-pt__fillrow">
-                        <span class="ds-pt__fill"><i style="width: {{ $t['pct'] }}%" @class(['is-full' => $t['pct'] >= 100])></i><span>About {{ $t['load'] }} of {{ $t['cap'] }} space{{ $t['pct'] >= 100 ? ' · full' : '' }}</span></span>
+                        <span class="ds-pt__fill"><i style="width: {{ $t['pct'] }}%" @class(['is-full' => $t['pct'] >= 100])></i><span>About {{ $t['load'] }} of {{ \App\Support\TruckSpace::show($t['cap']) }} space{{ $t['pct'] >= 100 ? ' · full' : '' }}</span></span>
                         <span @class(['ds-pt__age', 'is-old' => $t['days'] >= 4, 'is-mid' => $t['days'] === 3])>{{ $t['days'] ? 'Oldest '.$t['days'].' '.Str::plural('day', $t['days']) : 'Today' }}</span>
                     </span>
                     <span class="ds-pt__why"><span aria-hidden="true">✦</span><span>{{ $t['why'] }}</span></span>
                     @if ($tops[$t['i']] ?? [])
                         @php($pick = $t['topPick'] ?? $tops[$t['i']][0]['key'])
                         <span class="ds-pt__top">
-                            <b><span aria-hidden="true">✦</span> Room for {{ $t['cap'] - $t['load'] }} more · top up with</b>
+                            <b><span aria-hidden="true">✦</span> Room for {{ \App\Support\TruckSpace::room($t['cap'], $t['load']) }} more · top up with</b>
                             @foreach ($tops[$t['i']] as $o)
                                 <button type="button" wire:click="pickTop({{ $t['i'] }}, @js($o['key']))" @class(['ds-pt__topopt', 'is-on' => $pick === $o['key']])><i class="ds-te__radio"></i><span><b>{{ $o['city'] }}, {{ $o['province'] }}</b><small>{{ $o['same'] ? 'Same province' : 'Next province' }} · {{ $o['days'] ? $o['days'].' '.Str::plural('day', $o['days']).' old' : 'today' }}</small></span><span class="ds-cb__pill">{{ $o['boxes'] }} {{ Str::plural('box', $o['boxes']) }}</span></button>
                             @endforeach
                             <span class="ds-pt__topbtns"><button type="button" class="ds-te__btn is-main" wire:click="addTop({{ $t['i'] }})">Add to this trip</button><button type="button" class="ds-te__btn ds-wc__ghost" wire:click="skipTop({{ $t['i'] }})">No thanks</button></span>
                         </span>
                     @endif
-                    @if (! empty($t['topped']))<small class="ds-pt__ok">✓ {{ $t['topped'] }}</small>@elseif (! empty($t['noTop']))<small class="ds-pt__muted">No top-up · {{ $t['cap'] - $t['load'] }} space stays free</small>@endif
+                    @if (! empty($t['topped']))<small class="ds-pt__ok">✓ {{ $t['topped'] }}</small>@elseif (! empty($t['noTop']))<small class="ds-pt__muted">No top-up · {{ \App\Support\TruckSpace::room($t['cap'], $t['load']) }} space stays free</small>@endif
                     @if ($t['on'])
                         <button type="button" wire:click="toggleSms({{ $t['i'] }})" @disabled(! $smsOn) @class(['ds-pt__sms', 'is-on' => $smsOn && ($t['sms'] ?? true)])><i>{{ $smsOn && ($t['sms'] ?? true) ? '✓' : '' }}</i>Send SMS for this trip <small>· {{ ! $smsOn ? 'off for all trips in SMS settings' : (($t['sms'] ?? true) ? 'receivers get a text when it is locked' : 'no text for this trip only') }}</small></button>
                     @endif

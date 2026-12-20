@@ -47,14 +47,14 @@
                     <span class="ds-ph__part">
                         <span class="ds-ph__head"><b>Trip {{ $ti + 1 }}</b><span @class(['ds-cb__pill', 'is-own' => ! $later, 'is-warn' => $later])>{{ $later ? 'Tomorrow' : 'Now' }}</span></span>
                         <small>🚚 {{ $later ? 'next free truck' : ($t['plate'] ?? 'No truck yet') }} · {{ collect($t['cities'])->pluck('city')->unique()->join(', ') }}</small>
-                        <span class="ds-ph__bar"><i style="width: {{ min(100, round($t['load'] / max(1, $t['cap']) * 100)) }}%">About {{ $t['load'] }} of {{ $t['cap'] }} space</i></span>
+                        <span class="ds-ph__bar"><i style="width: {{ min(100, round($t['load'] / max(1, $t['cap']) * 100)) }}%">About {{ $t['load'] }} of {{ \App\Support\TruckSpace::show($t['cap']) }} space</i></span>
                         <small class="ds-pt__muted">✦ {{ $ti === 0 ? 'Priority, tried-before and oldest boxes first. Whole customers only.' : ($later ? 'Waits for a truck'.($h['coming'] ? ' and the next container ('.$h['coming'].' boxes on the way)' : '').'.' : 'Same cities kept together, so the hub splits them easily.') }}</small>
                     </span>
                 @endforeach
             @elseif ($h['trips'])
                 @php($t = $h['trips'][0])
-                <span @class(['ds-cb__pill', 'ds-ph__truck', 'is-own' => $t['plate'], 'is-none' => ! $t['plate']])>🚚 {{ $t['plate'] ?? 'No truck yet' }}{{ $t['plate'] ? ' · '.$t['cap'].' space' : '' }}</span>
-                <span class="ds-ph__bar"><i style="width: {{ min(100, round($t['load'] / max(1, $t['cap']) * 100)) }}%">About {{ $t['load'] }} of {{ $t['cap'] }} space</i></span>
+                <span @class(['ds-cb__pill', 'ds-ph__truck', 'is-own' => $t['plate'], 'is-none' => ! $t['plate']])>🚚 {{ $t['plate'] ?? 'No truck yet' }}{{ $t['plate'] ? ' · '.\App\Support\TruckSpace::show($t['cap']).' space' : '' }}</span>
+                <span class="ds-ph__bar"><i style="width: {{ min(100, round($t['load'] / max(1, $t['cap']) * 100)) }}%">About {{ $t['load'] }} of {{ \App\Support\TruckSpace::show($t['cap']) }} space</i></span>
             @endif
             <small class="ds-ph__tip">✦ {{ $h['tip'] }}</small>
             @if ($state)

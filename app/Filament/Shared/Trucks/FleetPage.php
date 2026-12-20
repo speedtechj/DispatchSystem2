@@ -122,7 +122,7 @@ class FleetPage extends Page
             'color' => static::COLORS[$t->id % count(static::COLORS)],
             'crew' => $team->map(fn ($c) => ['ini' => Str::upper(Str::substr((string) $c->member->first_name, 0, 1).Str::substr((string) $c->member->last_name, 0, 1)), 'name' => $c->member->full_name])->values()->all(),
             'load' => $load, 'space' => $space, 'loadLabel' => $loadLabel,
-            'pct' => $space ? min(100, (int) round($load / $space * 100)) : 0,
+            'pct' => $space && $space < TruckSpace::NO_LIMIT ? min(100, (int) round($load / $space * 100)) : 0, // Part 116: ∞
             'note' => $note,
             'url' => static::profileUrl($t),
         ];

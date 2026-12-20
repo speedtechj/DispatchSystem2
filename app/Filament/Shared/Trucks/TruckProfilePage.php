@@ -160,7 +160,7 @@ class TruckProfilePage extends Page
             't' => $t, 'card' => $card, 'tripNow' => $trip, 'stage' => $trip ? TripFlow::stage($trip) : null,
             'next' => $trip ? TripFlow::nextAfter($trip) : null, 'tripUrl' => $tripUrl,
             'tiles' => [
-                ['Space', TruckSpace::usable($t).' boxes', $t->capacity ? 'set by you' : 'from the truck size'],
+                TruckSpace::unlimited($t) ? ['Space', '∞ No limit', 'no capacity set'] : ['Space', TruckSpace::usable($t).' boxes', $t->capacity ? 'set by you' : 'from the truck size'],
                 ['This month', $monthTrips->count().' '.str('trip')->plural($monthTrips->count()), $delivered.' boxes delivered'],
                 ['Fuel', $kml ? $kml.' km/L' : '—', $kml && $kmlBefore ? 'usually '.$kmlBefore.' km/L' : 'no fills with odometer yet'],
                 ['Cost per box', $perBox ? '₱'.number_format($perBox) : '—', $t->isRental() ? 'rental, this month' : 'fuel, this month'],

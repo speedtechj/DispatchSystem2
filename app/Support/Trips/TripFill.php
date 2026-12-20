@@ -417,7 +417,9 @@ class TripFill
     /** "34 of 35" */
     public static function fmt(Deliverylog $trip): string
     {
-        return BoxSizes::fmt(static::used($trip)).' of '.static::cap($trip);
+        $cap = static::cap($trip);
+
+        return BoxSizes::fmt(static::used($trip)).($cap >= \App\Support\TruckSpace::NO_LIMIT ? ' · no limit' : ' of '.$cap); // Part 116
     }
 
     /** A new hub trip for one city: the hub's free truck (else none yet). */

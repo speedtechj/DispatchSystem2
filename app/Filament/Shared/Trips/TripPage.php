@@ -210,6 +210,8 @@ class TripPage extends Page
             'lockChecks' => $trip->is_active && ! $trip->is_lock && in_array($stage, ['planned', 'loading'], true) ? \App\Support\Trips\TripLock::checks($trip) : null,
             'autoLock' => \App\Support\Trips\TripLock::autoOnTake(),
             'warnings' => $warnings,
+            // Part 115 (board 147): History of this trip (Activity)
+            'history' => \App\Support\Activity\Activity::ready() ? \App\Models\Activity\ActivityLog::where('trip_id', $trip->id)->latest('id')->limit(15)->get() : collect(),
             // Part 112 (board 144)
             'pickupHub' => $pickupHub = \App\Support\Shipping\PartnerPickups::hubOf($trip),
             'pickup' => $pickupHub ? \App\Support\Shipping\PartnerPickups::of($trip) : null,

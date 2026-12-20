@@ -55,8 +55,8 @@ class TruckForm
                                     ->minValue(1)
                                     ->placeholder('60')
                                     ->helperText(fn () => \App\Support\BoxSizes::on()
-                                        ? 'How many of your normal box fit. Bigger boxes take more space: Settings → Box sizes. Empty means 50.'
-                                        : 'About how many boxes fit. Used to plan trips; empty means 50.'),
+                                        ? 'How many of your normal box fit. Bigger boxes take more space: Settings → Box sizes. Empty means no limit.'
+                                        : 'About how many boxes fit. Used to plan trips; empty means no limit.'),
                                 MarkdownEditor::make('Note')
                                     ->columnSpanFull(),
                             ]),

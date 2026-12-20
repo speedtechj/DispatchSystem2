@@ -17,7 +17,7 @@
                 <div class="ds-sl__trip" x-data="{ open: false }" wire:key="sl-{{ $t['id'] }}">
                     <span class="ds-sl__tname"><i style="background: {{ $t['color'] }}"></i><b>{{ $t['name'] }}</b><small>{{ $t['number'] }}{{ $t['plate'] ? ' · '.$t['plate'] : '' }}</small></span>
                     <span class="ds-sl__bar"><i style="width: {{ $t['cap'] ? min(100, round($t['space'] / $t['cap'] * 100)) : 0 }}%; background: {{ $t['color'] }}"></i></span>
-                    <small>{{ $t['boxes'] }} {{ Str::plural('box', $t['boxes']) }} · {{ \App\Support\BoxSizes::fmt($t['space']) }}/{{ $t['cap'] }} space · {{ $today['byTrip'][$t['id']] ?? 0 }} sorted today</small>
+                    <small>{{ $t['boxes'] }} {{ Str::plural('box', $t['boxes']) }} · {{ \App\Support\BoxSizes::fmt($t['space']) }}/{{ \App\Support\TruckSpace::show($t['cap']) }} space · {{ $today['byTrip'][$t['id']] ?? 0 }} sorted today</small>
                     <button type="button" x-on:click="open = ! open" class="ds-te__link" x-text="open ? 'Hide load order' : 'Load order ›'"></button>
                     <div x-show="open" x-cloak class="ds-sl__load">
                         @forelse (collect($t['stops'])->sortBy('load') as $st)<span><em>{{ $st['load'] }}</em>Load {{ $st['city'] }} <small>stop {{ count($t['stops']) - $st['load'] + 1 }} · {{ $st['boxes'] }}</small></span>@empty<small>No boxes yet.</small>@endforelse

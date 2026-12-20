@@ -27,7 +27,7 @@
                         <span class="ds-nb__tline"><b>{{ $t['number'] ?? '—' }}</b>
                             <span @class(['ds-nb__pill', 'is-'.$r['kind']])>{{ ['open' => 'Space left', 'full' => 'Full', 'closed' => ($t['state'] ?? 'Locked')][$r['kind']] }}</span></span>
                         @if ($r['kind'] !== 'closed')
-                            <span class="ds-nb__space"><span class="ds-tl__bar"><i style="width: {{ $pct }}%"></i></span><small>{{ $fmt($t['used']) }} of {{ $t['cap'] }}{{ $t['room'] > 0 ? ' · room for '.$fmt($t['room']) : ' · full' }}</small></span>
+                            <span class="ds-nb__space"><span class="ds-tl__bar"><i style="width: {{ $pct }}%"></i></span><small>{{ $fmt($t['used']) }} of {{ \App\Support\TruckSpace::show($t['cap']) }}{{ $t['room'] > 0 ? ' · room for '.$fmt($t['room']) : ' · full' }}</small></span>
                         @else
                             <small class="ds-te__hint">No more boxes join a locked trip or one on the road.</small>
                         @endif
@@ -52,7 +52,7 @@
             <section class="ds-cb__card ds-nb__pick">
                 <span class="ds-nb__ph"><b>Add {{ $p['row']['city'] }} boxes to {{ $p['trip']['number'] }}</b><small>Combos first: a set or one receiver’s boxes go together, never split. Pick one box or many.</small></span>
                 <span class="ds-nb__meter"><span class="ds-tl__bar"><i class="is-used" style="width: {{ $p['usedPct'] }}%"></i><i @class(['is-new', 'is-over' => $p['over']]) style="width: {{ $p['newPct'] }}%"></i></span>
-                    <small @class(['is-over' => $p['over']])>{{ $p['trip']['number'] }}: {{ $fmt($p['trip']['used']) }} of {{ $p['trip']['cap'] }} + {{ $fmt($p['space']) }} picked = {{ $fmt($p['trip']['used'] + $p['space']) }} of {{ $p['trip']['cap'] }}{{ $p['over'] ? ' · '.$fmt($p['overBy']).' over' : ' · room for '.$fmt(max(0, $p['trip']['cap'] - $p['trip']['used'] - $p['space'])).' more' }}</small></span>
+                    <small @class(['is-over' => $p['over']])>{{ $p['trip']['number'] }}: {{ $fmt($p['trip']['used']) }} of {{ \App\Support\TruckSpace::show($p['trip']['cap']) }} + {{ $fmt($p['space']) }} picked = {{ $fmt($p['trip']['used'] + $p['space']) }} of {{ \App\Support\TruckSpace::show($p['trip']['cap']) }}{{ $p['over'] ? ' · '.$fmt($p['overBy']).' over' : ' · room for '.$fmt(max(0, $p['trip']['cap'] - $p['trip']['used'] - $p['space'])).' more' }}</small></span>
                 <span class="ds-nb__items">
                     @foreach ($p['row']['combos'] as $c)
                         @php($on = ! empty($sel[$c['key']]))

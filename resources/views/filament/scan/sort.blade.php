@@ -39,7 +39,7 @@
                 <button type="button" wire:click="toggle({{ $t['id'] }})" @class(['ds-so__trip', 'is-on' => $on]) wire:key="so-t-{{ $t['id'] }}">
                     <span class="ds-so__tick">{{ $on ? '✓' : '' }}</span>
                     <span class="ds-so__tname"><b><i style="background: {{ $t['color'] }}"></i>{{ $t['name'] }} · {{ $t['number'] }}</b>
-                        <small>{{ $t['plate'] ? 'Truck '.$t['plate'] : 'No truck yet' }} · {{ $t['boxes'] }} {{ Str::plural('box', $t['boxes']) }} · {{ \App\Support\BoxSizes::fmt($t['space']) }}/{{ $t['cap'] }} space{{ $t['date'] ? ' · '.$t['date'] : '' }}</small></span>
+                        <small>{{ $t['plate'] ? 'Truck '.$t['plate'] : 'No truck yet' }} · {{ $t['boxes'] }} {{ Str::plural('box', $t['boxes']) }} · {{ \App\Support\BoxSizes::fmt($t['space']) }}/{{ \App\Support\TruckSpace::show($t['cap']) }} space{{ $t['date'] ? ' · '.$t['date'] : '' }}</small></span>
                 </button>
             @empty
                 <div class="ds-sa__note">{{ ['direct' => 'No open route trips. The office makes them in Plan trips › 🛣️ By route, or New trip by hand with a route.', 'hub' => 'No open trips to a hub. The office makes them in New trip (deliver by: a hub).', 'wh' => 'No open trips to another warehouse. The office makes them in Warehouse trips.'][$kind] }}</div>
@@ -90,7 +90,7 @@
             <div class="ds-so__chips">
                 @foreach ($mine as $i => $t)
                     @php($isOver = $t['cap'] && $t['space'] > $t['cap']) {{-- Part 113: red when over the truck space --}}
-                    <span @if ($isOver) style="background: #fdecea; color: #c0392b" @endif><i style="background: {{ $t['color'] }}"></i><b>{{ $t['name'] }}</b><small>{{ \App\Support\BoxSizes::fmt($t['space']) }}/{{ $t['cap'] }}{{ $isOver ? ' ⚠ over' : '' }}</small><em><u style="width: {{ $pct($t['space'], $t['cap']) }}%; background: {{ $t['color'] }}"></u></em></span>
+                    <span @if ($isOver) style="background: #fdecea; color: #c0392b" @endif><i style="background: {{ $t['color'] }}"></i><b>{{ $t['name'] }}</b><small>{{ \App\Support\BoxSizes::fmt($t['space']) }}{{ $t['cap'] >= \App\Support\TruckSpace::NO_LIMIT ? ' ∞' : '/'.$t['cap'] }}{{ $isOver ? ' ⚠ over' : '' }}</small><em><u style="width: {{ $pct($t['space'], $t['cap']) }}%; background: {{ $t['color'] }}"></u></em></span>
                 @endforeach
             </div>
 

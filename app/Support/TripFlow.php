@@ -343,6 +343,7 @@ class TripFlow
     public static function setCrew(Deliverylog $trip, array $userIds, ?string $reason = null): void
     {
         $userIds = array_values(array_unique(array_map('intval', $userIds)));
+        $before = TripCrew::where('deliverylog_id', $trip->id)->pluck('user_id')->map(fn ($i) => (int) $i)->all(); // Part 115: Activity
         $team = Truckcrew::where('truck_id', $trip->truck_id)->pluck('crew')->map(fn ($i) => (int) $i)->unique()->values()->all();
         $out = array_values(array_diff($team, $userIds));
         TripCrew::where('deliverylog_id', $trip->id)->whereNotIn('user_id', $userIds)->delete();
@@ -356,6 +357,7 @@ class TripFlow
                 'reason' => $isNew ? $reason : null,
             ]);
         }
+        \App\Support\Activity\Activity::crew($trip, $before, $userIds, $reason); // Part 115
     }
 
     /** The trip a crew member works on now: newest active trip with them on its crew (or their truck's). */

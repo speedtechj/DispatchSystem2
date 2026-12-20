@@ -54,15 +54,38 @@ class TruckSpace
         return $base && $cargo ? (int) floor($cargo * (($t->fill_pct ?: self::FILL) / 100) / $base) : null;
     }
 
-    /** The truck's space: set by hand, else from its cargo box, else 50. */
+    /** Part 116 (board 148): a truck with no capacity and no cargo size has no limit. */
+    public const NO_LIMIT = 9999;
+
+    public static function unlimited(?Truck $t): bool
+    {
+        return $t !== null && ! $t->capacity && ! static::fit($t);
+    }
+
+    /** "54" or "∞" for a space limit. */
+    public static function show(int|float|null $cap): string
+    {
+        return $cap === null ? '' : ($cap >= self::NO_LIMIT ? '∞' : (string) (int) $cap);
+    }
+
+    /** Room left: "12" or "∞". */
+    public static function room(int|float|null $cap, int|float $used): string
+    {
+        return $cap !== null && $cap >= self::NO_LIMIT ? '∞' : (string) (int) max(0, (float) $cap - $used);
+    }
+
+    /** The truck's space: set by hand, else from its cargo box, else no limit (Part 116; it was 50). */
     public static function capacity(Truck $t, int $default = 50): int
     {
-        return (int) ($t->capacity ?: static::fit($t) ?: $default);
+        return (int) ($t->capacity ?: static::fit($t) ?: self::NO_LIMIT);
     }
 
     /** Space the planner may fill: capacity minus the reserve. */
     public static function usable(Truck $t, int $default = 50): int
     {
+        if (static::unlimited($t)) {
+            return self::NO_LIMIT;
+        }
         $r = static::ready() ? (int) ($t->reserve_pct ?? 0) : 0;
 
         return max(1, (int) floor(static::capacity($t, $default) * (1 - min(90, $r) / 100)));
@@ -76,7 +99,7 @@ class TruckSpace
     public static function topUp(Deliverylog $trip, int $max = 8): array
     {
         $truck = $trip->truck;
-        if (! $truck) {
+        if (! $truck || static::unlimited($truck)) { // Part 116: no top up by space for a no limit truck
             return ['room' => 0.0, 'cap' => 0, 'boxes' => collect()];
         }
         $rows = Tripinvoice::with('invdata:id,boxtype,receiver_province,warehouse_id')->where('deliverylog_id', $trip->id)->get();

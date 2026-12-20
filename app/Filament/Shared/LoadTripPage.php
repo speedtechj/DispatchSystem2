@@ -307,6 +307,9 @@ abstract class LoadTripPage extends Page
         if ($places->contains(fn ($p) => isset($keys[$p['key']])) || ! Tripinvoice::where('deliverylog_id', $trip->id)->where('is_loaded', true)->exists()) {
             return null; // still boxes of its own cities to load
         }
+        if (\App\Support\TruckSpace::unlimited($trip->truck)) {
+            return null; // Part 116: a no limit truck: no "room for more" suggestion
+        }
         $cap = \App\Support\Trips\TripSpace::capacity($trip) ?? \App\Support\TruckSpace::capacity($trip->truck);
         $room = (int) floor($cap - \App\Support\Trips\TripSpace::used($trip));
         if ($room < 5) {
