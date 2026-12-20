@@ -8,7 +8,6 @@ use App\Support\Boxes\Crossdock;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
@@ -204,7 +203,7 @@ class WhdeliverylogsTable
                     ->action(fn (\Illuminate\Support\Collection $records, $livewire) => $livewire->js('window.open('.json_encode(route('transfer.lists', ['ids' => $records->pluck('id')->join(',')])).', "_blank")'))
                     ->deselectRecordsAfterCompletion(),
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    \App\Filament\Tables\EmptyTripsBulkDelete::make(), // Part 117: empty trips only
                 ]),
             ]);
     }

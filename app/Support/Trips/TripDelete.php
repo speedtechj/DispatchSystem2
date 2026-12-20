@@ -116,8 +116,56 @@ class TripDelete
             $trip->delete();
         });
         \Illuminate\Support\Facades\Cache::forget('transfers.sum');
+        // Part 117: a line in Activity (warehouse trips are not watched by the model events)
+        \App\Support\Activity\Activity::write(['kind' => 'trip', 'action' => 'deleted', 'subject_type' => 'warehouse trip', 'subject_id' => $trip->id,
+            'label' => 'Warehouse trip '.($trip->trip_number ?: '#'.$trip->id), 'note' => 'Deleted (empty)'], $by?->id);
         Log::info('Warehouse trip deleted (empty)', ['trip' => $trip->trip_number, 'id' => $trip->id, 'by' => $by?->id]);
 
         return true;
+    }
+
+    // ------------------------------------------------------------------ Part 117 (board 149): bulk delete, empty trips only
+
+    /**
+     * Split selected trips (Deliverylog or Whdeliverylog) into the ones that can go and the ones that stay.
+     *
+     * @return array{empty: \Illuminate\Support\Collection, kept: array<string, string>}
+     */
+    public static function split(iterable $trips): array
+    {
+        $empty = collect();
+        $kept = [];
+        foreach ($trips as $t) {
+            $why = $t instanceof Whdeliverylog ? static::whBlocker($t) : static::blocker($t);
+            if ($why === null) {
+                $empty->push($t);
+            } else {
+                $kept[static::number($t)] = $why;
+            }
+        }
+
+        return ['empty' => $empty, 'kept' => $kept];
+    }
+
+    /** Delete the empty ones; returns [deleted count, kept trip number => reason]. Checked again for each trip. */
+    public static function bulk(iterable $trips, ?User $by): array
+    {
+        $done = 0;
+        $kept = [];
+        foreach ($trips as $t) {
+            $ok = $t instanceof Whdeliverylog ? static::deleteWh($t, $by) : static::delete($t, $by);
+            if ($ok) {
+                $done++;
+            } else {
+                $kept[static::number($t)] = ($t instanceof Whdeliverylog ? static::whBlocker($t) : static::blocker($t)) ?? 'Not empty';
+            }
+        }
+
+        return [$done, $kept];
+    }
+
+    public static function number($t): string
+    {
+        return (string) ($t->trip_number ?: '#'.$t->id);
     }
 }

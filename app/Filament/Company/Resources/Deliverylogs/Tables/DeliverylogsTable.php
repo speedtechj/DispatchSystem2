@@ -13,7 +13,6 @@ use App\Support\Fuel\Fuel;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -118,7 +117,7 @@ class DeliverylogsTable
             ], position: RecordActionsPosition::AfterColumns)
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    \App\Filament\Tables\EmptyTripsBulkDelete::make(), // Part 117: empty trips only
                 ]),
             ]);
     }
