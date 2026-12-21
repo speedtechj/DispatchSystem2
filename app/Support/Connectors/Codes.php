@@ -43,6 +43,9 @@ class Codes
         'ds.delivered' => ['Delivered', 'Delivery', null, 'hold'],
         'ds.delivered_damaged' => ['Delivered · damaged (signed)', 'Delivery', null, 'hold'],
         'ds.correction' => ['Correction (rarely used: an undo when nothing was sent before)', 'Other', null, 'now'],
+        // Part 121: the customer picks up at a warehouse or partner hub (no trip)
+        'ds.ready_for_pickup' => ['Ready for customer pickup', 'Customer pickup', null, 'hold'],
+        'ds.customer_pickup' => ['Delivered · picked up by the customer', 'Customer pickup', null, 'hold'],
     ];
 
     /**

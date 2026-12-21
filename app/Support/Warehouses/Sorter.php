@@ -206,6 +206,10 @@ class Sorter
         if ($box->is_delivered) {
             return $out('delivered', 'Delivered already', $tag.'. Give it to the office.', $more + ['btn' => 'OK, I\'ll give it to the office']);
         }
+        // Part 121: the customer picks it up here: it goes on no trip
+        if ($pk = \App\Support\Pickups\CustomerPickups::waitingOf($box)) {
+            return $out('hold', 'FOR CUSTOMER PICKUP', $tag.'. '.\App\Support\Pickups\CustomerPickups::line($pk).'. Keep it here, the customer is coming.', $more + ['btn' => 'OK, I\'ll keep it aside']);
+        }
         // Part 65: a box on hold goes on no trip
         if ($hold = \App\Support\Boxes\Holds::of($box)) {
             return $out('hold', 'ON HOLD', $tag.'. '.\App\Support\Boxes\Holds::line($hold).'. Put it in section H.', $more + ['btn' => 'OK, I\'ll put it aside']);

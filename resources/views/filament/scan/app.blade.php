@@ -44,6 +44,11 @@
                             $tiles->put('sort', $sortTile);
                         }
                     }
+                    // Part 121 (board 151): Customer pickup opens its own screen (the boxes waiting for their customer here)
+                    if (\App\Filament\Scan\Pages\CustomerPickup::canAccess()) {
+                        $tiles->put('pickup', ['key' => 'pickup', 'label' => 'Customer pickup', 'sub' => 'The customer gets the boxes here', 'icon' => 'pickup',
+                            'n' => \App\Filament\Scan\Pages\CustomerPickup::waitingCount(), 'url' => \App\Filament\Scan\Pages\CustomerPickup::getUrl(), 'group' => 'Daily work', 'color' => '#e879a6']);
+                    }
                     $groups = $tiles->groupBy('group');
                     $groupOrder = ['Daily work', 'Between warehouses', 'Port and hubs', 'In the warehouse'];
                     $groups = $groups->sortBy(fn ($g, $name) => array_search($name, $groupOrder, true));

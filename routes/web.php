@@ -24,6 +24,12 @@ Route::get('/tripinv/print', [InvoiceController::class, 'bulk'])
     ->middleware('auth')
     ->name('invoicepdf.bulk');
 
+// Part 121 (boards 151c, 151d): the receipt of a customer pickup (office only) and its proof photos
+Route::get('/pickups/{release}/receipt', [App\Http\Controllers\PickupReceiptController::class, 'receipt'])
+    ->middleware('auth')->whereNumber('release')->name('pickups.receipt');
+Route::get('/pickups/{release}/proof/{what}', [App\Http\Controllers\PickupReceiptController::class, 'proof'])
+    ->middleware('auth')->whereNumber('release')->whereIn('what', ['id', 'person', 'signature'])->name('pickups.proof');
+
 // Install the Delivery panel as an app (PWA): manifest, icons, service worker and offline page.
 Route::controller(PwaController::class)->group(function () {
     Route::get('/sw.js', 'serviceWorker')->name('pwa.sw');

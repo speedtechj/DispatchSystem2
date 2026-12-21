@@ -126,7 +126,7 @@
                     <td style="text-align:center;">
                         <img class="logo-center" src="{{ public_path('storage/logo/icargologo.png') }}"
                             alt="logo" /><br>
-                       <span style="font-size:18px;font-weight:bold;">DELIVERY RECEIPT</span>
+                       <span style="font-size:18px;font-weight:bold;">DELIVERY RECEIPT</span>{{-- Part 121: pickup stamp --}}@if (! empty($signed['stamp']))<br><span style="display:inline-block;margin-top:4px;border:2px solid #1f8a5b;color:#1f8a5b;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:bold;">{{ $signed['stamp'] }}@if (! empty($signed['stamp_at']))<br><span style="font-size:10px;">{{ $signed['stamp_at'] }}</span>@endif</span>@endif
                        <br>
                        <span style="font-size:15px;font-weight:bold;">TRACKING NO.<span style="font-size:25px;font-weight:bold;text-decoration:underline"> {{$invoice->invoice}}</span></span>
                     </td>
@@ -260,7 +260,7 @@ REMARKS
                                 <td>TRUCK<span class="line">{{ $signed['truck'] ?? '' }}</span></td>
                             </tr>
                             <tr>
-                                <td colspan="2">SIGNATURE<span class="line"></span></td>
+                                <td colspan="2">SIGNATURE<span class="line">{{ $signed['staff'] ?? '' }}</span></td>
                             </tr>
                         </table>
                     </td>
@@ -274,8 +274,8 @@ REMARKS
                                 <td colspan="2">RELATIONSHIP TO SENDER <span class="line">{{ $signed['relationship'] ?? '' }}</span></td>
                             </tr>
                             <tr>
-                                <td>ID TYPE<span class="line"></span></td>
-                                <td>ID NUMBER <span class="line"></span></td>
+                                <td>ID TYPE<span class="line">{{ $signed['id_type'] ?? '' }}</span></td>
+                                <td>ID NUMBER <span class="line">{{ $signed['id_number'] ?? '' }}</span></td>
                             </tr>
                             <tr>
                                 <td colspan="2">SIGNATURE <span class="line">@if (! empty($signed['sig']))<img src="{{ $signed['sig'] }}" alt="" style="height: 34px; vertical-align: bottom;">@endif</span></td>
@@ -303,7 +303,7 @@ REMARKS
                     <td>
                         <img class="logo-center" src="{{ public_path('storage/logo/icargologo.png') }}"
                             alt="logo" /><br>
-                        <span style="font-size:18px;font-weight:bold;">DELIVERY RECEIPT</span>
+                        <span style="font-size:18px;font-weight:bold;">DELIVERY RECEIPT</span>{{-- Part 121: pickup stamp --}}@if (! empty($signed['stamp']))<br><span style="display:inline-block;margin-top:4px;border:2px solid #1f8a5b;color:#1f8a5b;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:bold;">{{ $signed['stamp'] }}@if (! empty($signed['stamp_at']))<br><span style="font-size:10px;">{{ $signed['stamp_at'] }}</span>@endif</span>@endif
                          <br>
                        <span style="font-size:15px;font-weight:bold;">TRACKING NO.<span style="font-size:25px;font-weight:bold;text-decoration:underline"> {{$invoice->invoice}}</span></span>
                     </td>
@@ -437,7 +437,7 @@ REMARKS
                                 <td>TRUCK<span class="line">{{ $signed['truck'] ?? '' }}</span></td>
                             </tr>
                             <tr>
-                                <td colspan="2">SIGNATURE<span class="line"></span></td>
+                                <td colspan="2">SIGNATURE<span class="line">{{ $signed['staff'] ?? '' }}</span></td>
                             </tr>
                         </table>
                     </td>
@@ -451,8 +451,8 @@ REMARKS
                                 <td colspan="2">RELATIONSHIP TO SENDER <span class="line">{{ $signed['relationship'] ?? '' }}</span></td>
                             </tr>
                             <tr>
-                                <td>ID TYPE<span class="line"></span></td>
-                                <td>ID NUMBER<span class="line"></span></td>
+                                <td>ID TYPE<span class="line">{{ $signed['id_type'] ?? '' }}</span></td>
+                                <td>ID NUMBER<span class="line">{{ $signed['id_number'] ?? '' }}</span></td>
                             </tr>
                             <tr>
                                 <td colspan="2">SIGNATURE<span class="line">@if (! empty($signed['sig']))<img src="{{ $signed['sig'] }}" alt="" style="height: 34px; vertical-align: bottom;">@endif</span></td>

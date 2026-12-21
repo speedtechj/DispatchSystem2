@@ -38,6 +38,13 @@ class ScanPhotoController extends Controller
 
             return response()->json(['id' => $photo->id, 'issue' => $photo->condition && $photo->condition !== 'good']);
         }
+        // Part 121: a box handed to the customer (Customer pickup in the Scan app)
+        if ($ok && ($ok['mode'] ?? null) === 'pickup' && ($ok['at'] ?? 0) >= now()->subHours(2)->timestamp) {
+            $note = trim('Customer pickup'.(! empty($data['note']) ? ' · '.$data['note'] : ''));
+            $photo = BoxPhotos::store($request->file('photo'), 'pickup', Invoice::findOrFail((int) $data['invoice_id']), (array) ($ok['context'] ?? []), $user, $data['condition'] ?? null, $note);
+
+            return response()->json(['id' => $photo->id, 'issue' => false]);
+        }
         $mode = $ok ? (ScanModes::for($user)[$ok['mode']] ?? null) : null;
         if (! $ok || ! $mode || ($ok['at'] ?? 0) < now()->subHours(2)->timestamp) {
             return response()->json(['message' => 'Scan the box again, then take the photo.'], 403);

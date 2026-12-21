@@ -60,8 +60,13 @@ trait ScansInvoices
         // Part 60: the station writes its own Box history event; the model hooks stay quiet meanwhile
         \App\Support\Boxes\BoxEvents::$quiet = true;
         try {
-            // Part 65: a box on hold is not picked, sorted or loaded
-            if ($this->holdStep() === 'block' && ($hold = $this->heldFor($code))) {
+            // Part 121: a box waiting for the customer is not picked or loaded
+            if ($this->pickupBlocks() && ($pk = \App\Support\Pickups\CustomerPickups::waitingAmong($this->invoicesMatching($code)->filter(fn ($i) => ! $i->is_delivered)))) {
+                if (property_exists($this, 'pick')) {
+                    $this->pick = ['tone' => 'bad', 'title' => 'FOR CUSTOMER PICKUP · do not pick', 'code' => (string) $pk->invoice, 'why' => \App\Support\Pickups\CustomerPickups::line($pk).'.', 'undo' => null];
+                }
+                $this->scanResult('danger', 'FOR CUSTOMER PICKUP · do not load. Keep it here. '.\App\Support\Pickups\CustomerPickups::line($pk).'.', Invoice::find($pk->invoice_id));
+            } elseif ($this->holdStep() === 'block' && ($hold = $this->heldFor($code))) {
                 if (property_exists($this, 'pick')) {
                     // the Scan app's Pick screen shows this
                     $this->pick = ['tone' => 'bad', 'title' => 'ON HOLD · do not pick', 'code' => (string) $hold->invoice, 'why' => \App\Support\Boxes\Holds::line($hold).'. Leave it in H.', 'undo' => null];
@@ -136,6 +141,17 @@ trait ScansInvoices
     }
 
     /** Part 65: the hold on the scanned box, when every box with this number not delivered is on hold. */
+    /** Part 121: the stations that must not take a box waiting for its customer. */
+    protected function pickupBlocks(): bool
+    {
+        if (! \App\Support\Pickups\CustomerPickups::ready()) {
+            return false;
+        }
+
+        return $this instanceof \App\Filament\Shared\PickStation || $this instanceof \App\Filament\Shared\LoadTripPage
+            || ($this instanceof \App\Filament\Shared\WarehouseTripScanPage && $this->photoStep() === 'wh_load');
+    }
+
     protected function heldFor(string $code): ?\App\Models\Invoiceissue
     {
         $boxes = $this->invoicesMatching($code)->filter(fn ($i) => ! $i->is_delivered);

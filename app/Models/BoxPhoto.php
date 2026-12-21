@@ -24,6 +24,7 @@ class BoxPhoto extends Model
         'unload' => 'Unload', 'load' => 'Load', 'hub_load' => 'Hub load',
         'wh_load' => 'WH transfer load', 'wh_unload' => 'WH transfer unload', 'return' => 'Return', 'hub_receive' => 'Hub receive', 'chat' => 'Chat',
         'delivery' => 'Delivery', // Part 95: added from Box photos (photo only, no status change)
+        'pickup' => 'Customer pickup', // Part 121
     ];
 
     public const CONDITIONS = ['good' => 'Good', 'damaged' => 'Damaged', 'wet' => 'Wet', 'open' => 'Open'];

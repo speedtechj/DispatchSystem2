@@ -52,7 +52,8 @@ class Routeinvoice extends Page implements HasTable
                 ->with(['invdata.consolidator:id,code,company_name', 'invdata.routearea', 'invdata.container'])
                 ->where('is_loaded', true)
                 ->where('logistichub_id', Auth::user()->logistichub_id)
-                ->where('hub_assigned', false))
+                ->where('hub_assigned', false)
+                ->tap(fn ($q) => \App\Support\Pickups\CustomerPickups::exclude($q, 'invoice_id'))) // Part 121: waiting for the customer
             ->defaultSort('created_at', 'desc')
             ->defaultGroup('invdata.receiver_name')
             ->groups([

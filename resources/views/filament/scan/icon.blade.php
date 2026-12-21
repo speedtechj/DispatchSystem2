@@ -1,4 +1,7 @@
 @switch($name)
+    @case('pickup'){{-- Part 121: customer pickup --}}
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="5.5" r="2.5"/><path d="M3.5 20v-5.5A4.5 4.5 0 0 1 8 10h0a4.5 4.5 0 0 1 4.5 4.5V16"/><path d="M13 13h8v7h-8zM13 16.5h8M17 13v3.5"/></svg>
+        @break
     @case('container')
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="1.5"/><path d="M7 6v13M12 6v13M17 6v13"/></svg>
         @break

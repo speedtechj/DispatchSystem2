@@ -48,7 +48,10 @@ class Holds
     /** Leave out the boxes on hold (planning, sorting, picking). $col is the box id column of the query. */
     public static function exclude(Builder $q, string $col = 'id'): Builder
     {
-        return static::ready() ? $q->whereNotIn($col, static::heldIds()) : $q;
+        $q = static::ready() ? $q->whereNotIn($col, static::heldIds()) : $q;
+
+        // Part 121: boxes waiting for the customer to pick them up go on no trip either
+        return \App\Support\Pickups\CustomerPickups::exclude($q, $col);
     }
 
     /** The hold on a box, or null. */
