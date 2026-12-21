@@ -110,3 +110,14 @@ it('shows the office Picking page with Use suggestion, pickers and status', func
         ->call('undo', $this->rows['PK01']->id);
     expect($this->rows['PK01']->fresh()->picked_at)->toBeNull();
 });
+
+it('picks the boxes of a warehouse trip even when its hub row is flagged as a company hub (Part 121f)', function () {
+    \App\Models\Logistichub::whereKey($this->trip->logistichub_id)->update(['is_company' => true]);
+    $r = Picking::scan($this->trip->fresh(), $this->wh, 'PK01');
+    expect($r['status'])->toBe('success')->and($r['title'])->not->toContain('Not for');
+
+    // a box already loaded on this trip is not "Not for this trip"
+    $this->rows['PK03']->forceFill(['is_loaded' => true])->save();
+    $r = Picking::scan($this->trip->fresh(), $this->wh, 'PK03');
+    expect($r['title'])->toBe('Already loaded on PK1');
+});

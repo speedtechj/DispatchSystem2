@@ -37,9 +37,15 @@ class Picking
     public static function hubOwn(Deliverylog $trip): bool
     {
         static $memo = [];
-        $k = spl_object_id(app()).':'.$trip->logistichub_id;
+        $k = spl_object_id(app()).':'.$trip->id;
 
-        return $memo[$k] ??= (bool) \App\Models\Logistichub::whereKey($trip->logistichub_id)->value('is_company');
+        // Part 121f: decided by where the trip's boxes are, as TripFill does. A trip of our own warehouse whose
+        // hub row is flagged is_company was read as a partner hub's trip: no box was found ("Not for … put it back").
+        return $memo[$k] ??= match (true) {
+            Tripinvoice::where('deliveryloghub_id', $trip->id)->exists() => true,
+            Tripinvoice::where('deliverylog_id', $trip->id)->exists() => false,
+            default => (bool) \App\Models\Logistichub::whereKey($trip->logistichub_id)->value('is_company'),
+        };
     }
 
     /** The boxes of the trip that still need picking (not loaded yet). */
@@ -240,6 +246,14 @@ class Picking
         $row = ($pin ? $all->first(fn ($r) => (int) $r->invoice_id === $pin) : null) ?? $all->first();
         $same = $all->count();
         if (! $row) {
+            // Part 121f: on this trip already, loaded on the truck: not "Not for this trip"
+            $hub = static::hubOwn($trip);
+            $loadedHere = Tripinvoice::with('invdata')->where($hub ? 'deliveryloghub_id' : 'deliverylog_id', $trip->id)->where('invoice', $code)
+                ->where($hub ? 'is_loaded_hub' : 'is_loaded', true)->first();
+            if ($loadedHere) {
+                return ['status' => 'warning', 'tone' => 'warn', 'invoice' => $loadedHere->invdata, 'undo' => null,
+                    'title' => 'Already loaded on '.$trip->trip_number, 'why' => 'This box is on the truck already. Nothing to pick.'];
+            }
             $any = Tripinvoice::with('invdata')->where('invoice', $code)->where(fn ($q) => $q->where('is_delivered', false)->orWhereNull('is_delivered'))->latest('id')->first();
             $other = $any ? Deliverylog::whereKey($any->deliveryloghub_id ?: $any->deliverylog_id)->value('trip_number') : null;
             $inv = $any?->invdata ?? \App\Support\Boxes\SameNumber::best($code);
