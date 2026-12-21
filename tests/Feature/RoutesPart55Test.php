@@ -180,3 +180,20 @@ it('makes a route at once with + New route, and starts empty when there is no ro
     Routes::forget();
     expect(Routes::of($this->wh->id)->pluck('name')->all())->toBe(['MM-North']);
 });
+
+/** Part 106 → 119g: Remove route asks in its own window (no wire:confirm, no in-page ask). */
+it('asks before removing a route', function () {
+    $id = Routes::of($this->wh->id)->first()->id;
+    Livewire::test(RoutesPage::class)->call('pick', $id)->assertSee('Remove route')->assertDontSee('wire:confirm', false)
+        ->mountAction('removeRoute')->assertActionMounted('removeRoute');
+});
+
+it('removes a route with the Remove route button and its window (Part 119g)', function () {
+    $first = Routes::of($this->wh->id)->first();
+    Livewire::test(RoutesPage::class)->call('pick', $first->id)
+        ->assertActionVisible('removeRoute')
+        ->callAction('removeRoute')
+        ->assertHasNoActionErrors();
+    Routes::forget();
+    expect(Routes::of($this->wh->id)->pluck('id')->all())->not->toContain($first->id);
+});

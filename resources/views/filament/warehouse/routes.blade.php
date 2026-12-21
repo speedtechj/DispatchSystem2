@@ -38,7 +38,8 @@
                 <span><b>Colour</b><span class="ds-rt__colors">@foreach ($colors as $c)<button type="button" wire:click="pickColor('{{ $c }}')" @class(['is-on' => $color === $c]) style="background: {{ $c }}" title="{{ $c }}"></button>@endforeach</span></span>
             </div>
             <span class="ds-rt__save"><button type="button" wire:click="save" class="ds-nt__go">{{ $selRoute ? 'Save route' : 'Create route' }}</button>
-                @if ($selRoute)<button type="button" wire:click="remove" wire:confirm="Remove the route {{ $selRoute->name }}? Trips already made keep it." class="ds-rt__del">Remove route</button>@endif</span>
+                {{-- Part 119g: Remove route opens its own window (the in-page ask did not work for some) --}}
+                @if ($selRoute)<span class="ds-rt__del" wire:key="rt-del-{{ $selRoute->id }}">{{ $this->removeRouteAction }}</span>@endif</span>
 
             <div @class(['ds-rt__places', 'is-locked' => ! $selRoute])>
                 <b>Places of the route</b>

@@ -198,6 +198,21 @@ class Routes extends Page
         $this->newProv = $this->newCity = '';
     }
 
+    /** Part 119g: Remove route as a Filament action (its own window), the same way the other pages ask. */
+    public function removeRouteAction(): \Filament\Actions\Action
+    {
+        return \Filament\Actions\Action::make('removeRoute')
+            ->label('Remove route')
+            ->link()
+            ->color('danger')
+            ->requiresConfirmation()
+            ->modalHeading(fn () => 'Remove '.(RouteList::of($this->wh())->firstWhere('id', $this->sel)?->name ?? 'this route').'?')
+            ->modalDescription('Its places go back to “no route”. Trips already made keep it.')
+            ->modalSubmitActionLabel('Yes, remove')
+            ->visible(fn () => (bool) $this->sel)
+            ->action(fn () => $this->remove());
+    }
+
     public function remove(): void
     {
         if ($this->sel) {
