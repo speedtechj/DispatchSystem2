@@ -110,3 +110,16 @@ it('prints a COMBO and a SINGLE sign for every section', function () {
     $this->get(route('sections.lane-signs', ['warehouse' => $this->wh]))->assertOk()
         ->assertSee('COMBO')->assertSee('SINGLE')->assertSee('Cebu hub')->assertSee('Tarlac')->assertDontSee('Check address');
 });
+
+it('shows the box type after each box number (Part 120, board 150 A)', function () {
+    $this->actingAs($this->user);
+    $this->maria1->forceFill(['is_verified' => true, 'boxtype' => 'jumbo'])->save();
+    \App\Models\Invoice::where('invoice', 'S-102')->update(['boxtype' => 'Regular']);
+
+    $combos = \App\Support\Boxes\Lanes::combos($this->container->fresh());
+    expect($combos[0]['types'])->toMatchArray(['S-102' => 'Regular'])
+        ->and(array_values($combos[0]['types']))->toContain('Jumbo');
+
+    $this->get(route('containers.combos', $this->container->id))->assertOk()
+        ->assertSee('Box types')->assertSee('Jumbo')->assertSee('Regular')->assertSee('Missing: S-102');
+});

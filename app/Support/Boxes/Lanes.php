@@ -34,7 +34,7 @@ class Lanes
     {
         $boxes = Invoice::query()->where('container_id', $container->id)->whereNotNull('set_key')
             ->with('whSection:id,code')->orderBy('invoice')
-            ->get(['id', 'invoice', 'set_key', 'receiver_name', 'is_verified', 'wh_section_id', 'container_id']);
+            ->get(['id', 'invoice', 'set_key', 'receiver_name', 'is_verified', 'wh_section_id', 'container_id', 'boxtype']);
 
         return $boxes->groupBy('set_key')->filter(fn ($g) => $g->count() >= 2)
             ->map(fn ($g) => [
@@ -44,6 +44,8 @@ class Lanes
                 'of' => $g->count(),
                 'off' => $g->where('is_verified', true)->count(),
                 'missing' => $g->where('is_verified', '!=', true)->pluck('invoice')->all(),
+                // Part 120 (board 150 A): the box type of each box, box number => type ('' when none)
+                'types' => $g->mapWithKeys(fn ($b) => [(string) $b->invoice => Str::title(trim((string) $b->boxtype))])->all(),
             ])
             ->sortBy(fn ($c) => [($c['missing'] ? 0 : 1), $c['section'] ?? 'ZZZ', $c['name']])->values();
     }

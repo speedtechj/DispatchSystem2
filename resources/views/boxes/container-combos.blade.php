@@ -21,17 +21,34 @@
     .miss { color: #c0392b; font-weight: 800; }
     .open h2 { color: #c0392b; }
     .ok h2 { color: #1f8a5b; }
-    @media print { .bar { display: none; } }
+    .bt { display: inline-block; margin-left: 3px; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 800; line-height: 17px; vertical-align: 1px; }
+    .tiles.four { grid-template-columns: repeat(4, 1fr); }
+    @media print { .bar { display: none; } .bt { border: 1px solid currentColor; } }
 </style>
 </head>
 <body>
 {{-- Part 89 (board 124): customers with 2 or more boxes in this container, complete or not (read-only) --}}
 <div class="bar"><strong>Combos · container {{ $container->container_no }}</strong><button type="button" onclick="window.print()">Print</button></div>
+@php
+    // Part 120 (board 150 A): a box type tag after each box number; the same type always gets the same colour
+    $palette = ['#7c3aed', '#0f766e', '#b45309', '#be185d', '#1d4ed8', '#15803d', '#9a3412', '#475569'];
+    $tag = function (string $no, array $types) use ($palette): string {
+        $t = $types[$no] ?? '';
+        if ($t === '') {
+            return e($no);
+        }
+        $c = $palette[crc32(strtolower($t)) % count($palette)];
+
+        return e($no).'<span class="bt" style="background:'.$c.'1a;color:'.$c.'">'.e($t).'</span>';
+    };
+    $allTypes = $combos->flatMap(fn ($r) => array_values($r['types'] ?? []))->map(fn ($t) => $t === '' ? '—' : $t)->countBy()->sortDesc();
+@endphp
 <main>
-    <div class="tiles">
+    <div class="tiles four">
         <span><small>Customers with 2+ boxes</small><b>{{ $combos->count() }}</b></span>
         <span><small>Combo boxes</small><b>{{ $combos->sum('of') }}</b></span>
         <span><small>Not complete</small><b>{{ $open->count() }}</b></span>
+        <span><small>Box types</small><b style="font-size:14px;line-height:1.35;display:block">{{ $allTypes->map(fn ($n, $t) => $n.' '.$t)->take(5)->join(' · ') ?: '—' }}</b></span>
     </div>
     @foreach (['open' => ['Not complete', $open], 'ok' => ['Complete', $done]] as $k => [$title, $rows])
         <section class="{{ $k }}">
@@ -46,7 +63,7 @@
                             <td class="sec">{{ $r['section'] ?? '—' }}</td>
                             <td>{{ $r['name'] }}</td>
                             <td>{{ $r['off'] }} of {{ $r['of'] }}</td>
-                            <td>{{ implode(', ', $r['boxes']) }}@if ($r['missing'])<br><span class="miss">Missing: {{ implode(', ', $r['missing']) }}</span>@endif</td>
+                            <td>{!! collect($r['boxes'])->map(fn ($b) => $tag((string) $b, $r['types'] ?? []))->join(', ') !!}@if ($r['missing'])<br><span class="miss">Missing: {!! collect($r['missing'])->map(fn ($b) => $tag((string) $b, $r['types'] ?? []))->join(', ') !!}</span>@endif</td>
                         </tr>
                     @endforeach
                 </table>
