@@ -34,8 +34,9 @@ class CustomerPickup extends Page
 
     protected static ?string $title = 'Customer pickup';
 
+    /** scan (camera: find the customer, then their boxes) | proof | done · Part 121g (board 152) */
     #[Locked]
-    public string $screen = 'list';
+    public string $screen = 'scan';
 
     public string $find = '';
 
@@ -118,8 +119,15 @@ class CustomerPickup extends Page
             return;
         }
         $this->customerBox = $box->id;
-        $this->screen = 'customer';
+        $this->screen = 'scan';
         $this->msg = null;
+        $this->start();
+    }
+
+    /** The one scanner of the screen: no customer yet → find them; else → their box. */
+    public function scanCode(string $code): void
+    {
+        $this->customerBox ? $this->scanBox($code) : $this->findScan($code);
     }
 
     /** The scanner on the list screen: a box label opens its customer. */
@@ -134,13 +142,19 @@ class CustomerPickup extends Page
             return;
         }
         $this->openCustomer($box->id);
-        $this->dispatch('ds-pickup-result', kind: 'ok');
+        // board 152: the box scanned to find the customer counts already (1 of 3)
+        if (isset($this->picked[$box->id])) {
+            $this->scanBox($code);
+        } else {
+            $this->msg = ['tone' => 'info', 'text' => $code.' is '.CustomerPickups::STATE_TEXT[CustomerPickups::stateOf($box, $this->place())].'. Scan the boxes that are here.'];
+            $this->dispatch('ds-pickup-result', kind: 'warn');
+        }
     }
 
     public function backToList(): void
     {
         $this->reset('customerBox', 'picked', 'current', 'msg', 'startedAt', 'pickedBy', 'relationship', 'idType', 'idLast4', 'idShot', 'personShot', 'idPhoto', 'personPhoto', 'signature', 'done');
-        $this->screen = 'list';
+        $this->screen = 'scan';
     }
 
     // ------------------------------------------------------------------ 3 · scan + take picture
@@ -150,14 +164,14 @@ class CustomerPickup extends Page
         $c = $this->customerData();
         $here = collect($c['boxes'] ?? [])->where('state', 'here');
         if ($here->isEmpty()) {
-            $this->msg = ['tone' => 'bad', 'text' => 'None of the boxes is here yet.'];
+            $this->picked = [];
+            $this->msg = ['tone' => 'bad', 'text' => 'None of the boxes is here yet. They stay For pickup.'];
 
             return;
         }
         $this->picked = $here->mapWithKeys(fn ($b) => [$b['id'] => ['scanned' => false, 'cond' => 'good', 'photo' => false]])->all();
         $this->startedAt = now()->timestamp;
         $this->current = null;
-        $this->msg = null;
         $this->screen = 'scan';
     }
 
@@ -219,7 +233,7 @@ class CustomerPickup extends Page
             $this->current = null;
         }
         if (! $this->picked) {
-            $this->screen = 'customer';
+            $this->backToList();
         }
     }
 
@@ -248,8 +262,7 @@ class CustomerPickup extends Page
 
     public function backToCustomer(): void
     {
-        $this->screen = 'customer';
-        $this->msg = null;
+        $this->backToList();
     }
 
     public function backToScan(): void
@@ -342,19 +355,18 @@ class CustomerPickup extends Page
     protected function getViewData(): array
     {
         $place = $this->place();
-        $c = in_array($this->screen, ['customer', 'scan', 'proof'], true) ? $this->customerData() : [];
+        $c = $this->customerBox && in_array($this->screen, ['scan', 'proof'], true) ? $this->customerData() : [];
         $boxes = collect($c['boxes'] ?? [])->keyBy('id');
 
         return [
             'placeName' => CustomerPickups::placeName($place['type'], $place['id']),
-            'waiting' => $this->screen === 'list' ? CustomerPickups::waitingList($place, $this->find) : collect(),
-            'results' => $this->screen === 'list' && mb_strlen(trim($this->find)) >= 3 ? CustomerPickups::search($this->find, $place, 20) : [],
+            'waiting' => ! $this->customerBox ? CustomerPickups::waitingList($place, $this->find) : collect(),
+            'results' => ! $this->customerBox && mb_strlen(trim($this->find)) >= 3 ? CustomerPickups::search($this->find, $place, 20) : [],
             'customer' => $c,
             'boxes' => $boxes,
             'currentBox' => $this->current ? Invoice::find($this->current) : null,
             'homeUrl' => ScanApp::getUrl(),
-            'findScanner' => ScanModes::scanner('findScan', 1500),
-            'boxScanner' => ScanModes::scanner('scanBox', 1500),
+            'scanner' => ScanModes::scanner('scanCode', 1500),
             'relations' => CustomerPickups::RELATIONS,
             'idTypes' => CustomerPickups::ID_TYPES,
         ];

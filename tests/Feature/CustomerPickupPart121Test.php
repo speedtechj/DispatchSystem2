@@ -71,8 +71,7 @@ it('releases in the Scan app: scan + picture each box, ID, photos, signature →
     Filament::setCurrentPanel(Filament::getPanel('scan'));
 
     $page = Livewire::test(ScanPickup::class)->assertOk()->assertSee('Ana Ramos')
-        ->call('openCustomer', $this->b7->id)->assertSet('screen', 'customer')
-        ->call('start')->assertSet('screen', 'scan')
+        ->call('openCustomer', $this->b7->id)->assertSet('screen', 'scan')->assertSet('customerBox', $this->b7->id)
         ->call('scanBox', 'INV00001')->assertSet('msg.tone', 'bad')                    // not her box
         ->call('scanBox', 'INV00007')->assertSet('msg.tone', 'ok')->call('photoQueued', $this->b7->id)
         ->call('toProof')->assertSet('screen', 'scan')                                  // INV00008 not scanned yet
@@ -153,4 +152,16 @@ it('lets Admin pick a warehouse or a partner hub, not the company’s own hub (P
     // marked by Admin for the warehouse: the warehouse panel sees it
     CustomerPickups::mark(Invoice::whereIn('id', [$this->b7->id])->get(), ['type' => 'warehouse', 'id' => (int) $this->wh->warehouse_id], $this->admin);
     expect(CustomerPickups::waitingList(CustomerPickups::placeOf($this->wh))->count())->toBe(1);
+});
+
+it('counts the box scanned to find the customer: camera first, no Start step (Part 121g, board 152)', function () {
+    CustomerPickups::mark(Invoice::whereIn('id', [$this->b7->id, $this->b8->id])->get(), $this->place, $this->wh);
+    $this->actingAs($this->wh);
+    Filament::setCurrentPanel(Filament::getPanel('scan'));
+    $page = Livewire::test(ScanPickup::class)->assertOk()->assertSee('Scan a box of the customer')
+        ->call('scanCode', 'INV00008')->assertSet('customerBox', $this->b8->id)->assertSet('screen', 'scan')
+        ->assertSee('box 1 of 2')->assertSee('Take picture');
+    expect($page->get('picked')[$this->b8->id]['scanned'])->toBeTrue()
+        ->and($page->get('picked')[$this->b7->id]['scanned'])->toBeFalse();
+    $page->call('scanCode', 'INV00007')->assertSee('box 2 of 2')->call('backToList')->assertSet('customerBox', null);
 });
