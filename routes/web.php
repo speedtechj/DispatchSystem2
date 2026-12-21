@@ -27,6 +27,8 @@ Route::get('/tripinv/print', [InvoiceController::class, 'bulk'])
 // Part 121 (boards 151c, 151d): the receipt of a customer pickup (office only) and its proof photos
 Route::get('/pickups/{release}/receipt', [App\Http\Controllers\PickupReceiptController::class, 'receipt'])
     ->middleware('auth')->whereNumber('release')->name('pickups.receipt');
+Route::get('/pickups/waiting/{pickup}/receipt', [App\Http\Controllers\PickupReceiptController::class, 'waiting'])
+    ->middleware('auth')->whereNumber('pickup')->name('pickups.waiting-receipt'); // Part 121d: before the pickup
 Route::get('/pickups/{release}/proof/{what}', [App\Http\Controllers\PickupReceiptController::class, 'proof'])
     ->middleware('auth')->whereNumber('release')->whereIn('what', ['id', 'person', 'signature'])->name('pickups.proof');
 

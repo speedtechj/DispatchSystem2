@@ -126,7 +126,7 @@
                     <td style="text-align:center;">
                         <img class="logo-center" src="{{ public_path('storage/logo/icargologo.png') }}"
                             alt="logo" /><br>
-                       <span style="font-size:18px;font-weight:bold;">DELIVERY RECEIPT</span>{{-- Part 121: pickup stamp --}}@if (! empty($signed['stamp']))<br><span style="display:inline-block;margin-top:4px;border:2px solid #1f8a5b;color:#1f8a5b;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:bold;">{{ $signed['stamp'] }}@if (! empty($signed['stamp_at']))<br><span style="font-size:10px;">{{ $signed['stamp_at'] }}</span>@endif</span>@endif
+                       <span style="font-size:18px;font-weight:bold;">DELIVERY RECEIPT</span>{{-- Part 121: pickup stamp --}}@if (! empty($signed['stamp']))<br><span style="display:inline-block;margin-top:4px;border:2px solid {{ $signed['stamp_color'] ?? '#1f8a5b' }};color:{{ $signed['stamp_color'] ?? '#1f8a5b' }};border-radius:6px;padding:2px 8px;font-size:12px;font-weight:bold;">{{ $signed['stamp'] }}@if (! empty($signed['stamp_at']))<br><span style="font-size:10px;">{{ $signed['stamp_at'] }}</span>@endif</span>@endif
                        <br>
                        <span style="font-size:15px;font-weight:bold;">TRACKING NO.<span style="font-size:25px;font-weight:bold;text-decoration:underline"> {{$invoice->invoice}}</span></span>
                     </td>
@@ -215,12 +215,12 @@
                                 <td class="td-head">STATUS OF THE BOX UPON DELIVERY</td>
                             </tr>
                             <tr>
-                                <td><input type="checkbox" id="sixside" name="sixside" @if (! empty($signed)) checked @endif />
+                                <td><input type="checkbox" id="sixside" name="sixside" @if (! empty($signed) && empty($signed['blank'])) checked @endif />
                                     <label for="sixside">SIX SIDE INSPECTED</label>
                                 </td>
                             </tr>
                             <tr>
-                                <td><input type="checkbox" id="good" name="good" @if (! empty($signed) && empty($signed['damaged'])) checked @endif />
+                                <td><input type="checkbox" id="good" name="good" @if (! empty($signed) && empty($signed['damaged']) && empty($signed['blank'])) checked @endif />
                                     <label for="good">IN GOOD CONDITION</label>
                                 </td>
                             </tr>
@@ -303,7 +303,7 @@ REMARKS
                     <td>
                         <img class="logo-center" src="{{ public_path('storage/logo/icargologo.png') }}"
                             alt="logo" /><br>
-                        <span style="font-size:18px;font-weight:bold;">DELIVERY RECEIPT</span>{{-- Part 121: pickup stamp --}}@if (! empty($signed['stamp']))<br><span style="display:inline-block;margin-top:4px;border:2px solid #1f8a5b;color:#1f8a5b;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:bold;">{{ $signed['stamp'] }}@if (! empty($signed['stamp_at']))<br><span style="font-size:10px;">{{ $signed['stamp_at'] }}</span>@endif</span>@endif
+                        <span style="font-size:18px;font-weight:bold;">DELIVERY RECEIPT</span>{{-- Part 121: pickup stamp --}}@if (! empty($signed['stamp']))<br><span style="display:inline-block;margin-top:4px;border:2px solid {{ $signed['stamp_color'] ?? '#1f8a5b' }};color:{{ $signed['stamp_color'] ?? '#1f8a5b' }};border-radius:6px;padding:2px 8px;font-size:12px;font-weight:bold;">{{ $signed['stamp'] }}@if (! empty($signed['stamp_at']))<br><span style="font-size:10px;">{{ $signed['stamp_at'] }}</span>@endif</span>@endif
                          <br>
                        <span style="font-size:15px;font-weight:bold;">TRACKING NO.<span style="font-size:25px;font-weight:bold;text-decoration:underline"> {{$invoice->invoice}}</span></span>
                     </td>
@@ -392,12 +392,12 @@ REMARKS
                                 <td class="td-head">STATUS OF THE BOX UPON DELIVERY</td>
                             </tr>
                             <tr>
-                                <td><input type="checkbox" id="sixside" name="sixside" @if (! empty($signed)) checked @endif />
+                                <td><input type="checkbox" id="sixside" name="sixside" @if (! empty($signed) && empty($signed['blank'])) checked @endif />
                                     <label for="sixside">SIX SIDE INSPECTED</label>
                                 </td>
                             </tr>
                             <tr>
-                                <td><input type="checkbox" id="good" name="good" @if (! empty($signed) && empty($signed['damaged'])) checked @endif />
+                                <td><input type="checkbox" id="good" name="good" @if (! empty($signed) && empty($signed['damaged']) && empty($signed['blank'])) checked @endif />
                                     <label for="good">IN GOOD CONDITION</label>
                                 </td>
                             </tr>

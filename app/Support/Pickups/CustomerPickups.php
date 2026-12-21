@@ -75,7 +75,9 @@ class CustomerPickups
     public static function places(): array
     {
         $w = Warehouse::query()->orderBy('name')->get(['id', 'name'])->mapWithKeys(fn ($x) => ['warehouse:'.$x->id => $x->name.' (warehouse)']);
-        $h = Logistichub::query()->where('is_active', true)->orderBy('hub_name')->get(['id', 'hub_name'])->mapWithKeys(fn ($x) => ['hub:'.$x->id => $x->hub_name.' (hub)']);
+        // Part 121e: partner hubs only. The company's own hubs (e.g. the Cavite hub) are run from a warehouse:
+        // a pickup there is a pickup at the warehouse, so the warehouse panel and its Scan app see it.
+        $h = Logistichub::query()->where('is_active', true)->where('is_company', true)->orderBy('hub_name')->get(['id', 'hub_name'])->mapWithKeys(fn ($x) => ['hub:'.$x->id => $x->hub_name.' (partner hub)']);
 
         return $w->merge($h)->all();
     }

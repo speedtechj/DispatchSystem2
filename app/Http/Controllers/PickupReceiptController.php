@@ -17,6 +17,11 @@ class PickupReceiptController extends InvoiceController
 {
     protected function allowed(Request $request, CustomerPickupRelease $r): bool
     {
+        return $this->allowedAt($request, (string) $r->place_type, (int) $r->place_id);
+    }
+
+    protected function allowedAt(Request $request, string $type, int $id): bool
+    {
         $u = $request->user();
         if (! $u) {
             return false;
@@ -27,7 +32,7 @@ class PickupReceiptController extends InvoiceController
         }
         $p = CustomerPickups::placeOf($u);
 
-        return $p && $p['type'] === $r->place_type && $p['id'] === (int) $r->place_id;
+        return $p && $p['type'] === $type && $p['id'] === $id;
     }
 
     public function receipt(Request $request, int $release): Response
@@ -53,6 +58,40 @@ class PickupReceiptController extends InvoiceController
         })->all();
 
         return $this->pdf($pages, 'pickup-'.$r->id.'.pdf');
+    }
+
+    /**
+     * Part 121d (board 151e): before the pickup, from Waiting. Each box of the customer waiting at this place:
+     * the receipt stamped FOR PICKUP, the lines blank for the customer to fill and sign by hand.
+     */
+    public function waiting(Request $request, int $pickup): Response
+    {
+        $p = \App\Models\Pickups\CustomerPickup::with('box', 'marker')->where('state', 'waiting')->findOrFail($pickup);
+        abort_unless($this->allowedAt($request, (string) $p->place_type, (int) $p->place_id), 403);
+
+        return $this->pdf(static::waitingPages($p), 'for-pickup-'.$p->id.'.pdf');
+    }
+
+    /** The pages of the receipt before the pickup (one per waiting box of the customer). @return list<string> */
+    public static function waitingPages(\App\Models\Pickups\CustomerPickup $p): array
+    {
+        $set = $p->box?->set_key;
+        $rows = $set ? \App\Models\Pickups\CustomerPickup::with('box', 'marker')->where('state', 'waiting')->where('place_type', $p->place_type)->where('place_id', $p->place_id)
+            ->whereIn('invoice_id', Invoice::where('set_key', $set)->select('id'))->get() : collect([$p]);
+        $rows = $rows->filter(fn ($r) => $r->box)->sortBy('invoice')->values();
+        $place = CustomerPickups::placeName((string) $p->place_type, (int) $p->place_id);
+
+        return $rows->map(function ($r) use ($rows, $place) {
+            $data = static::receiptData($r->box);
+            $data['driver'] = (object) ['full_name' => 'Customer pickup'];
+            $data['leadman'] = (object) ['full_name' => '—'];
+            $data['truck'] = (object) ['plate_no' => '—', 'description' => '—'];
+            $data['signed'] = ['blank' => true, 'stamp' => 'FOR PICKUP AT '.\Illuminate\Support\Str::upper($place), 'stamp_color' => '#b45309',
+                'stamp_at' => 'marked '.$r->marked_at?->format('M j, Y'), 'truck' => '—',
+                'remarks' => 'For customer pickup at '.$place.' · marked by '.($r->marker?->full_name ?? '—').' · '.$rows->count().' '.\Illuminate\Support\Str::plural('box', $rows->count()).($r->note ? ' · “'.$r->note.'”' : '')];
+
+            return view('invoices.pdfinvoice', $data)->render();
+        })->all();
     }
 
     /** The ID photo, the photo of the person or the signature (private files). */

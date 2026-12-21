@@ -127,3 +127,30 @@ it('releases at a partner hub: the hub box is delivered on its hub row', functio
     expect(fn () => CustomerPickups::release($place, [$far->id => 'good'], ['picked_by' => 'X', 'relationship' => 'Other', 'id_type' => 'UMID', 'id_last4' => '9999'], $this->co))
         ->toThrow(InvalidArgumentException::class);
 });
+
+it('prints the receipt before the pickup from Waiting: stamped FOR PICKUP, lines blank (Part 121d, board 151e)', function () {
+    CustomerPickups::mark(Invoice::whereIn('id', [$this->b7->id, $this->b8->id])->get(), $this->place, $this->wh, 'Coming Saturday');
+    $p = CustomerPickup::where('state', 'waiting')->orderBy('id')->firstOrFail();
+
+    $pages = \App\Http\Controllers\PickupReceiptController::waitingPages($p);
+    expect($pages)->toHaveCount(2)
+        ->and($pages[0])->toContain('FOR PICKUP AT')->toContain('Customer pickup')->toContain('For customer pickup at')->toContain('Coming Saturday')
+        ->not->toContain('PICKED UP AT')->not->toMatch('/name="sixside"\s+checked/');
+
+    // the office page shows the button; another place may not print it
+    $this->actingAs($this->wh);
+    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Livewire::test(\App\Filament\Warehouse\Pages\CustomerPickups::class)->assertSee(route('pickups.waiting-receipt', ['pickup' => $p->id]), false);
+    $this->actingAs($this->co)->get(route('pickups.waiting-receipt', ['pickup' => $p->id]))->assertForbidden();
+});
+
+it('lets Admin pick a warehouse or a partner hub, not the company’s own hub (Part 121e)', function () {
+    $own = Logistichub::where('is_company', false)->firstOrFail();
+    $partner = Logistichub::where('is_company', true)->firstOrFail();
+    $keys = array_keys(CustomerPickups::places());
+    expect($keys)->toContain('warehouse:'.$this->wh->warehouse_id)->toContain('hub:'.$partner->id)->not->toContain('hub:'.$own->id);
+
+    // marked by Admin for the warehouse: the warehouse panel sees it
+    CustomerPickups::mark(Invoice::whereIn('id', [$this->b7->id])->get(), ['type' => 'warehouse', 'id' => (int) $this->wh->warehouse_id], $this->admin);
+    expect(CustomerPickups::waitingList(CustomerPickups::placeOf($this->wh))->count())->toBe(1);
+});

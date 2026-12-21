@@ -50,7 +50,9 @@
                         <td>{{ $w['here'] }} of {{ $w['boxes'] }}</td>
                         <td style="color:{{ $w['days'] >= 7 ? '#c0392b' : 'inherit' }};font-weight:{{ $w['days'] >= 7 ? 800 : 400 }}">{{ $w['days'] }} {{ Str::plural('day', $w['days']) }}</td>
                         <td>{{ $w['by'] ?? '—' }}</td>
-                        <td style="text-align:right" x-data="{ ask: false }">
+                        <td style="text-align:right;white-space:nowrap" x-data="{ ask: false }">
+                            {{-- Part 121d (board 151e): the receipt before the pickup, signed by hand --}}
+                            <a x-show="! ask" href="{{ route('pickups.waiting-receipt', ['pickup' => $w['ids'][0]]) }}" target="_blank" style="padding:.35rem .7rem;border-radius:.6rem;background:#fde68a;color:#0e2433;font-weight:900;font-size:.85rem;margin-right:.5rem">🖨 Receipt</a>
                             <button type="button" x-show="! ask" x-on:click="ask = true" style="color:#c0392b;font-weight:800;font-size:.85rem">Unmark</button>
                             <span x-show="ask" x-cloak style="display:inline-flex;gap:.4rem;align-items:center"><small>Back to trips?</small>
                                 <button type="button" x-on:click="ask = false" style="font-weight:700;font-size:.8rem">No</button>
