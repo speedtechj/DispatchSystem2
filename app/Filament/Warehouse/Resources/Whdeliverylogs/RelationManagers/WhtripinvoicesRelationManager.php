@@ -183,6 +183,22 @@ class WhtripinvoicesRelationManager extends RelationManager
                     }),
             ])->deferFilters(false)
             ->headerActions([
+                // Part 122 (board 154): mark every box not loaded yet as loaded, by hand (Settings › Trip rules can turn it off)
+                Action::make('markAllLoaded')
+                    ->label(fn ($livewire) => '✓ Mark all as loaded · '.$livewire->ownerRecord->whtripinvoices()->where(fn ($q) => $q->where('is_loaded', false)->orWhereNull('is_loaded'))->count())
+                    ->color('success')
+                    ->visible(fn ($livewire) => \App\Support\Transfers\MarkLoaded::allowed(Auth::user()) && \App\Support\Transfers\MarkLoaded::open($livewire->ownerRecord)
+                        && $livewire->ownerRecord->whtripinvoices()->where(fn ($q) => $q->where('is_loaded', false)->orWhereNull('is_loaded'))->exists())
+                    ->requiresConfirmation()
+                    ->modalHeading(fn ($livewire) => 'Mark '.$livewire->ownerRecord->whtripinvoices()->where(fn ($q) => $q->where('is_loaded', false)->orWhereNull('is_loaded'))->count().' boxes as loaded on '.$livewire->ownerRecord->trip_number.'?')
+                    ->modalDescription('Only if they are on the truck already. Saved as loaded by you, now, “by hand”.')
+                    ->schema([TextInput::make('reason')->label('Reason (optional)')->maxLength(200)->placeholder('Sorted with Sort to trips, already on the truck')])
+                    ->modalSubmitActionLabel('Mark as loaded')
+                    ->action(function (array $data, $livewire) {
+                        $rows = $livewire->ownerRecord->whtripinvoices()->with('whdeliverylog')->where(fn ($q) => $q->where('is_loaded', false)->orWhereNull('is_loaded'))->get();
+                        $n = \App\Support\Transfers\MarkLoaded::mark($rows, Auth::user(), $data['reason'] ?? null);
+                        Notification::make()->title($n.' '.\Illuminate\Support\Str::plural('box', $n).' marked as loaded')->success()->send();
+                    }),
 
                 // Part 97 (board 132c): the whole trip in parts of the print limit, or the transfer list
                 Action::make('printParts')
@@ -202,6 +218,19 @@ class WhtripinvoicesRelationManager extends RelationManager
             ->recordActions([
                 // Part 97 (board 132d): one ⋮ menu per box; a box not received has what the office can do
                 \Filament\Actions\ActionGroup::make([
+                    // Part 122 (board 154)
+                    Action::make('markLoaded')
+                        ->label('Mark loaded')
+                        ->icon('heroicon-o-check')
+                        ->color('success')
+                        ->visible(fn (Model $record) => ! $record->is_loaded && \App\Support\Transfers\MarkLoaded::allowed(Auth::user()) && \App\Support\Transfers\MarkLoaded::open($this->getOwnerRecord()))
+                        ->requiresConfirmation()
+                        ->modalHeading(fn (Model $record) => 'Mark '.($record->invoice?->invoice ?? 'this box').' as loaded?')
+                        ->modalDescription('Only if it is on the truck already. Saved as loaded by you, now, “by hand”.')
+                        ->action(function (Model $record) {
+                            \App\Support\Transfers\MarkLoaded::mark([$record->loadMissing('whdeliverylog')], Auth::user());
+                            Notification::make()->title('Marked as loaded')->success()->send();
+                        }),
                     Action::make('Print')
                         ->label('Print receipt')
                         ->icon('heroicon-o-printer')
@@ -273,17 +302,13 @@ class WhtripinvoicesRelationManager extends RelationManager
                         ->requiresConfirmation()
                         ->color('warning'),
                     BulkAction::make('Load')
-                        ->label('Load')
+                        ->label('✓ Mark selected as loaded') // Part 122 (board 154): who and when, and the Trip rules setting
                         ->icon(Heroicon::Truck)
+                        ->visible(fn () => \App\Support\Transfers\MarkLoaded::allowed(Auth::user()) && \App\Support\Transfers\MarkLoaded::open($this->getOwnerRecord()))
                         ->action(function ($records) {
-                            foreach ($records as $record) {
-                                $record->update([
-                                    'is_loaded' => true,
-                                    'user_id' => Auth::user()->id,
-                                ]);
-                            }
+                            $n = \App\Support\Transfers\MarkLoaded::mark($records->load('whdeliverylog'), Auth::user());
                             Notification::make()
-                                ->title('Invoice loaded successfully')
+                                ->title($n.' '.\Illuminate\Support\Str::plural('box', $n).' marked as loaded')
                                 ->success()
                                 ->send();
                         })

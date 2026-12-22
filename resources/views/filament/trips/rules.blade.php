@@ -25,6 +25,12 @@
                 <span class="ds-hs__switch"><span>Lock by itself when the lead man takes the trip</span><button type="button" role="switch" aria-checked="{{ $autoLock ? 'true' : 'false' }}" wire:click="toggleAutoLock" @class(['ds-hs__sw', 'is-on' => $autoLock])><i></i></button></span>
                 <span class="ds-te__hint">The office locks a trip on the Trip page. With this on, the trip also locks when the lead man taps “I take the trip” in the Driver app, if every check is green: all boxes loaded, truck here, lead man set.</span>
             </section>
+            {{-- Part 122 (board 154) --}}
+            <section class="ds-cb__card ds-ad__card">
+                <b class="ds-ad__h">Mark loaded by hand (transfers)</b>
+                <span class="ds-fl__seg">@foreach ($markLevels as $lk => $ll)<button type="button" wire:click="setMarkLoaded('{{ $lk }}')" @class(['is-on' => $markLoaded === $lk])>{{ $ll }}</button>@endforeach</span>
+                <span class="ds-te__hint">The “Mark all as loaded” and “Mark loaded” buttons on a warehouse transfer trip. Off: boxes are loaded only by scanning (Warehouse load). Office only: admin accounts.</span>
+            </section>
             <section class="ds-cb__card ds-ad__card">
                 <b class="ds-ad__h">Who is “the office”</b>
                 <span class="ds-te__hint">Users who are <b>Admin</b> or <b>Super admin</b>. They get each request in the bell and approve it with one click in Overrides.</span>

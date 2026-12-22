@@ -35,6 +35,12 @@ class TripRulesPage extends Page
         TripRules::setLevel($rule, $level);
     }
 
+    /** Part 122 (board 154) */
+    public function setMarkLoaded(string $level): void
+    {
+        \App\Support\Transfers\MarkLoaded::setLevel($level);
+    }
+
     public function toggleAutoLock(): void
     {
         \App\Support\Trips\TripLock::setAutoOnTake(! \App\Support\Trips\TripLock::autoOnTake());
@@ -60,6 +66,7 @@ class TripRulesPage extends Page
         return [
             'rules' => collect(TripRules::RULES)->map(fn ($r, $k) => ['key' => $k, 'title' => $r[0], 'sub' => $r[1], 'level' => TripRules::level($k)]),
             'levels' => TripRules::LEVELS, 'reasons' => TripRules::reasons(), 'autoLock' => \App\Support\Trips\TripLock::autoOnTake(),
+            'markLoaded' => \App\Support\Transfers\MarkLoaded::level(), 'markLevels' => \App\Support\Transfers\MarkLoaded::LEVELS,
         ];
     }
 }
