@@ -639,6 +639,15 @@ class ConsolidatorConnections extends Page
         return $rows;
     }
 
+    /** Part 125 (board 157): how many standard names their list does not have yet (shown on the button). */
+    public function standardMissing(?array $list = null): int
+    {
+        $have = collect($list ?? $this->theirStatuses())->map(fn ($x) => mb_strtolower(trim((string) ($x['name'] ?? ''))))->flip();
+
+        return collect(Codes::STANDARD)->except(['ds.delivered_damaged', 'ds.back_to_hub.3'])->unique()
+            ->reject(fn ($name) => $have->has(mb_strtolower($name)))->count();
+    }
+
     public function openStandard(): void
     {
         $this->stdOpen = ! $this->stdOpen;
@@ -1050,6 +1059,7 @@ class ConsolidatorConnections extends Page
             'nEmpty' => $rows->whereNull('place')->where('set', false)->where('code', '!=', 'ds.correction')->count(),
             'placeCount' => $placeCount, 'placesSet' => $placesSet,
             'std' => $this->stdOpen ? $this->standardRows() : [],
+            'stdMissing' => $this->standardMissing($list), // Part 125 (board 157)
         ];
     }
 

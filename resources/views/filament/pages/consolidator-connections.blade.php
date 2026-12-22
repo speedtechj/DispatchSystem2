@@ -245,7 +245,7 @@
                         <span class="rounded-full bg-[#d64236]/12 px-3 py-1 text-[12.5px] font-extrabold text-[#d64236]">{{ $nEmpty }} need mapping</span>
                         <span class="rounded-full bg-slate-100 px-3 py-1 text-[12.5px] font-extrabold text-slate-500">{{ $nSkip }} not sent</span>
                         <span class="ml-auto flex flex-wrap gap-2">
-                            <button type="button" wire:click="openStandard" class="h-9 rounded-lg bg-[#0e2433] px-3.5 text-[13px] font-extrabold text-white">＋ Add our standard statuses</button>
+                            <button type="button" wire:click="openStandard" class="h-9 rounded-lg bg-[#0e2433] px-3.5 text-[13px] font-extrabold text-white">＋ Add our standard statuses{{ ($stdMissing ?? 0) ? ' · '.$stdMissing : '' }}</button>
                             <x-filament::button color="gray" size="sm" wire:click="acceptAll">✓ Accept all suggestions</x-filament::button>
                             @if ($aiMap)<x-filament::button color="gray" size="sm" wire:click="aiSuggest" wire:loading.attr="disabled">✨ Suggest with AI</x-filament::button>@endif
                             <x-filament::button color="gray" size="sm" wire:click="refreshStatuses">↻ Read their statuses</x-filament::button>

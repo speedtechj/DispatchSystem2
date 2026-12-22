@@ -73,6 +73,9 @@ class Codes
         'ds.waiting_next_try' => 'Waiting for next delivery schedule',
         'ds.delivered' => 'Delivered',
         'ds.delivered_damaged' => 'Delivered',
+        // Part 125 (board 157): customer pickup
+        'ds.ready_for_pickup' => 'Ready for pickup',
+        'ds.customer_pickup' => 'Picked up by customer',
     ];
 
     public static function label(string $code, ?string $place = null): string
