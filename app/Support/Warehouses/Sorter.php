@@ -298,15 +298,32 @@ class Sorter
         [$trip, $over] = static::pickTrip($mine, $size); // Part 113: no stop when full
         if ($kind === 'wh') {
             app(TripAssignment::class)->addToWarehouseTrip($trip, [$box]);
+            static::loadedBySort($trip, $box, $u); // Part 124 (board 153): sorted onto a transfer trip = loaded, one scan
         } else {
             app(TripAssignment::class)->addToDeliveryTrip($trip, [$box]);
         }
         $info = static::info($trip);
         $over && static::tellOver($trip, $u, $name);
 
-        return $out('ok', '➜ '.$name, $tag.'. On trip '.$trip->trip_number.($trip->truck ? ' · truck '.$trip->truck->plate_no : '').'. Take it to the truck.',
+        return $out('ok', '➜ '.$name, $tag.'. On trip '.$trip->trip_number.($trip->truck ? ' · truck '.$trip->truck->plate_no : '').($kind === 'wh' ? '. Sorted and loaded in one scan. No need to scan it again at Load truck.' : '. Take it to the truck.'),
             $more + ['over' => $over ? ['space' => static::spaceOn($trip), 'cap' => static::cap($trip)] : null, $kind === 'wh' ? 'wh' : 'trip' => (int) $trip->id, 'dock' => null, 'color' => $info['color'], 'rname' => $name,
                 'combo' => $kind === 'wh' ? null : static::comboText($box, $trip), 'set' => $kind === 'wh' ? null : static::setInfo($box, $trip)]);
+    }
+
+    /**
+     * Part 124 (board 153): a box sorted onto a warehouse transfer trip is loaded too (who, when). Saving it sends
+     * "In transit to provincial hub" to the consolidator (10-minute hold), the same as Warehouse load.
+     */
+    protected static function loadedBySort(Whdeliverylog $trip, Invoice $box, User $u): void
+    {
+        $row = Whtripinvoice::where('whdeliverylog_id', $trip->id)->where('invoice_id', $box->id)
+            ->where(fn ($q) => $q->where('is_loaded', false)->orWhereNull('is_loaded'))->where(fn ($q) => $q->where('is_unloaded', false)->orWhereNull('is_unloaded'))->first();
+        if (! $row) {
+            return;
+        }
+        $row->forceFill(['is_loaded' => true, 'loaded_by' => $u->id, 'loaded_at' => now()])->save();
+        \App\Support\Boxes\BoxEvents::log($box->id, 'wh_load', 'Loaded', ['user' => $u, 'result' => 'ok', 'ref_type' => 'wh_trip', 'ref_id' => $trip->id,
+            'detail' => 'Sorted and loaded on transfer '.$trip->trip_number]);
     }
 
     /**
@@ -439,7 +456,8 @@ class Sorter
         }
         if (! empty($last->whdeliverylog_id)) { // Part 68: off the warehouse trip
             $row = Whtripinvoice::with('whdeliverylog')->where('invoice_id', $last->invoice_id)->where('whdeliverylog_id', $last->whdeliverylog_id)->where('is_unloaded', false)->first();
-            if ($row && ! $row->is_loaded) {
+            if ($row) { // Part 124: sorted = loaded, so Undo takes it off the trip even when loaded; the waiting status is not sent
+                \App\Support\Connectors\Recorder::cancelWaiting('whload:'.$row->id);
                 $row->delete();
                 Invoice::whereKey($last->invoice_id)->update(['wh_is_assigned' => false]);
             }

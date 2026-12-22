@@ -157,3 +157,17 @@ it('stays quick: a Hub scan takes well under a third of a second', function () {
 
     expect($ms)->toBeLessThan(300);
 });
+
+it('Part 124 (board 153): a box sorted onto the transfer trip is loaded too (who, when); Undo takes it off', function () {
+    $tar = ($this->box)('Tarlac', 'Tarlac City', ['wh_section_id' => $this->secT->id]);
+
+    $r = Sorter::scan($this->user, [$this->toTarlac->id], $tar->invoice, 'wh');
+    $row = Whtripinvoice::where('invoice_id', $tar->id)->first();
+    expect($r['kind'])->toBe('ok')->and($r['sub'])->toContain('Sorted and loaded')
+        ->and((bool) $row->is_loaded)->toBeTrue()
+        ->and((int) $row->loaded_by)->toBe($this->user->id)
+        ->and($row->loaded_at)->not->toBeNull();
+
+    expect(Sorter::undo($this->user))->toBe($tar->invoice)
+        ->and(Whtripinvoice::where('invoice_id', $tar->id)->exists())->toBeFalse();
+});
