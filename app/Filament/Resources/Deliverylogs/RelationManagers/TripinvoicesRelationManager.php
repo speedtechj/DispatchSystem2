@@ -181,20 +181,20 @@ class TripinvoicesRelationManager extends RelationManager
 
             ])->deferFilters(false)
             ->headerActions([
-                // Part 123 (board 155): loaded boxes back to not loaded; they stay on the trip
-                Action::make('undoAllLoaded')
-                    ->label(fn ($livewire) => '↺ Undo all loaded · '.\App\Support\Trips\UndoLoaded::count($livewire->getOwnerRecord()))
-                    ->color('warning')
-                    ->visible(fn ($livewire) => \App\Support\Trips\UndoLoaded::allowed(Auth::user()) && \App\Support\Trips\UndoLoaded::open($livewire->getOwnerRecord()) && \App\Support\Trips\UndoLoaded::count($livewire->getOwnerRecord()) > 0)
+                // Part 123 (board 155b): boxes not loaded yet → loaded, by hand (Settings › Trip rules can turn it off)
+                Action::make('markAllLoaded')
+                    ->label(fn ($livewire) => '✓ Mark all as loaded · '.\App\Support\Trips\TripMarkLoaded::count($livewire->getOwnerRecord()))
+                    ->color('success')
+                    ->visible(fn ($livewire) => \App\Support\Trips\TripMarkLoaded::allowed(Auth::user()) && \App\Support\Trips\TripMarkLoaded::open($livewire->getOwnerRecord()) && \App\Support\Trips\TripMarkLoaded::count($livewire->getOwnerRecord()) > 0)
                     ->requiresConfirmation()
-                    ->modalHeading(fn ($livewire) => 'Set '.\App\Support\Trips\UndoLoaded::count($livewire->getOwnerRecord()).' boxes back to not loaded on '.$livewire->getOwnerRecord()->trip_number.'?')
-                    ->modalDescription('They stay on the trip. You can then scan them again, or Remove / Move them.')
-                    ->schema([\Filament\Forms\Components\Textarea::make('reason')->label('Reason')->required()->maxLength(200)->rows(2)->placeholder('Wrong truck, unloaded back to the warehouse')])
-                    ->modalSubmitActionLabel('Undo loaded')
+                    ->modalHeading(fn ($livewire) => 'Mark '.\App\Support\Trips\TripMarkLoaded::count($livewire->getOwnerRecord()).' boxes as loaded on '.$livewire->getOwnerRecord()->trip_number.'?')
+                    ->modalDescription('Only if they are on the truck already. Saved as loaded by you, now, “by hand”.')
+                    ->schema([TextInput::make('reason')->label('Reason (optional)')->maxLength(200)->placeholder('Removed by mistake, assigned again, already on the truck')])
+                    ->modalSubmitActionLabel('Mark as loaded')
                     ->action(function (array $data, $livewire) {
                         $trip = $livewire->getOwnerRecord();
-                        $n = \App\Support\Trips\UndoLoaded::undo($trip, \App\Support\Trips\UndoLoaded::query($trip)->pluck('id'), Auth::user(), $data['reason']);
-                        Notification::make()->title($n.' '.\Illuminate\Support\Str::plural('box', $n).' back to not loaded')->success()->send();
+                        $n = \App\Support\Trips\TripMarkLoaded::mark($trip, \App\Support\Trips\TripMarkLoaded::query($trip)->pluck('id'), Auth::user(), $data['reason'] ?? null);
+                        Notification::make()->title($n.' '.\Illuminate\Support\Str::plural('box', $n).' marked as loaded')->success()->send();
                     }),
                 \App\Filament\Tables\TripLoadOrder::menu(),
                 \App\Filament\Tables\TripLoadOrder::printAction(),
@@ -210,19 +210,18 @@ class TripinvoicesRelationManager extends RelationManager
             ])
             ->recordActions([
                 ActionGroup::make([
-                    // Part 123 (board 155)
-                    Action::make('undoLoaded')
-                        ->label('↺ Undo loaded')
-                        ->icon('heroicon-o-arrow-uturn-left')
-                        ->color('warning')
-                        ->visible(fn (Model $record) => \App\Support\Trips\UndoLoaded::allowed(Auth::user()) && \App\Support\Trips\UndoLoaded::open($this->getOwnerRecord()) && \App\Support\Trips\UndoLoaded::can($record, $this->getOwnerRecord()))
+                    // Part 123 (board 155b)
+                    Action::make('markLoaded')
+                        ->label('Mark loaded')
+                        ->icon('heroicon-o-check')
+                        ->color('success')
+                        ->visible(fn (Model $record) => \App\Support\Trips\TripMarkLoaded::allowed(Auth::user()) && \App\Support\Trips\TripMarkLoaded::open($this->getOwnerRecord()) && \App\Support\Trips\TripMarkLoaded::can($record, $this->getOwnerRecord()))
                         ->requiresConfirmation()
-                        ->modalHeading('Set this box back to not loaded?')
-                        ->modalDescription('It stays on the trip.')
-                        ->schema([\Filament\Forms\Components\Textarea::make('reason')->label('Reason')->required()->maxLength(200)->rows(2)->placeholder('Wrong truck, unloaded back to the warehouse')])
-                        ->action(function (array $data, Model $record) {
-                            \App\Support\Trips\UndoLoaded::undo($this->getOwnerRecord(), [$record], Auth::user(), $data['reason']);
-                            Notification::make()->title('Back to not loaded')->success()->send();
+                        ->modalHeading('Mark this box as loaded?')
+                        ->modalDescription('Only if it is on the truck already. Saved as loaded by you, now, “by hand”.')
+                        ->action(function (Model $record) {
+                            \App\Support\Trips\TripMarkLoaded::mark($this->getOwnerRecord(), [$record], Auth::user());
+                            Notification::make()->title('Marked as loaded')->success()->send();
                         }),
                     DeliveryAttemptColumns::action(),
                     DeliveryAttemptColumns::undoAction(),
@@ -284,18 +283,17 @@ class TripinvoicesRelationManager extends RelationManager
                 TripBoxes::priority(true),
                 TripBoxes::priority(false),
                 BulkActionGroup::make([
-                    // Part 123 (board 155)
-                    BulkAction::make('undoLoadedSelected')
-                        ->label('↺ Undo loaded (selected)')
-                        ->icon('heroicon-o-arrow-uturn-left')
-                        ->color('warning')
-                        ->visible(fn () => \App\Support\Trips\UndoLoaded::allowed(Auth::user()) && \App\Support\Trips\UndoLoaded::open($this->getOwnerRecord()))
+                    // Part 123 (board 155b)
+                    BulkAction::make('markSelectedLoaded')
+                        ->label('✓ Mark selected as loaded')
+                        ->icon(Heroicon::Truck)
+                        ->color('success')
+                        ->visible(fn () => \App\Support\Trips\TripMarkLoaded::allowed(Auth::user()) && \App\Support\Trips\TripMarkLoaded::open($this->getOwnerRecord()))
                         ->requiresConfirmation()
-                        ->modalDescription('They stay on the trip. Delivered boxes are skipped.')
-                        ->schema([\Filament\Forms\Components\Textarea::make('reason')->label('Reason')->required()->maxLength(200)->rows(2)->placeholder('Wrong truck, unloaded back to the warehouse')])
-                        ->action(function (array $data, $records) {
-                            $n = \App\Support\Trips\UndoLoaded::undo($this->getOwnerRecord(), $records, Auth::user(), $data['reason']);
-                            Notification::make()->title($n.' '.\Illuminate\Support\Str::plural('box', $n).' back to not loaded')->success()->send();
+                        ->modalDescription('Only if they are on the truck already. Loaded and delivered boxes are skipped.')
+                        ->action(function ($records) {
+                            $n = \App\Support\Trips\TripMarkLoaded::mark($this->getOwnerRecord(), $records, Auth::user());
+                            Notification::make()->title($n.' '.\Illuminate\Support\Str::plural('box', $n).' marked as loaded')->success()->send();
                         }),
                     BulkAction::make('delete')
                         ->label('Remove ')

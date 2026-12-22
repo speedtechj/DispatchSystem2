@@ -25,11 +25,11 @@
                 <span class="ds-hs__switch"><span>Lock by itself when the lead man takes the trip</span><button type="button" role="switch" aria-checked="{{ $autoLock ? 'true' : 'false' }}" wire:click="toggleAutoLock" @class(['ds-hs__sw', 'is-on' => $autoLock])><i></i></button></span>
                 <span class="ds-te__hint">The office locks a trip on the Trip page. With this on, the trip also locks when the lead man taps “I take the trip” in the Driver app, if every check is green: all boxes loaded, truck here, lead man set.</span>
             </section>
-            {{-- Part 123 (board 155) --}}
+            {{-- Part 123 (board 155b) --}}
             <section class="ds-cb__card ds-ad__card">
-                <b class="ds-ad__h">Undo loaded (delivery trips)</b>
-                <span class="ds-fl__seg">@foreach ($markLevels as $lk => $ll)<button type="button" wire:click="setUndoLoaded('{{ $lk }}')" @class(['is-on' => $undoLoaded === $lk])>{{ $ll }}</button>@endforeach</span>
-                <span class="ds-te__hint">“Undo all loaded” and “Undo loaded” on a delivery trip: loaded boxes go back to not loaded and stay on the trip. Not on a locked trip; delivered boxes are skipped.</span>
+                <b class="ds-ad__h">Mark loaded by hand (delivery trips)</b>
+                <span class="ds-fl__seg">@foreach ($markLevels as $lk => $ll)<button type="button" wire:click="setTripMarkLoaded('{{ $lk }}')" @class(['is-on' => $tripMarkLoaded === $lk])>{{ $ll }}</button>@endforeach</span>
+                <span class="ds-te__hint">The “Mark all as loaded” and “Mark loaded” buttons on a delivery trip. Off: boxes are loaded only by scanning (Load truck). Office only: admin accounts. Not on a locked trip.</span>
             </section>
             {{-- Part 122 (board 154) --}}
             <section class="ds-cb__card ds-ad__card">

@@ -41,10 +41,10 @@ class TripRulesPage extends Page
         \App\Support\Transfers\MarkLoaded::setLevel($level);
     }
 
-    /** Part 123 (board 155) */
-    public function setUndoLoaded(string $level): void
+    /** Part 123 (board 155b) */
+    public function setTripMarkLoaded(string $level): void
     {
-        \App\Support\Trips\UndoLoaded::setLevel($level);
+        \App\Support\Trips\TripMarkLoaded::setLevel($level);
     }
 
     public function toggleAutoLock(): void
@@ -72,7 +72,7 @@ class TripRulesPage extends Page
         return [
             'rules' => collect(TripRules::RULES)->map(fn ($r, $k) => ['key' => $k, 'title' => $r[0], 'sub' => $r[1], 'level' => TripRules::level($k)]),
             'levels' => TripRules::LEVELS, 'reasons' => TripRules::reasons(), 'autoLock' => \App\Support\Trips\TripLock::autoOnTake(),
-            'markLoaded' => \App\Support\Transfers\MarkLoaded::level(), 'undoLoaded' => \App\Support\Trips\UndoLoaded::level(), 'markLevels' => \App\Support\Transfers\MarkLoaded::LEVELS,
+            'markLoaded' => \App\Support\Transfers\MarkLoaded::level(), 'tripMarkLoaded' => \App\Support\Trips\TripMarkLoaded::level(), 'markLevels' => \App\Support\Transfers\MarkLoaded::LEVELS,
         ];
     }
 }
