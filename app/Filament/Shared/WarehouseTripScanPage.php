@@ -23,6 +23,9 @@ abstract class WarehouseTripScanPage extends Page
 
     protected string $view = 'filament.pages.scanload';
 
+    /** Part 126 (boards 156, 156b): after a transfer box is received, its section here and its lane (shown in the Scan app). */
+    public ?array $route = null;
+
     /** true = receiving at the destination warehouse, false = loading at the origin. */
     protected static bool $unloading = false;
 
@@ -86,6 +89,7 @@ abstract class WarehouseTripScanPage extends Page
 
     protected function handleScan(string $code): void
     {
+        $this->route = null;
         $trip = $this->scanTripQuery()->find($this->data['deliverylog_id'] ?? null);
 
         if (! $trip) {
@@ -157,9 +161,54 @@ abstract class WarehouseTripScanPage extends Page
                 $invoice->update(['warehouse_id' => $trip->warehouse_id]);
             }
         });
+        if (static::$unloading) {
+            $this->route = $this->receivedRoute($trip, $invoice); // Part 126: only shown; the scan above is not changed
+        }
 
         $this->scanResult('success', "{$code} ".(static::$unloading ? 'received' : 'loaded')
             .$this->whichSuffix($here->filter(fn ($r) => $r->{$this->doneColumn()} || $r->is($row))->count(), $here->count(), $invoice).'.', $invoice);
+    }
+
+    /**
+     * Part 126 (boards 156, 156b): the section of this warehouse for the received box (by its city / province, like
+     * Unload container), saved on the box, and COMBO (2+ boxes of the customer on this transfer) or SINGLE.
+     */
+    protected function receivedRoute(\App\Models\Whdeliverylog $trip, Invoice $invoice): ?array
+    {
+        try {
+            $whId = (int) $trip->warehouse_id;
+            $hasSections = \App\Support\Boxes\Sections::of($whId)->isNotEmpty();
+            $section = $hasSections ? \App\Support\Boxes\Sections::forInvoice($invoice, $whId) : null;
+            $invoice->forceFill(['wh_section_id' => $section?->id, 'sectioned_at' => $section ? now() : null]
+                + (\Illuminate\Support\Facades\Schema::hasColumn('invoices', 'wh_spot_id') ? ['wh_spot_id' => null] : []))->save();
+            if (! $section) {
+                return ['kind' => 'check', 'code' => 'RCV', 'name' => 'Receiving area', 'color' => '#6b7280',
+                    'why' => $hasSections ? 'No section here has this place. The office sees it.' : 'No sections set up at this warehouse yet.'];
+            }
+            $set = $this->setOnTrip($trip, $invoice);
+
+            return \App\Support\Boxes\Sections::tile($section)
+                + ['why' => $section->kind === 'check' ? \App\Support\Boxes\Sections::whyCheck($invoice) : $set['why']]
+                + \App\Support\Boxes\Lanes::forRoute($section, ['here' => $set['here']]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null; // never stops the receive
+        }
+    }
+
+    /** Boxes of this customer on this transfer: how many, how many received, words for the screen. */
+    protected function setOnTrip(\App\Models\Whdeliverylog $trip, Invoice $invoice): array
+    {
+        if (! $invoice->set_key) {
+            return ['here' => 1, 'why' => '1 box on this truck'];
+        }
+        $rows = Whtripinvoice::query()->where('whdeliverylog_id', $trip->id)
+            ->whereIn('invoice_id', Invoice::query()->where('set_key', $invoice->set_key)->select('id'))->get(['id', 'is_unloaded']);
+        $n = max(1, $rows->count());
+        $got = $rows->where('is_unloaded', true)->count();
+
+        return ['here' => $n, 'why' => $n >= 2 ? 'Box '.max(1, $got).' of '.$n.($n - $got > 0 ? ' · '.($n - $got).' more on this truck' : ' · all here') : '1 box on this truck'];
     }
 
     /** @return array{loaded: int, total: int} */

@@ -122,6 +122,13 @@ class WhtripinvoicesRelationManager extends RelationManager
                         default => 'Not yet',
                     })
                     ->color(fn (string $state) => str_starts_with($state, '✓') ? 'success' : ($state === 'Missing' ? 'danger' : 'gray')),
+                // Part 126 (board 156): the section the box got when it was received here
+                TextColumn::make('section_here')
+                    ->label('Section here')
+                    ->badge()
+                    ->state(fn ($record) => $record->is_unloaded ? ($record->invoice?->whSection ? $record->invoice->whSection->code.' · '.($record->invoice->whSection->name ?: $record->invoice->whSection->goesTo()) : 'Receiving area') : '—')
+                    ->color(fn (string $state) => $state === '—' ? 'gray' : ($state === 'Receiving area' ? 'warning' : 'info'))
+                    ->toggleable(),
                 TextColumn::make('company')
                     ->label('Company')
                     ->toggleable(isToggledHiddenByDefault: true)
