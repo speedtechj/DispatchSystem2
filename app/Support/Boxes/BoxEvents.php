@@ -46,6 +46,7 @@ class BoxEvents
         'label' => ['Box says different', 'heroicon-o-tag'],
         'address' => ['Address', 'heroicon-o-map-pin'],
         'office' => ['Office', 'heroicon-o-computer-desktop'],
+        'check' => ['Box check', 'heroicon-o-magnifying-glass'], // Part 129
     ];
 
     /** Steps that are a scan on a phone (the rest are office work or the system). */

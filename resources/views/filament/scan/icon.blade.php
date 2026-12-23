@@ -1,4 +1,7 @@
 @switch($name)
+    @case('boxcheck'){{-- Part 129: box check --}}
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5 10 4l7 3.5v5"/><path d="M3 7.5v8L10 19l2-1"/><path d="M3 7.5 10 11l7-3.5M10 11v8"/><circle cx="17" cy="16" r="3"/><path d="m19.2 18.2 2.3 2.3"/></svg>
+        @break
     @case('pickup'){{-- Part 121: customer pickup --}}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="5.5" r="2.5"/><path d="M3.5 20v-5.5A4.5 4.5 0 0 1 8 10h0a4.5 4.5 0 0 1 4.5 4.5V16"/><path d="M13 13h8v7h-8zM13 16.5h8M17 13v3.5"/></svg>
         @break

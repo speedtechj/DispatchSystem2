@@ -49,6 +49,11 @@
                         $tiles->put('pickup', ['key' => 'pickup', 'label' => 'Customer pickup', 'sub' => 'The customer gets the boxes here', 'icon' => 'pickup',
                             'n' => \App\Filament\Scan\Pages\CustomerPickup::waitingCount(), 'url' => \App\Filament\Scan\Pages\CustomerPickup::getUrl(), 'group' => 'Daily work', 'color' => '#e879a6']);
                     }
+                    // Part 129 (boards 160–160c): Box check — scan one box, see why it cannot be loaded or received
+                    if (\App\Filament\Scan\Pages\BoxCheck::canAccess()) {
+                        $tiles->put('boxcheck', ['key' => 'boxcheck', 'label' => 'Box check', 'sub' => 'Why it cannot be loaded or received', 'icon' => 'boxcheck',
+                            'n' => null, 'url' => \App\Filament\Scan\Pages\BoxCheck::getUrl(), 'group' => 'Daily work', 'color' => '#38bdf8']);
+                    }
                     $groups = $tiles->groupBy('group');
                     $groupOrder = ['Daily work', 'Between warehouses', 'Port and hubs', 'In the warehouse'];
                     $groups = $groups->sortBy(fn ($g, $name) => array_search($name, $groupOrder, true));
