@@ -1,5 +1,13 @@
 <x-filament-panels::page>
 <div class="ds-sp">
+{{-- Part 127 (board 158c): Hubs · island & sea is a tab of Warehouse coverage --}}
+@php($dsCovTabs = \Filament\Facades\Filament::getCurrentPanel()?->getId() === 'admin' && \App\Filament\Pages\HubIslands::canAccess() && \App\Filament\Pages\WarehouseCoverage::canAccess())
+@if ($dsCovTabs)
+    <span class="ds-nt__chips" style="margin-bottom: .75rem">
+        <a href="{{ \App\Filament\Pages\WarehouseCoverage::getUrl() }}" @class(['ds-nt__chip', 'is-on' => false])>Provinces</a>
+        <a href="{{ \App\Filament\Pages\HubIslands::getUrl() }}" @class(['ds-nt__chip', 'is-on' => true])>Hubs · island &amp; sea</a>
+    </span>
+@endif
     <p class="ds-board__muted">Only hubs reached <b>by sea</b> show in Sea shipments → trip to the port. Visayas and Mindanao start as By sea, Luzon as By truck. Change a hub if you reach it differently (for example a Luzon hub by RoRo, like Palawan or Mindoro).</p>
     <section class="ds-board__panel ds-sp__table">
         <div class="ds-sp__tr is-isl is-head"><span>Hub</span><span>Island group</span><span>How boxes get there</span><span>Usual port</span></div>

@@ -1,5 +1,13 @@
 <x-filament-panels::page>
 <div class="ds-fl ds-wc">
+{{-- Part 127 (board 158c): Hubs · island & sea is a tab of Warehouse coverage --}}
+@php($dsCovTabs = \Filament\Facades\Filament::getCurrentPanel()?->getId() === 'admin' && \App\Filament\Pages\HubIslands::canAccess() && \App\Filament\Pages\WarehouseCoverage::canAccess())
+@if ($dsCovTabs)
+    <span class="ds-nt__chips" style="margin-bottom: .75rem">
+        <a href="{{ \App\Filament\Pages\WarehouseCoverage::getUrl() }}" @class(['ds-nt__chip', 'is-on' => true])>Provinces</a>
+        <a href="{{ \App\Filament\Pages\HubIslands::getUrl() }}" @class(['ds-nt__chip', 'is-on' => false])>Hubs · island &amp; sea</a>
+    </span>
+@endif
     <span class="ds-te__title"><small>Settings › Warehouse coverage</small><h1>Which warehouse delivers each province</h1><small>Each province belongs to one warehouse. Boxes unloaded at the other warehouse are transferred, at most once.</small></span>
     <div class="ds-wc__grid">
         @foreach ($warehouses as $c)

@@ -123,6 +123,22 @@ class WarehouseSections extends Page
         $this->newName = '';
     }
 
+    /** Part 127 (board 158c): "+ Add section" for a hub that no section goes to yet: a new row going to it (Save as usual). */
+    public function addHubSection(int $hubId): void
+    {
+        $hub = Logistichub::find($hubId);
+        if (! $hub) {
+            return;
+        }
+        $base = substr(preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $hub->hub_name)) ?: 'H', 0, 3);
+        $code = $base;
+        for ($n = 1; $this->codeOwner($code) || collect($this->rows)->contains(fn ($r) => static::cleanCode($r['code'] ?? '') === $code); $n++) {
+            $code = substr($base, 0, self::CODE_MAX - strlen((string) $n)).$n;
+        }
+        $this->rows[] = ['id' => null, 'code' => $code, 'name' => (string) $hub->hub_name, 'color' => self::COLORS[count($this->rows) % count(self::COLORS)], 'kind' => 'area', 'to' => 'hub:'.$hub->id, 'provinces' => [], 'cities' => [], 'use_spots' => false, 'spots' => []];
+        $this->openPick(count($this->rows) - 1);
+    }
+
     public static function cleanCode(?string $code): string
     {
         return mb_strtoupper(preg_replace('/\s+/', '', (string) $code));
@@ -389,6 +405,8 @@ class WarehouseSections extends Page
 
         return [
             'dupes' => $dupes,
+            'hubBoard' => \App\Support\Hubs\HubBoxes::forWarehouse($this->warehouseId), // Part 127 (board 158c)
+            'noSection' => \App\Support\Hubs\HubBoxes::withoutSection(),
             'try' => $try,
             'codeMax' => self::CODE_MAX,
             'options' => $options,

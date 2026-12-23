@@ -14,13 +14,27 @@
                         <button type="button" wire:click="pickGo('hub')" @class(['ds-nt__opt', 'is-on' => $go === 'hub'])><em>⌂</em><span><b>To a partner hub</b><small>The hub delivers with its own trucks</small></span></button>
                     </span>
                     @if ($go === 'hub')
+                        @if ($hubBoard->isNotEmpty())
+                            {{-- Part 127 (board 158): the hubs of this warehouse, with the boxes waiting here --}}
+                            <small class="ds-te__hint">Partner hubs of this warehouse · most boxes first · boxes waiting here, not on a trip</small>
+                            <span class="ds-nt__chips">
+                                @foreach ($hubBoard as $hid => $r)
+                                    <button type="button" wire:click="pickHub({{ $hid }})" @class(['ds-nt__chip', 'is-on' => $hub === $hid, 'is-offday' => ! $r['boxes']]) title="Sections {{ implode(', ', $r['sections']) }}"><i style="background: {{ $color($hid) }}"></i>{{ $r['hub']->hub_name }} <small>{{ $r['boxes'] }} {{ \Illuminate\Support\Str::plural('box', $r['boxes']) }}</small></button>
+                                @endforeach
+                            </span>
+                            @if ($otherHubs->isNotEmpty())
+                                <button type="button" wire:click="toggleAllHubs" class="ds-te__link" style="font-size: .8rem">{{ $allHubs ? '▾ Hide other hubs' : '▸ Show all hubs ('.$otherHubs->count().')' }}</button>
+                            @endif
+                        @endif
+                        @if ($hubBoard->isEmpty() || $allHubs)
                         <span class="ds-nt__chips">
-                            @forelse ($hubs as $h)
-                                <button type="button" wire:click="pickHub({{ $h->id }})" @class(['ds-nt__chip', 'is-on' => $hub === $h->id])><i style="background: {{ $color($h->id) }}"></i>{{ $h->hub_name }}</button>
+                            @forelse ($hubBoard->isEmpty() ? $hubs : $otherHubs as $h)
+                                <button type="button" wire:click="pickHub({{ $h->id }})" @class(['ds-nt__chip', 'is-on' => $hub === $h->id, 'is-offday' => $hubBoard->isNotEmpty()])><i style="background: {{ $color($h->id) }}"></i>{{ $h->hub_name }}</button>
                             @empty
                                 <small class="ds-te__hint">No other active hub.</small>
                             @endforelse
                         </span>
+                        @endif
                     @endif
                     @if ($routesOn && $go === 'direct')
                         {{-- Part 55 (board 98b): the route, under Direct --}}
@@ -78,6 +92,7 @@
             <b class="ds-nt__sumh">Trip summary</b>
             @foreach ([
                 'Going to' => $atHub ? 'Direct to customers' : ($go === 'hub' ? '→ '.$toName : 'Direct to customers'),
+                    ...(! $atHub && $go === 'hub' && $hub && $hubBoard->has($hub) ? ['Boxes waiting' => $hubBoard[$hub]['boxes'].' · in sections '.implode(', ', $hubBoard[$hub]['sections'])] : []),
             ] + ($routesOn && $go === 'direct' ? ['🛣️ Route' => $selRoute?->name ?? 'No route'] : []) + [
                 'Truck' => $sel ? $sel['plate'].' · '.$sel['capacity'].' space' : 'No truck yet',
                 'Crew' => $sel && $sel['state'] === 'free' ? $sel['sub'] : ($sel ? 'Crew of '.$sel['plate'] : '—'),

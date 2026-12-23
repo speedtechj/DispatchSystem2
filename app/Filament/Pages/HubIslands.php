@@ -30,6 +30,12 @@ class HubIslands extends Page
 
     protected static ?int $navigationSort = 94;
 
+    /** Part 127 (board 158c): no menu of its own; it is a tab of Warehouse coverage. The URL still works. */
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function canAccess(): bool
     {
         return Islands::ready() && (bool) Auth::user()?->hasRole('super_admin');

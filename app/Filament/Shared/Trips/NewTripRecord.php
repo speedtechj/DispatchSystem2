@@ -39,6 +39,9 @@ abstract class NewTripRecord extends CreateRecord
 
     public ?int $hub = null;
 
+    /** Part 127 (board 158): show the hubs that have no section at this warehouse too. */
+    public bool $allHubs = false;
+
     public ?int $truck = null;
 
     public string $day = 'today';
@@ -108,8 +111,21 @@ abstract class NewTripRecord extends CreateRecord
             $this->route = null;
         }
         if ($this->go === 'hub' && ! $this->hub) {
-            $this->hub = $this->hubs()->first()?->id;
+            // Part 127: the hub of this warehouse with the most boxes first
+            $this->hub = $this->hubBoard()->keys()->first() ?? $this->hubs()->first()?->id;
         }
+    }
+
+    public function toggleAllHubs(): void
+    {
+        $this->allHubs = ! $this->allHubs;
+    }
+
+    /** Part 127 (board 158): this warehouse's hubs (a section goes to them) with the boxes waiting, most first. */
+    protected function hubBoard()
+    {
+        return \App\Support\Hubs\HubBoxes::forWarehouse(Auth::user()?->warehouse_id)
+            ->reject(fn ($r, $id) => (int) $id === (int) Auth::user()?->logistichub_id || ! $r['hub']->is_active);
     }
 
     public function pickHub(int $id): void
@@ -196,6 +212,8 @@ abstract class NewTripRecord extends CreateRecord
             'routeDay' => fn ($r) => Routes::isDay($r, Carbon::parse($this->date ?: today())),
             'routeDays' => fn ($r) => Routes::daysText($r),
             'atHub' => static::$atHub, 'trucks' => $trucks, 'sel' => $sel, 'hubs' => $hubs,
+            'hubBoard' => $hubBoard = (static::$atHub ? collect() : $this->hubBoard()), // Part 127
+            'otherHubs' => $hubs->reject(fn ($h) => $hubBoard->has($h->id))->values(),
             'hubName' => Logistichub::whereKey(Auth::user()->logistichub_id)->value('hub_name'),
             'toName' => $this->go === 'hub' ? ($hubs->firstWhere('id', $this->hub)?->hub_name ?? '—') : null,
             'planUrl' => $plan ? $plan::getUrl() : null,
