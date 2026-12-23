@@ -6,6 +6,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="{{ $name }}">
 <link rel="apple-touch-icon" href="{{ url("/pwa/{$panel}/icon/180?v={$version}") }}">
+{{-- Part 133 (board 162c): the iPhone / iPad opening picture (the 3D splash), one per screen size; files in public/img/splash --}}
+@foreach ([[430, 932, 3], [393, 852, 3], [428, 926, 3], [390, 844, 3], [375, 812, 3], [414, 896, 3], [414, 896, 2], [375, 667, 2], [414, 736, 3], [360, 780, 3], [1024, 1366, 2], [820, 1180, 2], [834, 1194, 2], [768, 1024, 2]] as [$sw, $sh, $sr])
+    @if (is_file(public_path("img/splash/{$panel}-{$sw}x{$sh}@{$sr}.png")))
+<link rel="apple-touch-startup-image" media="(device-width: {{ $sw }}px) and (device-height: {{ $sh }}px) and (-webkit-device-pixel-ratio: {{ $sr }}) and (orientation: portrait)" href="{{ url("img/splash/{$panel}-{$sw}x{$sh}@{$sr}.png") }}">
+    @endif
+@endforeach
 {{-- Part 50 (board 93): Light or Dark for the Scan app and the Driver app. Kept on the phone (not the account). Auto follows the phone. --}}
 <script>
 (function () {

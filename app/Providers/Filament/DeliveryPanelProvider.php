@@ -32,6 +32,7 @@ class DeliveryPanelProvider extends PanelProvider
             ])
             ->discoverWidgets(in: app_path('Filament/Delivery/Widgets'), for: 'App\\Filament\\Delivery\\Widgets')
             // Install as an app (PWA): manifest and icon in <head>, Install item, iPhone tip, no-signal screen.
+            ->renderHook(PanelsRenderHook::BODY_START, fn (): string => view('pwa.splash', $this->appData())->render()) // Part 133
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => view('pwa.head', $this->appData())->render())
             ->renderHook(PanelsRenderHook::BODY_END, fn (): string => view('pwa.body', $this->appData())->render())
             ->renderHook(PanelsRenderHook::USER_MENU_PROFILE_AFTER, fn (): string => view('pwa.menu-item')->render());

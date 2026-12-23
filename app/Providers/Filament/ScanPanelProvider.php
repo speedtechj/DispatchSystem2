@@ -27,6 +27,7 @@ class ScanPanelProvider extends PanelProvider
             ->topbar(false)
             ->navigation(false)
             ->pages([ScanApp::class, \App\Filament\Scan\Pages\Chat::class, \App\Filament\Scan\Pages\SortTrips::class, \App\Filament\Scan\Pages\CustomerPickup::class, \App\Filament\Scan\Pages\BoxCheck::class]) // Part 121: Customer pickup
+            ->renderHook(PanelsRenderHook::BODY_START, fn (): string => view('pwa.splash', $this->appData())->render()) // Part 133
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => view('pwa.head', $this->appData())->render())
             ->renderHook(PanelsRenderHook::BODY_END, fn (): string => view('pwa.body', $this->appData())->render());
     }
