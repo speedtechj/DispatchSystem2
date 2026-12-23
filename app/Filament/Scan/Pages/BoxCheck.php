@@ -63,6 +63,15 @@ class BoxCheck extends Page
         $this->dispatch('ds-voice', text: $v['title']);
     }
 
+    /** Part 129c: clear the result and scan the next box. */
+    public function nextBox(): void
+    {
+        $this->result = null;
+        $this->history = false;
+        $this->told = false;
+        $this->dispatch('ds-scanner', paused: false);
+    }
+
     public function toggleHistory(): void
     {
         $this->history = ! $this->history;

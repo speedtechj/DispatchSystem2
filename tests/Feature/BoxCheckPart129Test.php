@@ -48,7 +48,8 @@ it('shows it in the Scan app, writes a Box check event, and the office sees it',
     Filament::setCurrentPanel(Filament::getPanel('scan'));
     $this->actingAs($this->u);
     Livewire::test(BoxCheckPage::class)->call('scanCode', $this->box->invoice)->assertSee('WHAT TO DO')->assertSee('BOX FLOW')
-        ->call('toggleHistory')->assertSee('FULL HISTORY');
+        ->call('toggleHistory')->assertSee('FULL HISTORY')
+        ->assertSee('Scan next box')->call('nextBox')->assertSet('result', null);
     expect(BoxEvent::where('invoice_id', $this->box->id)->where('step', 'check')->exists())->toBeTrue();
 
     Filament::setCurrentPanel(Filament::getPanel('admin'));

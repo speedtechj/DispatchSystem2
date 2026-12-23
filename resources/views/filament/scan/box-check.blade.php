@@ -100,6 +100,8 @@
                         @endif
                     </div>
                 @endif
+                {{-- Part 129c: next box --}}
+                <button type="button" class="ds-sa__primary" wire:click="nextBox" style="margin-top: .2rem">▣ Scan next box</button>
             @endif
         </div>
     </section>
