@@ -105,8 +105,8 @@ class TripActions
             ->label('Delete trip…')
             ->icon('heroicon-o-trash')
             ->color('danger')
-            ->disabled(fn (Deliverylog $record): bool => \App\Support\Trips\TripDelete::blocker($record) !== null)
-            ->tooltip(fn (Deliverylog $record): ?string => ($why = \App\Support\Trips\TripDelete::blocker($record)) ? $why.': use Release truck → Trip cancelled' : null)
+            // Part 114b: hidden when the trip is not empty (use Release truck → Trip cancelled)
+            ->hidden(fn (Deliverylog $record): bool => \App\Support\Trips\TripDelete::blocker($record) !== null)
             ->requiresConfirmation()
             ->modalHeading(fn (Deliverylog $record): string => 'Delete trip '.$record->trip_number.'?')
             ->modalDescription(fn (Deliverylog $record): string => 'It has no boxes, no crew took it and no status was sent.'.($record->truck ? ' The truck '.$record->truck->plate_no.' is free again.' : ''))
@@ -133,13 +133,31 @@ class TripActions
                 ($nl = TripFlow::notLoaded($record)->count()) ? Text::make('⚠ '.$nl.' '.str('box')->plural($nl).' never scanned at Load: '.TripFlow::notLoaded($record)->limit(6)->pluck('invoice')->join(', ').($nl > 6 ? ' …' : '').'. Were they on the truck?') : null,
                 $nl ? \Filament\Forms\Components\Toggle::make('unload_unscanned')->label('They are still in the warehouse: take them off this trip (back on the floor)')->default(true)
                     ->helperText('Off: they stay on this closed trip and show as “Trip over, not loaded” in Inventory › Why on floor.') : null,
+                // Part 132 (board 161): the boxes with no result
+                ($nr = \App\Support\Trips\CloseCheck::noResult($record)->count()) ? \Filament\Forms\Components\Radio::make('leftover')
+                    ->label('⚠ '.$nr.' '.str('box')->plural($nr).' loaded with no result (not delivered, not tried). What happened to them?')
+                    ->options(['return' => '↩ Return them all to the warehouse (back to their sections; scan them at Return boxes when they arrive)',
+                        'move' => '➜ Move them to another trip (still loaded)', 'keep' => '✋ Keep the trip open (ask the driver first)'])
+                    ->default('return')->required()->live() : null,
+                $nr ? Select::make('move_to')->label('Move them to')->options(fn () => \App\Support\Trips\CloseCheck::moveTargets($record))
+                    ->visible(fn ($get) => $get('leftover') === 'move')->required(fn ($get) => $get('leftover') === 'move') : null,
                 Select::make('reason')->label('Why now')->options(TripFlow::RELEASE_REASONS)->default('done')->required(),
             ]))
             ->action(function (Deliverylog $record, array $data): void {
+                $left = $data['leftover'] ?? null;
+                if ($left === 'keep') {
+                    Notification::make()->title('Trip '.$record->trip_number.' stays open')->body('Ask the driver about the boxes with no result.')->warning()->send();
+
+                    return;
+                }
+                $by = \Illuminate\Support\Facades\Auth::user();
+                $moved = $left === 'move' && ($to = Deliverylog::find($data['move_to'] ?? 0)) ? \App\Support\Trips\CloseCheck::moveAll($record, $to, $by) : 0;
+                $back = $left === 'return' ? \App\Support\Trips\CloseCheck::returnAll($record, $by) : 0;
                 $off = ($data['unload_unscanned'] ?? false) ? TripFlow::unloadUnscanned($record) : 0;
                 TripFlow::release($record, $data['reason'] ?? 'done');
                 Notification::make()->title('Truck released · trip '.$record->trip_number.' closed')
-                    ->body($off ? $off.' '.str('box')->plural($off).' not scanned at Load went back on the floor.' : null)->success()->send();
+                    ->body(trim(($off ? $off.' '.str('box')->plural($off).' not scanned at Load went back on the floor. ' : '')
+                        .($back ? $back.' '.str('box')->plural($back).' returned to the warehouse. ' : '').($moved ? $moved.' '.str('box')->plural($moved).' moved. ' : '')) ?: null)->success()->send();
             });
     }
 }

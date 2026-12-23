@@ -28,12 +28,14 @@ class TripBoxes
             'loaded' => ['Loaded', fn (Builder $b) => $b->where($loaded, true)],
             'not_loaded' => ['Not loaded', fn (Builder $b) => $b->where(fn ($w) => $w->where($loaded, false)->orWhereNull($loaded))],
             'delivered' => ['Delivered', fn (Builder $b) => $b->where('is_delivered', true)],
+            // Part 132 (board 161): loaded, not delivered, no delivery attempt
+            'no_result' => ['No result', fn (Builder $b) => $b->where($loaded, true)->where(fn ($w) => $w->where('is_delivered', false)->orWhereNull('is_delivered'))->whereDoesntHave('deliveryAttempts')],
             'problems' => ['Problems', $problem],
         ];
 
         return collect($q)->mapWithKeys(fn ($v, $k) => [$k => Tab::make($v[0])
             ->badge($base ? fn () => $v[1]($base())->count() : null)
-            ->badgeColor($k === 'problems' ? 'danger' : 'gray')
+            ->badgeColor($k === 'problems' ? 'danger' : ($k === 'no_result' ? 'warning' : 'gray'))
             ->modifyQueryUsing(fn (Builder $query) => $v[1]($query))])->all();
     }
 
@@ -63,12 +65,14 @@ class TripBoxes
         $done = (clone $rows)->where('is_delivered', true)->count();
         $tried = (clone $rows)->where(fn ($w) => $w->where('is_delivered', false)->orWhereNull('is_delivered'))->whereHas('deliveryAttempts')->count();
         $prio = Invoice::whereIn('id', (clone $rows)->select('invoice_id'))->where('is_priority', true)->count();
+        $none = (clone $rows)->where($loadedCol, true)->where(fn ($w) => $w->where('is_delivered', false)->orWhereNull('is_delivered'))->whereDoesntHave('deliveryAttempts')->count(); // Part 132
 
         return [
             ['l' => 'Boxes', 'v' => $total, 'tone' => 'ink'],
             ['l' => 'Loaded', 'v' => $loaded.($total ? ' / '.$total : ''), 'tone' => $total && $loaded === $total ? 'ok' : 'ink'],
             ['l' => 'Delivered', 'v' => $done, 'tone' => $done ? 'ok' : 'ink'],
             ['l' => 'Not delivered', 'v' => $tried, 'tone' => $tried ? 'bad' : 'ink'],
+            ['l' => 'No result', 'v' => $none, 'tone' => $none && $trip->taken_at ? 'warn' : 'ink'],
             ['l' => 'Priority', 'v' => $prio, 'tone' => $prio ? 'warn' : 'ink'],
         ];
     }

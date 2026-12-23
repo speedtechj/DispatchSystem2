@@ -263,7 +263,7 @@ class ListWhdeliverylogs extends ListRecords
     }
 
     /** Part 103f: Close the trip from the question inside the panel (why is required). */
-    public function closeTripWhy(int $id, string $why): void
+    public function closeTripWhy(int $id, string $why, string $leftover = 'missing'): void
     {
         $why = trim($why);
         if ($why === '') {
@@ -272,8 +272,14 @@ class ListWhdeliverylogs extends ListRecords
             return;
         }
         if ($t = $this->trip($id)) {
-            Whdeliverylog::whereKey($t->id)->first()?->update(['is_active' => false]);
-            Log::info('Transfer trip closed', ['trip' => $t->trip_number, 'by' => Auth::id(), 'why' => $why]);
+            if ($leftover === 'look') {
+                return;
+            }
+            $row = Whdeliverylog::findOrFail($t->id);
+            // Part 132 (board 161): the boxes loaded, not received
+            $leftover === 'back' ? \App\Support\Trips\CloseCheck::backToSender($row, Auth::user()) : \App\Support\Trips\CloseCheck::reportMissing($row, Auth::user());
+            $row->update(['is_active' => false]);
+            Log::info('Transfer trip closed', ['trip' => $t->trip_number, 'by' => Auth::id(), 'why' => $why, 'leftover' => $leftover]);
             Notification::make()->title('Trip '.$t->trip_number.' closed')->success()->send();
         }
     }
@@ -360,11 +366,18 @@ class ListWhdeliverylogs extends ListRecords
 
                 return ($left ? $left.' '.str('box')->plural($left).' not received yet. ' : '').'Closing hides the trip from the open list.';
             })
-            ->schema([\Filament\Forms\Components\TextInput::make('why')->label('Why')->required()->maxLength(200)])
+            ->schema(fn (array $arguments) => array_filter([
+                ($nr = ($w = Whdeliverylog::find((int) ($arguments['trip'] ?? 0))) ? \App\Support\Trips\CloseCheck::notReceived($w)->count() : 0)
+                    ? \Filament\Forms\Components\Radio::make('leftover')->label('⚠ '.$nr.' loaded, not received. What happened to them?') // Part 132
+                        ->options(['missing' => '⚠ Report them missing', 'back' => '↩ Back to the sending warehouse (they never left)'])->default('missing')->required() : null,
+                \Filament\Forms\Components\TextInput::make('why')->label('Why')->required()->maxLength(200),
+            ]))
             ->modalSubmitActionLabel('Close the trip')->color('danger')
             ->action(function (array $data, array $arguments): void {
                 if ($t = $this->trip((int) ($arguments['trip'] ?? 0))) {
-                    Whdeliverylog::whereKey($t->id)->first()?->update(['is_active' => false]);
+                    $row = Whdeliverylog::findOrFail($t->id);
+                    ($data['leftover'] ?? 'missing') === 'back' ? \App\Support\Trips\CloseCheck::backToSender($row, Auth::user()) : \App\Support\Trips\CloseCheck::reportMissing($row, Auth::user());
+                    $row->update(['is_active' => false]);
                     Log::info('Transfer trip closed', ['trip' => $t->trip_number, 'by' => Auth::id(), 'why' => $data['why']]);
                     Notification::make()->title('Trip '.$t->trip_number.' closed')->success()->send();
                 }
