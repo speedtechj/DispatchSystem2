@@ -56,7 +56,7 @@ it('searches only on Enter: nothing while typing, exact box first, at least 3', 
 it('makes table searches wait for Enter in Find a box and Box issues', function () {
     expect(file_get_contents(resource_path('js/search-enter.js')))->toContain('.fi-ta-search-field input');
     foreach ([\App\Filament\Resources\Searchinvs\SearchinvResource::class, \App\Filament\Resources\Invoiceissues\InvoiceissueResource::class] as $r) {
-        expect(file_get_contents((new ReflectionClass($r))->getFileName()))->toContain('->searchOnBlur()');
+        expect(file_get_contents((new ReflectionClass($r))->getFileName()))->toContain('->searchDebounce('); // Part 80: these search a moment after typing
     }
 });
 
@@ -94,4 +94,12 @@ it('remembers the language for the consolidator and sends the email', function (
 
     expect(BoxPhotoEmail::firstOrFail()->photo_ids)->toBe([$key])
         ->and(EmailLanguages::for($this->con->id))->toBe('ilo');
+});
+
+it('Part 131: the boxes of a trip search after Enter (column searches too) and the top checkbox can select every box', function () {
+    foreach ([\App\Filament\Resources\Deliverylogs\RelationManagers\TripinvoicesRelationManager::class, \App\Filament\Warehouse\Resources\Deliverylogs\RelationManagers\TripinvoicesRelationManager::class, \App\Filament\Company\Resources\Deliverylogs\RelationManagers\TripinvoicesRelationManager::class] as $rm) {
+        $src = file_get_contents((new ReflectionClass($rm))->getFileName());
+        expect($src)->toContain('->searchOnBlur()')->not->toContain('->selectCurrentPageOnly()');
+    }
+    expect(file_get_contents(resource_path('views/filament/tables/search-enter.blade.php')))->toContain('.fi-ta-individual-search-cell')->toContain('Livewire.find');
 });

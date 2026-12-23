@@ -64,7 +64,7 @@ class TripinvoicesRelationManager extends RelationManager
             ->modifyQueryUsing(fn (Builder $query, $livewire) => \App\Filament\Tables\TripLoadOrder::apply($query->withCount(['deliveryAttempts', 'deliveryReversals'])->with([...DeliveryAttemptColumns::eagerLoad(), 'deliverylog', 'hubTrip', 'invdata.consolidator:id,code,company_name', 'invdata.routearea']), $livewire))
             //  ->poll('5s')
             // speed: the group checkbox uses the boxes on this page (no query per receiver)
-            ->selectCurrentPageOnly()
+            // Part 131: the top checkbox selects the page, then "Select all" selects every box of the trip
             ->defaultGroup('invdata.receiver_name')
             ->groups([
                 Group::make('invdata.receiver_name')
@@ -84,6 +84,7 @@ class TripinvoicesRelationManager extends RelationManager
             ])
             ->recordTitleAttribute('id')
             ->deferLoading()
+            ->searchOnBlur() // Part 131: search after Enter
             ->query(
                 Tripinvoice::query()
                     ->where('deliveryloghub_id', $this->ownerRecord->id)

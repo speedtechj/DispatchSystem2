@@ -69,6 +69,7 @@ class AppServiceProvider extends ServiceProvider
 
         // Part 62: the voice after a scan, on every panel (settings on the Voice page, mute per phone)
         \Filament\Support\Facades\FilamentView::registerRenderHook(\Filament\View\PanelsRenderHook::BODY_END, fn () => view('filament.voice.engine'));
+        \Filament\Support\Facades\FilamentView::registerRenderHook(\Filament\View\PanelsRenderHook::BODY_END, fn () => view('filament.tables.search-enter')); // Part 131
 
         // Part 51: Live (Reverb) channels, only when the package is installed
         if (\App\Support\Live\Live::installed()) {
