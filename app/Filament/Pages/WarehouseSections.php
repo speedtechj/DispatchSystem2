@@ -324,8 +324,17 @@ class WarehouseSections extends Page
         Sections::setBy($this->warehouseId, $this->by);
         Sections::setSpotsOn($this->warehouseId, $this->spotsOn);
         Sections::forget();
+        \Illuminate\Support\Facades\Cache::forget('sections.box-provinces');
+        // Part 134 (board 163): boxes on the floor in Check address or with no section move to the section that now has them
+        @set_time_limit(180);
+        $moved = Sections::resort((int) $this->warehouseId);
         $this->loadRows();
-        Notification::make()->title('Warehouse sections saved')->success()->send();
+        $boxes = $moved['_boxes'] ?? [];
+        unset($moved['_boxes']);
+        $n = array_sum($moved);
+        Notification::make()->title($n ? 'Saved. '.$n.' '.($n === 1 ? 'box' : 'boxes').' moved to their section' : 'Warehouse sections saved')
+            ->body($n ? collect($moved)->map(fn ($c, $s) => $s.': '.$c)->implode(' · ').'. Put them on their shelves.'.($boxes ? ' Boxes: '.implode(', ', $boxes).($n > count($boxes) ? ' …' : '') : '') : null)
+            ->success()->persistent($n > 0)->send();
     }
 
     protected function firstWithCode(string $code): ?int
@@ -382,9 +391,12 @@ class WarehouseSections extends Page
                 }
             }
             $q = mb_strtolower(trim($this->pickQ));
+            // Part 134 (board 163): provinces from box addresses are tagged, and each province shows its boxes on the floor
+            $fromBoxes = $k === 'cities' ? [] : collect(Sections::boxProvinces())->map(fn ($p) => Sections::clean($p))->flip()->all();
+            $counts = $k === 'cities' ? [] : \App\Support\Hubs\HubBoxes::byProvince($this->warehouseId);
             $options = collect($all)->reject(fn ($v) => isset($mine[$keyOf($v)]))
                 ->filter(fn ($v) => $q === '' || str_contains(mb_strtolower($v), $q))->take(200)
-                ->map(fn ($v) => ['value' => $v, 'in' => $owner[$keyOf($v)] ?? null])->values()->all();
+                ->map(fn ($v) => ['value' => $v, 'in' => $owner[$keyOf($v)] ?? null, 'boxes' => $k === 'cities' ? null : ($counts[$keyOf($v)] ?? 0), 'fromBoxes' => isset($fromBoxes[$keyOf($v)])])->values()->all();
         }
 
         // Part 59: a code used twice, shown under the field as it is typed

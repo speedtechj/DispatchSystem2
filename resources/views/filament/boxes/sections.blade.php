@@ -78,7 +78,7 @@
                                 <input type="text" wire:model.live.debounce.250ms="pickQ" placeholder="{{ ($by === 'city' || ($by === 'both' && $pickKind === 'cities')) ? 'Type to search: san jose…' : 'Type to search: nue…' }}" aria-label="Search" autofocus>
                                 <span class="ds-ws__opts">
                                     @forelse ($options as $o)
-                                        <button type="button" wire:click="addPlace(@js($o['value']))"><b>{{ $o['value'] }}</b>@if ($o['in'])<small>In Section {{ $o['in'] }} · pick to move it here</small>@endif</button>
+                                        <button type="button" wire:click="addPlace(@js($o['value']))" @if (! empty($o['fromBoxes'])) style="background: #eff6ff" @endif><b>{{ $o['value'] }}@if (! empty($o['fromBoxes'])) <span style="font-size: .65rem; font-weight: 900; color: #fff; background: #2563eb; border-radius: 999px; padding: 1px 7px; margin-left: 4px; vertical-align: middle">FROM BOXES</span>@endif @if (($o['boxes'] ?? null) !== null)<span style="float: right; font-weight: 800; color: {{ $o['boxes'] ? '#15803d' : '#5b6b78' }}">{{ $o['boxes'] }} {{ $o['boxes'] === 1 ? 'box' : 'boxes' }}</span>@endif</b>@if ($o['in'])<small>In Section {{ $o['in'] }} · pick to move it here</small>@endif</button>
                                     @empty
                                         <small class="ds-ws__none">{{ ($by === 'city' || ($by === 'both' && $pickKind === 'cities')) ? 'No city with that name.' : 'No province with that name.' }}</small>
                                     @endforelse

@@ -98,10 +98,78 @@ class Sections
     /** All provinces, A to Z. */
     public static function provinceOptions(): array
     {
-        $all = collect(HubAreas::REGIONS)->flatten()->all();
+        $all = collect(HubAreas::REGIONS)->flatten()->merge(static::boxProvinces())->all();
         sort($all);
 
         return $all;
+    }
+
+    /**
+     * Part 134 (board 163): provinces written on box addresses that are not on the official list
+     * (e.g. "Cagayan Valley", a region name), so a section can have them.
+     * @return list<string>
+     */
+    public static function boxProvinces(): array
+    {
+        return Cache::remember('sections.box-provinces', 600, function () {
+            $official = collect(HubAreas::REGIONS)->flatten()->map(fn ($p) => static::clean($p))->flip();
+
+            return Invoice::query()->whereNotNull('receiver_province')->where('receiver_province', '!=', '')
+                ->distinct()->limit(2000)->pluck('receiver_province')
+                ->map(fn ($p) => Str::title(Str::squish((string) $p)))
+                ->reject(fn ($p) => static::clean($p) === '' || $official->has(static::clean($p)))
+                ->unique(fn ($p) => static::clean($p))->sort()->values()->all();
+        });
+    }
+
+    /**
+     * Part 134 (board 163): after the sections are saved, boxes on the floor in Check address or with no section
+     * that a section now has move to it, so the counts are right at once. Boxes in another section stay.
+     * @return array<string, int> "N · North Luzon" => boxes moved, and '_boxes' => list of box numbers (first 30)
+     */
+    public static function resort(int $warehouseId): array
+    {
+        static::forget();
+        $sections = static::of($warehouseId);
+        if ($sections->where('kind', 'area')->isEmpty()) {
+            return [];
+        }
+        $check = $sections->where('kind', 'check')->pluck('id')->all();
+        $by = static::by($warehouseId);
+        $moves = [];
+        $boxes = [];
+        \App\Support\Hubs\HubBoxes::waiting($warehouseId)
+            ->where(fn ($q) => $q->whereNull('invoices.wh_section_id')->when($check, fn ($w) => $w->orWhereIn('invoices.wh_section_id', $check)))
+            ->select(['invoices.id', 'invoices.invoice', 'invoices.receiver_city', 'invoices.receiver_province'])
+            ->orderBy('invoices.id')
+            ->chunk(1000, function ($rows) use ($sections, $by, &$moves, &$boxes) {
+                foreach ($rows as $r) {
+                    $hit = static::match($sections, $by, $r->receiver_city, $r->receiver_province);
+                    if ($hit) {
+                        $moves[$hit->id][] = $r->id;
+                        if (count($boxes) < 30) {
+                            $boxes[] = (string) $r->invoice;
+                        }
+                    }
+                }
+            });
+        $out = [];
+        foreach ($moves as $sid => $ids) {
+            foreach (array_chunk($ids, 1000) as $part) {
+                $set = ['wh_section_id' => $sid, 'sectioned_at' => now()];
+                if (Schema::hasColumn('invoices', 'wh_spot_id')) {
+                    $set['wh_spot_id'] = null;
+                }
+                Invoice::query()->whereIn('id', $part)->update($set);
+            }
+            $s = $sections->firstWhere('id', $sid);
+            $out[$s->code.' · '.$s->name] = count($ids);
+        }
+        if ($out) {
+            $out['_boxes'] = $boxes;
+        }
+
+        return $out;
     }
 
     /** Cities and municipalities with their province, from the addresses of the boxes, A to Z. */
