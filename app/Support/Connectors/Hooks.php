@@ -27,6 +27,9 @@ class Hooks
     public static function register(): void
     {
         Invoice::saved(fn (Invoice $i) => static::safe(fn () => static::invoiceSaved($i)));
+        // Part 128 (board 159): the truck left when the trip is locked or its first box is received (with or without consolidators)
+        Whtripinvoice::saved(fn (Whtripinvoice $w) => \App\Support\Transfers\TruckLeft::onBoxSaved($w));
+        \App\Models\Whdeliverylog::updated(fn (\App\Models\Whdeliverylog $t) => \App\Support\Transfers\TruckLeft::onTripUpdated($t));
         Whtripinvoice::saved(fn (Whtripinvoice $w) => static::safe(fn () => static::transferSaved($w)));
         Tripinvoice::saved(fn (Tripinvoice $t) => static::safe(fn () => static::tripBoxSaved($t)));
         Tripinvoice::deleted(fn (Tripinvoice $t) => static::safe(fn () => Recorder::cancelWaiting('load:'.$t->id)));
@@ -119,6 +122,20 @@ class Hooks
         if (! $w->is_loaded) {
             Recorder::cancelWaiting('whload:'.$w->id);
 
+            return;
+        }
+        // Part 128 (board 159): nothing while the truck is still here; 🚚 Truck left sends it
+        if (! \App\Support\Transfers\TruckLeft::leftById($w->whdeliverylog_id ? (int) $w->whdeliverylog_id : null)) {
+            return;
+        }
+        static::transferOut($w);
+    }
+
+    /** Part 128: "In transit to provincial hub" for one loaded box, once (not again when it was already sent). */
+    public static function transferOut(Whtripinvoice $w): void
+    {
+        if (\App\Models\Connectors\ConnectorEvent::query()->where('source', 'whload:'.$w->id)->where('code', 'ds.transfer_out')
+            ->where('state', '!=', 'cancelled')->exists()) {
             return;
         }
         $inv = Invoice::query()->find($w->invoice_id);

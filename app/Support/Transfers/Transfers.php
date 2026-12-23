@@ -59,16 +59,19 @@ class Transfers
         $loaded = static::n(' and w.is_loaded = 1');
         $done = static::n(' and w.is_unloaded = 1');
         $open = fn (Builder $b) => $b->where('whdeliverylogs.is_active', true)->whereRaw("$total > 0");
+        $tl = TruckLeft::ready(); // Part 128
 
         return match ($stage) {
             // Part 103b: a new trip with no boxes yet is open and loading (it was hidden: 0 < 0 is false)
             'open' => $q->where('whdeliverylogs.is_active', true)->where(fn ($w) => $w->whereRaw("$total = 0")->orWhereRaw("$done < $total")),
             'loading' => $q->where('whdeliverylogs.is_active', true)->where(fn ($w) => $w->whereRaw("$total = 0")
-                ->orWhere(fn ($x) => $x->whereRaw("$total > 0")->whereRaw("$loaded < $total")->whereRaw("$done = 0"))),
-            'road' => $q->where($open)->whereRaw("$loaded = $total")->whereRaw("$done = 0"),
+                ->orWhere(fn ($x) => $x->whereRaw("$total > 0")->whereRaw("$loaded < $total")->whereRaw("$done = 0"))
+                ->when($tl, fn ($w) => $w->orWhere(fn ($x) => $x->whereRaw("$total > 0")->whereRaw("$done = 0")->whereNull('whdeliverylogs.left_at')))),
+            'road' => $q->where($open)->whereRaw("$loaded = $total")->whereRaw("$done = 0")->when($tl, fn ($w) => $w->whereNotNull('whdeliverylogs.left_at')),
             'receiving' => $q->where($open)->whereRaw("$done > 0")->whereRaw("$done < $total"),
             'done' => $q->whereRaw("$total > 0")->whereRaw("$done = $total"),
-            'late' => $q->where($open)->whereRaw("$done < $total")->whereRaw("$loaded > 0")->where('whdeliverylogs.delivery_date', '<', today()->toDateString()),
+            'late' => $q->where($open)->whereRaw("$done < $total")->whereRaw("$loaded > 0")->where('whdeliverylogs.delivery_date', '<', today()->toDateString())
+                ->when($tl, fn ($w) => $w->where(fn ($x) => $x->whereNotNull('whdeliverylogs.left_at')->orWhereRaw("$done > 0"))),
             default => $q,
         };
     }
@@ -85,6 +88,7 @@ class Transfers
             ! $t->is_active => 'closed',
             $done > 0 => 'receiving',
             (int) $t->boxes_loaded < $total => 'loading',
+            ! TruckLeft::left($t) => 'loading', // Part 128: every box loaded, the truck not left yet
             default => 'road',
         };
     }
@@ -111,8 +115,10 @@ class Transfers
         $times = static::times($t);
 
         return match (static::stage($t)) {
-            'loading' => 'Loading · '.(int) $t->boxes_loaded.' of '.(int) $t->boxes_total.' on the truck',
-            'road' => (static::isLate($t) ? 'Late · ' : '').'left '.($t->departure_date?->format('M j') ?? '—').', due '.($t->delivery_date?->format('M j') ?? '—'),
+            'loading' => (int) $t->boxes_loaded >= (int) $t->boxes_total && (int) $t->boxes_total > 0
+                ? (int) $t->boxes_loaded.' loaded · waiting for the truck to leave' // Part 128
+                : 'Loading · '.(int) $t->boxes_loaded.' of '.(int) $t->boxes_total.' on the truck',
+            'road' => (static::isLate($t) ? 'Late · ' : '').'left '.($t->left_at?->format('M j g:i A') ?? $t->departure_date?->format('M j') ?? '—').', due '.($t->delivery_date?->format('M j') ?? '—'),
             'receiving' => (static::isLate($t) ? static::lateText($t).' · ' : '').'arrived '.($times['first_in']?->format('M j g:i A') ?? '—'),
             'done' => 'All received'.($times['last_in'] ? ' · '.$times['last_in']->format('M j g:i A') : ''),
             'closed' => 'Closed · '.((int) $t->boxes_total - (int) $t->boxes_done).' not received',

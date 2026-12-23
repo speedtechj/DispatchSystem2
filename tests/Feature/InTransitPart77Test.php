@@ -84,6 +84,7 @@ it('sends In transit when loaded on a warehouse trip, after the 10-minute hold, 
     $user = User::whereNotNull('warehouse_id')->firstOrFail();
     $wt = Whdeliverylog::create(['truck_id' => $this->trip->truck_id, 'warehouse_id' => $to->id, 'user_whid' => $user->warehouse_id,
         'departure_date' => today(), 'delivery_date' => today(), 'is_active' => true, 'user_id' => $user->id]);
+    $wt->forceFill(['left_at' => now()])->saveQuietly(); // Part 128: the truck already left (a box added on the road)
     $row = Whtripinvoice::create(['whdeliverylog_id' => $wt->id, 'user_id' => $user->id, 'truck_id' => $this->trip->truck_id,
         'warehouse_id' => $to->id, 'invoice_id' => $this->inv->id, 'is_loaded' => false]);
     expect(ConnectorEvent::where('code', 'ds.transfer_out')->count())->toBe(0);

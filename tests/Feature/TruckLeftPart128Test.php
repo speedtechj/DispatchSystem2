@@ -1,0 +1,60 @@
+<?php
+
+use App\Filament\Warehouse\Resources\Whdeliverylogs\Pages\ListWhdeliverylogs;
+use App\Models\Connectors\ConnectorEvent;
+use App\Models\User;
+use App\Models\Whdeliverylog;
+use App\Models\Whtripinvoice;
+use App\Support\Transfers\Transfers;
+use App\Support\Transfers\TruckLeft;
+use Database\Seeders\DemoSeeder;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+
+uses(RefreshDatabase::class);
+
+/** Part 128 (board 159): a transfer trip is Loading until the truck left (button, Lock, or receiving started). */
+beforeEach(function () {
+    $this->seed(DemoSeeder::class);
+    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    $this->user = User::where('email', 'warehouse@example.com')->firstOrFail();
+    $this->actingAs($this->user);
+    $this->trip = Whdeliverylog::firstOrFail();
+    $this->trip->forceFill(['is_active' => true, 'is_lock' => false, 'left_at' => null, 'user_whid' => $this->user->warehouse_id, 'delivery_date' => now()->addDay()])->saveQuietly();
+    Whtripinvoice::where('whdeliverylog_id', $this->trip->id)->update(['is_loaded' => true, 'loaded_at' => now(), 'is_unloaded' => false]);
+    $this->stage = fn () => Transfers::stage(Transfers::find($this->trip->id));
+});
+
+it('stays Loading with every box loaded, then On the way after 🚚 Truck left; Not left yet goes back', function () {
+    expect(($this->stage)())->toBe('loading')
+        ->and(Transfers::why(Transfers::find($this->trip->id)))->toContain('waiting for the truck to leave');
+
+    Livewire::test(ListWhdeliverylogs::class)->callAction('truckLeft', arguments: ['trip' => $this->trip->id]);
+    expect(($this->stage)())->toBe('road')->and($this->trip->fresh()->left_by)->toBe($this->user->id);
+
+    Livewire::test(ListWhdeliverylogs::class)->call('notLeft', $this->trip->id);
+    expect(($this->stage)())->toBe('loading');
+});
+
+it('Lock counts as left, and so does the first box received', function () {
+    $this->trip->update(['is_lock' => true]);
+    expect($this->trip->fresh()->left_at)->not->toBeNull();
+
+    $this->trip->forceFill(['is_lock' => false, 'left_at' => null])->saveQuietly();
+    Whtripinvoice::where('whdeliverylog_id', $this->trip->id)->first()->update(['is_unloaded' => true]);
+    expect(TruckLeft::left($this->trip->fresh()))->toBeTrue();
+});
+
+it('sends nothing while the truck is here; Truck left sends each box once', function () {
+    $row = Whtripinvoice::where('whdeliverylog_id', $this->trip->id)->first();
+    $row->update(['is_loaded' => false]);
+    $row->update(['is_loaded' => true]);
+    expect(ConnectorEvent::where('code', 'ds.transfer_out')->where('source', 'whload:'.$row->id)->where('state', '!=', 'cancelled')->count())->toBe(0);
+
+    TruckLeft::mark($this->trip, $this->user);
+    $n = ConnectorEvent::where('code', 'ds.transfer_out')->where('state', '!=', 'cancelled')->count();
+    TruckLeft::undo($this->trip->fresh());
+    TruckLeft::mark($this->trip->fresh(), $this->user);
+    expect(ConnectorEvent::where('code', 'ds.transfer_out')->where('state', '!=', 'cancelled')->count())->toBe($n);
+});

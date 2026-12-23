@@ -19,6 +19,7 @@ class Whdeliverylog extends Model
             'is_lock' => 'boolean',
             'truck_here' => 'boolean',
             'truck_here_at' => 'datetime',
+            'left_at' => 'datetime', // Part 128
         ];
     }
 

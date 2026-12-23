@@ -290,6 +290,45 @@ class ListWhdeliverylogs extends ListRecords
             ->action(fn (array $arguments) => $this->toggleLock((int) ($arguments['trip'] ?? 0)));
     }
 
+    /** Part 128 (board 159): 🚚 Truck left, from the row (asks first). */
+    public function truckLeftAction(): Action
+    {
+        $t = fn (array $arguments) => $this->trip((int) ($arguments['trip'] ?? 0));
+
+        return Action::make('truckLeft')
+            ->requiresConfirmation()
+            ->modalHeading(fn (array $arguments) => 'Trip '.$t($arguments)?->trip_number.' · truck left for '.($t($arguments)?->warehouse?->name ?? 'the other warehouse').'?')
+            ->modalDescription(function (array $arguments) use ($t) {
+                $trip = $t($arguments);
+                $loaded = $trip ? Whtripinvoice::where('whdeliverylog_id', $trip->id)->where('is_loaded', true)->count() : 0;
+                $not = $trip ? Whtripinvoice::where('whdeliverylog_id', $trip->id)->where(fn ($q) => $q->where('is_loaded', false)->orWhereNull('is_loaded'))->count() : 0;
+
+                return $loaded.' boxes loaded. The trip shows On the way and the consolidators get “In transit to provincial hub” for them.'
+                    .($not ? ' ⚠ '.$not.' '.\Illuminate\Support\Str::plural('box', $not).' not loaded yet stay behind (Remove them, or load them first).' : '');
+            })
+            ->modalSubmitActionLabel('🚚 Truck left')
+            ->action(fn (array $arguments) => $this->truckLeft((int) ($arguments['trip'] ?? 0)));
+    }
+
+    public function truckLeft(int $id): void
+    {
+        $t = $this->trip($id);
+        if ($t && \App\Support\Transfers\TruckLeft::mark(Whdeliverylog::findOrFail($t->id), Auth::user(), 'button')) {
+            \Illuminate\Support\Facades\Cache::forget('transfers.tabs.'.Auth::user()?->warehouse_id);
+            Notification::make()->title('Trip '.$t->trip_number.' · on the way')->success()->send();
+        }
+    }
+
+    /** Pressed by mistake: back to Loading (only before anything is received; waiting statuses are not sent). */
+    public function notLeft(int $id): void
+    {
+        $t = $this->trip($id);
+        if ($t && \App\Support\Transfers\TruckLeft::undo(Whdeliverylog::findOrFail($t->id))) {
+            \Illuminate\Support\Facades\Cache::forget('transfers.tabs.'.Auth::user()?->warehouse_id);
+            Notification::make()->title('Trip '.$t->trip_number.' · back to Loading')->success()->send();
+        }
+    }
+
     /** Part 103d: Open the trip again, with a Filament modal. */
     public function reopenTripAction(): Action
     {

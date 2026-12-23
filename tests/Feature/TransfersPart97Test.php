@@ -37,6 +37,8 @@ it('moves through Loading → On the way → Receiving → Done, and is late aft
     expect(($this->stage)())->toBe('loading');
 
     Whtripinvoice::where('whdeliverylog_id', $this->trip->id)->update(['is_loaded' => true, 'loaded_at' => now()]);
+    expect(($this->stage)())->toBe('loading'); // Part 128: every box loaded, the truck not left yet
+    \App\Support\Transfers\TruckLeft::mark($this->trip, $this->user);
     expect(($this->stage)())->toBe('road');
 
     $this->rows[0]->update(['is_unloaded' => true, 'received_at' => now()]);
