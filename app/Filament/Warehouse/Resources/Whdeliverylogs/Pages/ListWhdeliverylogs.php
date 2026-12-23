@@ -44,6 +44,9 @@ class ListWhdeliverylogs extends ListRecords
     #[Url(as: 'trip')]
     public ?int $open = null;
 
+    /** Part 128b: the panel opens on the "Truck left?" question (from the row button). */
+    public bool $askLeft = false;
+
     public bool $charts = false;
 
     public bool $allPlaces = false;
@@ -158,6 +161,14 @@ class ListWhdeliverylogs extends ListRecords
     {
         $this->open = $this->trip($id)?->id;
         $this->allPlaces = false;
+        $this->askLeft = false;
+    }
+
+    /** Part 128b: the row's 🚚 Truck left opens the trip panel on its question (the panel's own buttons, no modal). */
+    public function askTruckLeft(int $id): void
+    {
+        $this->openTrip($id);
+        $this->askLeft = (bool) $this->open;
     }
 
     public function closePanel(): void
@@ -318,11 +329,27 @@ class ListWhdeliverylogs extends ListRecords
 
     public function truckLeft(int $id): void
     {
+        $this->askLeft = false;
         $t = $this->trip($id);
-        if ($t && \App\Support\Transfers\TruckLeft::mark(Whdeliverylog::findOrFail($t->id), Auth::user(), 'button')) {
-            \Illuminate\Support\Facades\Cache::forget('transfers.tabs.'.Auth::user()?->warehouse_id);
-            Notification::make()->title('Trip '.$t->trip_number.' · on the way')->success()->send();
+        if (! $t) {
+            Notification::make()->title('Trip not found, or not yours')->danger()->send();
+
+            return;
         }
+        @set_time_limit(180); // Part 128b: a big trip sends one status per box
+        try {
+            $done = \App\Support\Transfers\TruckLeft::mark(Whdeliverylog::findOrFail($t->id), Auth::user(), 'button');
+        } catch (\Throwable $e) {
+            report($e);
+            Notification::make()->title('Truck left did not save')->body('Try again. If it happens again, tell the office (it is in the error log).')->danger()->send();
+
+            return;
+        }
+        \Illuminate\Support\Facades\Cache::forget('transfers.tabs.'.Auth::user()?->warehouse_id);
+        $sent = \App\Support\Connectors\Recorder::ready()
+            ? \App\Models\Connectors\ConnectorEvent::query()->where('code', 'ds.transfer_out')->whereIn('source', Whtripinvoice::where('whdeliverylog_id', $t->id)->pluck('id')->map(fn ($i) => 'whload:'.$i))->where('state', '!=', 'cancelled')->count() : 0;
+        Notification::make()->title($done ? 'Trip '.$t->trip_number.' · on the way' : 'Trip '.$t->trip_number.' had already left')
+            ->body($sent ? $sent.' boxes: “In transit to provincial hub” for the consolidators (sent after the 10-minute hold).' : null)->success()->send();
     }
 
     /** Pressed by mistake: back to Loading (only before anything is received; waiting statuses are not sent). */

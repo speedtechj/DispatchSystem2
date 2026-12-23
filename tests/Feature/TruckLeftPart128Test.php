@@ -58,3 +58,10 @@ it('sends nothing while the truck is here; Truck left sends each box once', func
     TruckLeft::mark($this->trip->fresh(), $this->user);
     expect(ConnectorEvent::where('code', 'ds.transfer_out')->where('state', '!=', 'cancelled')->count())->toBe($n);
 });
+
+it('Part 128b: the row button opens the panel on the question; Truck left there saves and sends', function () {
+    Livewire::test(ListWhdeliverylogs::class)->call('askTruckLeft', $this->trip->id)
+        ->assertSet('open', $this->trip->id)->assertSet('askLeft', true)->assertSee('truck left?')
+        ->call('truckLeft', $this->trip->id)->assertSet('askLeft', false);
+    expect(Transfers::stage(Transfers::find($this->trip->id)))->toBe('road');
+});

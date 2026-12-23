@@ -55,7 +55,7 @@
                     </span>
                     <span style="display: flex; gap: .5rem; align-items: center">@if ($miss){!! $pill($miss.' missing', '#fdecea', '#c0392b') !!}@endif
                         {{-- Part 128 (board 159) --}}
-                        @if ($stage === 'loading' && (int) $t->boxes_loaded > 0 && \App\Support\Transfers\TruckLeft::ready())<button type="button" wire:click.stop="mountAction('truckLeft', { trip: {{ $t->id }} })" style="padding: .45rem .8rem; border-radius: .6rem; font-weight: 800; font-size: .85rem; {{ (int) $t->boxes_loaded >= (int) $t->boxes_total ? 'background:#0e2433;color:#fff' : 'background:#fff;color:#0e2433;box-shadow:inset 0 0 0 1px #d7dde2' }}">🚚 Truck left</button>@endif
+                        @if ($stage === 'loading' && (int) $t->boxes_loaded > 0 && \App\Support\Transfers\TruckLeft::ready())<button type="button" wire:click.stop="askTruckLeft({{ $t->id }})" style="padding: .45rem .8rem; border-radius: .6rem; font-weight: 800; font-size: .85rem; {{ (int) $t->boxes_loaded >= (int) $t->boxes_total ? 'background:#0e2433;color:#fff' : 'background:#fff;color:#0e2433;box-shadow:inset 0 0 0 1px #d7dde2' }}">🚚 Truck left</button>@endif
                         <span style="color: #5b6b78; font-size: 1.2rem">›</span></span>
                 </div>
             @empty
