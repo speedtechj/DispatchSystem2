@@ -65,3 +65,13 @@ it('Part 128b: the row button opens the panel on the question; Truck left there 
         ->call('truckLeft', $this->trip->id)->assertSet('askLeft', false);
     expect(Transfers::stage(Transfers::find($this->trip->id)))->toBe('road');
 });
+
+it('Part 128c: a truck that left after its due date is On the way (not late, nothing missing) until the day after', function () {
+    $this->trip->forceFill(['delivery_date' => now()->subDay()])->saveQuietly();
+    TruckLeft::mark($this->trip, $this->user);
+    $t = Transfers::find($this->trip->id);
+    expect(Transfers::stage($t))->toBe('road')->and(Transfers::isLate($t))->toBeFalse();
+
+    $this->trip->forceFill(['left_at' => now()->subDays(3)])->saveQuietly();
+    expect(Transfers::isLate(Transfers::find($this->trip->id)))->toBeTrue();
+});

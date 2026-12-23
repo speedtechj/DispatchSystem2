@@ -45,7 +45,7 @@ it('moves through Loading → On the way → Receiving → Done, and is late aft
     expect(($this->stage)())->toBe('receiving')
         ->and(Transfers::isLate(Transfers::find($this->trip->id)))->toBeFalse();
 
-    $this->trip->forceFill(['delivery_date' => now()->subDay()])->saveQuietly();
+    $this->trip->forceFill(['delivery_date' => now()->subDay(), 'left_at' => now()->subDays(3)])->saveQuietly(); // Part 128c: left in time
     $t = Transfers::find($this->trip->id);
     expect(Transfers::lateText($t))->toBe('1 day late')
         ->and(Transfers::attention($this->user->warehouse_id)->first()['title'])->toContain('1 day late')

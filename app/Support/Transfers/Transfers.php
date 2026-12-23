@@ -71,7 +71,9 @@ class Transfers
             'receiving' => $q->where($open)->whereRaw("$done > 0")->whereRaw("$done < $total"),
             'done' => $q->whereRaw("$total > 0")->whereRaw("$done = $total"),
             'late' => $q->where($open)->whereRaw("$done < $total")->whereRaw("$loaded > 0")->where('whdeliverylogs.delivery_date', '<', today()->toDateString())
-                ->when($tl, fn ($w) => $w->where(fn ($x) => $x->whereNotNull('whdeliverylogs.left_at')->orWhereRaw("$done > 0"))),
+                ->when($tl, fn ($w) => $w->where(fn ($x) => $x->whereNotNull('whdeliverylogs.left_at')->orWhereRaw("$done > 0"))
+                    // Part 128c: left after the due date: late only from the day after (left + 1 day)
+                    ->where(fn ($x) => $x->whereNull('whdeliverylogs.left_at')->orWhere('whdeliverylogs.left_at', '<', today()->subDay()->toDateString()))),
             default => $q,
         };
     }
@@ -95,7 +97,12 @@ class Transfers
 
     public static function isLate(Whdeliverylog $t): bool
     {
-        return in_array(static::stage($t), ['road', 'receiving'], true) && $t->delivery_date && $t->delivery_date->lt(today());
+        if (! in_array(static::stage($t), ['road', 'receiving'], true) || ! $t->delivery_date || ! $t->delivery_date->lt(today())) {
+            return false;
+        }
+
+        // Part 128c: a truck that left after the due date is late only from the day after it should have arrived (left + 1 day)
+        return ! $t->left_at || $t->left_at->copy()->startOfDay()->addDay()->lt(today());
     }
 
     /** "1 day late", "3 days late". */
@@ -192,7 +199,8 @@ class Transfers
         return [
             'today' => (clone $rows)->whereRaw("date($in) = ?", [today()->toDateString()])->count(),
             'week' => (int) $week->sum('n'), 'weekTo' => $week->pluck('name')->take(2)->join(', '),
-            'late' => $late->count(), 'missing' => (int) $late->sum(fn ($t) => (int) $t->boxes_loaded - (int) $t->boxes_done),
+            // Part 128c: boxes still on the road are not missing; missing = not received once the truck is being unloaded
+            'late' => $late->count(), 'missing' => (int) $late->filter(fn ($t) => (int) $t->boxes_done > 0)->sum(fn ($t) => (int) $t->boxes_loaded - (int) $t->boxes_done),
         ];
     }
 

@@ -37,9 +37,9 @@
                     $driver = \App\Support\Transfers\Transfers::driverOfTruck($t);
                     $count = $stage === 'loading' ? (int) $t->boxes_loaded : (int) $t->boxes_done;
                     $pct = $t->boxes_total ? floor($count / $t->boxes_total * 100) : 0;
-                    $miss = in_array($stage, ['receiving', 'closed'], true) || $late ? max(0, (int) $t->boxes_loaded - (int) $t->boxes_done) : 0;
+                    $miss = in_array($stage, ['receiving', 'closed'], true) ? max(0, (int) $t->boxes_loaded - (int) $t->boxes_done) : 0; // Part 128c: on the road = not missing
                     $cities = array_keys($places[$t->id] ?? []);
-                    [$sl, $sbg, $sfg] = $late ? ['Late', '#fdecea', '#c0392b'] : $stagePill[$stage];
+                    [$sl, $sbg, $sfg] = $late ? [($stage === 'road' ? 'On the way · late' : 'Late'), '#fdecea', '#c0392b'] : $stagePill[$stage]; // Part 128c
                 @endphp
                 <div wire:key="row-{{ $t->id }}" wire:click="openTrip({{ $t->id }})" style="display: grid; grid-template-columns: 7rem minmax(11rem, 1fr) minmax(12rem, 1.1fr) minmax(11rem, 1fr) minmax(12rem, 1.3fr) auto; gap: 1rem; align-items: center; padding: .9rem 1.2rem; border-top: 1px solid #eef1f4; cursor: pointer; {{ $open === $t->id ? 'background:#fff8e1;box-shadow:inset 4px 0 0 #f6be00' : '' }}">
                     <b style="font-size: 1.05rem">Trip {{ $t->trip_number }}</b>
