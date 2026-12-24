@@ -18,6 +18,13 @@
             @if (! $homeReady)
                 <span class="hidden" wire:init="loadHome"></span>
             @endif
+            {{-- Part 138 (board 164b): trips arriving here with boxes not scanned yet --}}
+            @foreach ($nsHome as $nh)
+                <button type="button" wire:click="openNotScannedHome({{ $nh['id'] }})" wire:key="nsh-{{ $nh['id'] }}" style="text-align: left; padding: .75rem .9rem; border-radius: .9rem; background: #fef2f2; border: 0; display: block; width: 100%">
+                    <b style="color: #c0392b">⚠ {{ $nh['name'] }}: {{ $nh['n'] }} not scanned ›</b><br>
+                    <small style="color: #5b6b78">{{ $nh['from'] ? 'From '.$nh['from'].' · ' : '' }}tap to see the boxes</small>
+                </button>
+            @endforeach
             @if ($resume)
                 <button type="button" class="ds-sh__resume" wire:click="continueLast">
                     <span class="ds-sh__ring" style="--p: {{ $resume['pct'] }}"><b>{{ $resume['pct'] }}%</b></span>
@@ -272,6 +279,19 @@
                     </div>
                 </div>
             </div>
+
+            @if ($this->leaveAsk)
+                {{-- Part 138 (board 164b): leaving Warehouse unload with boxes not scanned --}}
+                <div wire:key="leave-ask" style="position: fixed; inset: 0; z-index: 70; background: rgb(0 0 0 / .45); display: flex; align-items: flex-end">
+                    <div style="width: 100%; background: #fff; border-radius: 1.4rem 1.4rem 0 0; padding: 1.1rem 1rem calc(env(safe-area-inset-bottom) + 1.2rem); display: flex; flex-direction: column; gap: .6rem; color: #0e2433">
+                        <b style="font-size: 1.15rem; color: #c0392b">{{ $this->leaveAsk['n'] }} {{ $this->leaveAsk['n'] === 1 ? 'box' : 'boxes' }} not scanned yet</b>
+                        <small style="color: #5b6b78; line-height: 1.5">{{ implode(', ', $this->leaveAsk['boxes']) }}{{ $this->leaveAsk['n'] > count($this->leaveAsk['boxes']) ? ' …' : '' }} {{ $this->leaveAsk['n'] === 1 ? 'was' : 'were' }} loaded at the other warehouse but not scanned here.</small>
+                        <button type="button" wire:click="keepScanning" style="padding: .8rem; border-radius: .8rem; background: #0e2433; color: #fff; font-weight: 900; border: 0">Keep scanning</button>
+                        <button type="button" wire:click="leaveSeeList" style="padding: .8rem; border-radius: .8rem; background: #fef2f2; color: #c0392b; font-weight: 900; border: 0">See the list ›</button>
+                        <button type="button" wire:click="leaveAnyway" style="padding: .8rem; border-radius: .8rem; background: #fff; color: #5b6b78; font-weight: 800; border: 0; box-shadow: inset 0 0 0 1px #dde3e8">Leave anyway</button>
+                    </div>
+                </div>
+            @endif
 
             <header class="ds-sa__bar">
                 <button type="button" class="ds-sa__back" wire:click="back" aria-label="Back">‹</button>

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# Dispatch System — Part 137: Not scanned on Warehouse unload
+# Dispatch System — Part 137+138b: Not scanned list and alerts
 # Only the files changed in this step; the rest of your project is left as it is.
 #
 #   cd /var/www/vhosts/icargoxpress.net/wmsv2.icargoxpress.net   (or your project folder)
-#   bash part137-not-scanned.sh
+#   bash part138b-not-scanned-alert.sh
 
 set -euo pipefail
 [ -f artisan ] || { echo "Run this from inside your DispatchSystem project folder (the one with 'artisan')."; exit 1; }
@@ -14,11 +14,37 @@ BACKUP="../DispatchSystem-backup-$STAMP.tar.gz"
 echo "▶ Backing up the project to $BACKUP"
 tar -czf "$BACKUP" --exclude=vendor --exclude=node_modules --exclude=storage/logs .
 
-echo "▶ Writing 5 files"
+echo "▶ Writing 7 files"
+
+# ---------------------------------------------------------------- app/Console/Commands/TransfersNotScanned.php
+mkdir -p 'app/Console/Commands'
+cat > 'app/Console/Commands/TransfersNotScanned.php' <<'DISPATCH_FILE_END_0'
+<?php
+
+namespace App\Console\Commands;
+
+use App\Support\Transfers\NotScanned;
+use Illuminate\Console\Command;
+
+/** Part 138 (board 164b): no scan for 30 minutes (setting transfers.not_scanned_alert) and boxes not scanned: tell the scanner and the office. */
+class TransfersNotScanned extends Command
+{
+    protected $signature = 'transfers:not-scanned';
+
+    protected $description = 'Alert when a warehouse transfer stops being received with boxes not scanned';
+
+    public function handle(): int
+    {
+        $this->info('Trips told: '.NotScanned::alertIdle());
+
+        return self::SUCCESS;
+    }
+}
+DISPATCH_FILE_END_0
 
 # ---------------------------------------------------------------- app/Filament/Scan/Pages/ScanApp.php
 mkdir -p 'app/Filament/Scan/Pages'
-cat > 'app/Filament/Scan/Pages/ScanApp.php' <<'DISPATCH_FILE_END_0'
+cat > 'app/Filament/Scan/Pages/ScanApp.php' <<'DISPATCH_FILE_END_1'
 <?php
 
 namespace App\Filament\Scan\Pages;
@@ -73,6 +99,9 @@ class ScanApp extends Page
 
     /** Part 137 (board 164): the trip whose boxes not scanned are shown (Warehouse unload). */
     public ?int $nsTrip = null;
+
+    /** Part 138 (board 164b): leaving Warehouse unload with boxes not scanned: ['to' => back|finish, 'n' => 2, 'boxes' => [...]] */
+    public ?array $leaveAsk = null;
 
     /** Result of the last scan, from the scan page that handled it. */
     #[Locked]
@@ -413,6 +442,59 @@ class ScanApp extends Page
             ->mapWithKeys(fn ($key) => [$key => $this->choiceList($key)->where('finished', false)->count()])->all());
     }
 
+    // ------------------------------------------------------------------ Part 138 (board 164b): alert before leaving, and on Home
+
+    /** Warehouse unload with receiving started and boxes not scanned: ask first (the unload screen stays as it is). */
+    protected function askBeforeLeaving(string $to): bool
+    {
+        if ($this->mode !== 'wh_unload' || $this->screen !== 'scan' || ! $this->choice) {
+            return false;
+        }
+        try {
+            $t = \App\Models\Whdeliverylog::find($this->choice);
+            if (! $t || ! \App\Support\Transfers\NotScanned::started($t)) {
+                return false;
+            }
+            $open = \App\Support\Transfers\NotScanned::open($t);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
+        if ($open->isEmpty()) {
+            return false;
+        }
+        $this->leaveAsk = ['to' => $to, 'n' => $open->count(),
+            'boxes' => $open->take(4)->map(fn ($r) => $r['box'].($r['section'] ? ' ('.$r['section']['code'].')' : ''))->all()];
+
+        return true;
+    }
+
+    public function keepScanning(): void
+    {
+        $this->leaveAsk = null;
+    }
+
+    public function leaveSeeList(): void
+    {
+        $id = $this->choice;
+        $this->back(true);
+        $this->openNotScanned((int) $id);
+    }
+
+    public function leaveAnyway(): void
+    {
+        $to = $this->leaveAsk['to'] ?? 'back';
+        $to === 'finish' ? $this->finish(true) : $this->back(true);
+    }
+
+    /** Home banner: open the not-scanned page of that trip. */
+    public function openNotScannedHome(int $id): void
+    {
+        $this->open('wh_unload');
+        $this->openNotScanned($id);
+    }
+
     // ------------------------------------------------------------------ Part 137 (board 164): not scanned, outside the unload screen
 
     protected function nsTripModel(?int $id): ?\App\Models\Whdeliverylog
@@ -465,15 +547,23 @@ class ScanApp extends Page
         $this->clearResult();
     }
 
-    public function back(): void
+    public function back(bool $sure = false): void
     {
+        if (! $sure && $this->askBeforeLeaving('back')) {
+            return;
+        }
+        $this->leaveAsk = null;
         $this->screen = 'pick';
         $this->choice = null;
         $this->clearResult();
     }
 
-    public function finish(): void
+    public function finish(bool $sure = false): void
     {
+        if (! $sure && $this->askBeforeLeaving('finish')) {
+            return;
+        }
+        $this->leaveAsk = null;
         $this->screen = 'done';
         $this->clearResult();
     }
@@ -1165,6 +1255,8 @@ class ScanApp extends Page
                 'problems' => (clone $todayPhotos)->whereIn('condition', ['damaged', 'wet', 'open'])->distinct()->count('invoice_id'),
             ],
             'choices' => $choices,
+            // Part 138: trips arriving here with boxes not scanned (Home banner)
+            'nsHome' => $this->screen === 'home' && $this->homeReady && isset($modes['wh_unload']) ? \App\Support\Transfers\NotScanned::forWarehouse($user?->warehouse_id) : [],
             // Part 137: the not-scanned page (Warehouse unload)
             'nsRows' => $this->nsTrip && ($nsT = $this->nsTripModel($this->nsTrip)) ? \App\Support\Transfers\NotScanned::rows($nsT) : null,
             'nsName' => $this->nsTrip ? ($choices->firstWhere('id', $this->nsTrip)['name'] ?? null) : null,
@@ -1233,11 +1325,11 @@ class ScanApp extends Page
         }
     }
 }
-DISPATCH_FILE_END_0
+DISPATCH_FILE_END_1
 
 # ---------------------------------------------------------------- app/Support/Transfers/NotScanned.php
 mkdir -p 'app/Support/Transfers'
-cat > 'app/Support/Transfers/NotScanned.php' <<'DISPATCH_FILE_END_1'
+cat > 'app/Support/Transfers/NotScanned.php' <<'DISPATCH_FILE_END_2'
 <?php
 
 namespace App\Support\Transfers;
@@ -1313,12 +1405,107 @@ class NotScanned
 
         return true;
     }
+
+    // ------------------------------------------------------------------ Part 138 (board 164b): alerts
+
+    /** Boxes still not scanned and not reported (the ones to find). */
+    public static function open(Whdeliverylog $t): Collection
+    {
+        return static::rows($t)->where('reported', false)->values();
+    }
+
+    /** Receiving started (a box scanned here) and boxes still open. */
+    public static function started(Whdeliverylog $t): bool
+    {
+        return Whtripinvoice::where('whdeliverylog_id', $t->id)->where('is_unloaded', true)->exists();
+    }
+
+    /**
+     * Trips arriving at a warehouse with receiving started and boxes still open, for the Scan app Home.
+     * @return list<array{id: int, name: string, from: ?string, n: int}>
+     */
+    public static function forWarehouse(?int $warehouseId): array
+    {
+        if (! $warehouseId) {
+            return [];
+        }
+
+        return \Illuminate\Support\Facades\Cache::remember('ns.home.'.$warehouseId, 60, function () use ($warehouseId) {
+            $out = [];
+            $trips = Whdeliverylog::query()->where('warehouse_id', $warehouseId)->where('is_active', true)
+                ->whereHas('whtripinvoices', fn ($q) => $q->where('is_unloaded', true))
+                ->whereHas('whtripinvoices', fn ($q) => $q->where('is_loaded', true)->where(fn ($w) => $w->where('is_unloaded', false)->orWhereNull('is_unloaded')))
+                ->latest('id')->limit(10)->get();
+            foreach ($trips as $t) {
+                $n = static::open($t)->count();
+                if ($n > 0) {
+                    $out[] = ['id' => (int) $t->id, 'name' => 'Trip '.$t->trip_number, 'from' => Warehouse::whereKey($t->user_whid)->value('name'), 'n' => $n];
+                }
+            }
+
+            return array_slice($out, 0, 3);
+        });
+    }
+
+    public static function idleMinutes(): int
+    {
+        return (int) \App\Models\AppSetting::get('transfers.not_scanned_alert', 30);
+    }
+
+    /**
+     * No box scanned for the minutes set and boxes still open: tell the last person who scanned and the office
+     * of the warehouse (bell). Once per trip. Returns the trips told.
+     */
+    public static function alertIdle(): int
+    {
+        $min = static::idleMinutes();
+        if ($min <= 0) {
+            return 0;
+        }
+        $told = 0;
+        $trips = Whdeliverylog::query()->where('is_active', true)
+            ->whereHas('whtripinvoices', fn ($q) => $q->where('is_unloaded', true))
+            ->whereHas('whtripinvoices', fn ($q) => $q->where('is_loaded', true)->where(fn ($w) => $w->where('is_unloaded', false)->orWhereNull('is_unloaded')))
+            ->where('updated_at', '>=', now()->subDays(7))->get();
+        foreach ($trips as $t) {
+            $key = 'transfers.ns_alert.'.$t->id;
+            if (\App\Models\AppSetting::get($key)) {
+                continue;
+            }
+            $last = Whtripinvoice::where('whdeliverylog_id', $t->id)->where('is_unloaded', true)->max('updated_at');
+            if (! $last || \Illuminate\Support\Carbon::parse($last)->gt(now()->subMinutes($min))) {
+                continue;
+            }
+            $open = static::open($t);
+            if ($open->isEmpty()) {
+                continue;
+            }
+            $ids = Whtripinvoice::where('whdeliverylog_id', $t->id)->pluck('invoice_id');
+            $scanner = BoxEvent::query()->where('step', 'wh_unload')->whereIn('invoice_id', $ids)->whereNotNull('user_id')->latest('id')->value('user_id');
+            $to = User::query()->where(fn ($q) => $q->whereKey($scanner ?: 0)
+                ->orWhere(fn ($w) => $w->where('warehouse_id', $t->warehouse_id)->where(fn ($o) => $o->where('is_admin', true)->orWhereHas('panelcategory', fn ($c) => $c->where('code', 'adm')))))
+                ->get();
+            try {
+                if ($to->isNotEmpty()) {
+                    Notification::make()->title('Trip '.$t->trip_number.': '.$open->count().' '.($open->count() === 1 ? 'box' : 'boxes').' still not scanned')
+                        ->body('No scan for '.$min.' minutes. '.$open->take(5)->pluck('box')->implode(', ').($open->count() > 5 ? ' …' : '').'. Scan app › Warehouse unload › the trip › not scanned.')
+                        ->warning()->sendToDatabase($to);
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+            \App\Models\AppSetting::put($key, now()->toDateTimeString());
+            $told++;
+        }
+
+        return $told;
+    }
 }
-DISPATCH_FILE_END_1
+DISPATCH_FILE_END_2
 
 # ---------------------------------------------------------------- resources/views/filament/scan/app.blade.php
 mkdir -p 'resources/views/filament/scan'
-cat > 'resources/views/filament/scan/app.blade.php' <<'DISPATCH_FILE_END_2'
+cat > 'resources/views/filament/scan/app.blade.php' <<'DISPATCH_FILE_END_3'
 @php
     $ring = fn (int $done, int $total, int $len = 289) => $len - ($total > 0 ? round($len * min($done, $total) / $total) : 0);
     $condOrder = array_keys($conditions);
@@ -1339,6 +1526,13 @@ cat > 'resources/views/filament/scan/app.blade.php' <<'DISPATCH_FILE_END_2'
             @if (! $homeReady)
                 <span class="hidden" wire:init="loadHome"></span>
             @endif
+            {{-- Part 138 (board 164b): trips arriving here with boxes not scanned yet --}}
+            @foreach ($nsHome as $nh)
+                <button type="button" wire:click="openNotScannedHome({{ $nh['id'] }})" wire:key="nsh-{{ $nh['id'] }}" style="text-align: left; padding: .75rem .9rem; border-radius: .9rem; background: #fef2f2; border: 0; display: block; width: 100%">
+                    <b style="color: #c0392b">⚠ {{ $nh['name'] }}: {{ $nh['n'] }} not scanned ›</b><br>
+                    <small style="color: #5b6b78">{{ $nh['from'] ? 'From '.$nh['from'].' · ' : '' }}tap to see the boxes</small>
+                </button>
+            @endforeach
             @if ($resume)
                 <button type="button" class="ds-sh__resume" wire:click="continueLast">
                     <span class="ds-sh__ring" style="--p: {{ $resume['pct'] }}"><b>{{ $resume['pct'] }}%</b></span>
@@ -1593,6 +1787,19 @@ cat > 'resources/views/filament/scan/app.blade.php' <<'DISPATCH_FILE_END_2'
                     </div>
                 </div>
             </div>
+
+            @if ($this->leaveAsk)
+                {{-- Part 138 (board 164b): leaving Warehouse unload with boxes not scanned --}}
+                <div wire:key="leave-ask" style="position: fixed; inset: 0; z-index: 70; background: rgb(0 0 0 / .45); display: flex; align-items: flex-end">
+                    <div style="width: 100%; background: #fff; border-radius: 1.4rem 1.4rem 0 0; padding: 1.1rem 1rem calc(env(safe-area-inset-bottom) + 1.2rem); display: flex; flex-direction: column; gap: .6rem; color: #0e2433">
+                        <b style="font-size: 1.15rem; color: #c0392b">{{ $this->leaveAsk['n'] }} {{ $this->leaveAsk['n'] === 1 ? 'box' : 'boxes' }} not scanned yet</b>
+                        <small style="color: #5b6b78; line-height: 1.5">{{ implode(', ', $this->leaveAsk['boxes']) }}{{ $this->leaveAsk['n'] > count($this->leaveAsk['boxes']) ? ' …' : '' }} {{ $this->leaveAsk['n'] === 1 ? 'was' : 'were' }} loaded at the other warehouse but not scanned here.</small>
+                        <button type="button" wire:click="keepScanning" style="padding: .8rem; border-radius: .8rem; background: #0e2433; color: #fff; font-weight: 900; border: 0">Keep scanning</button>
+                        <button type="button" wire:click="leaveSeeList" style="padding: .8rem; border-radius: .8rem; background: #fef2f2; color: #c0392b; font-weight: 900; border: 0">See the list ›</button>
+                        <button type="button" wire:click="leaveAnyway" style="padding: .8rem; border-radius: .8rem; background: #fff; color: #5b6b78; font-weight: 800; border: 0; box-shadow: inset 0 0 0 1px #dde3e8">Leave anyway</button>
+                    </div>
+                </div>
+            @endif
 
             <header class="ds-sa__bar">
                 <button type="button" class="ds-sa__back" wire:click="back" aria-label="Back">‹</button>
@@ -2157,11 +2364,11 @@ cat > 'resources/views/filament/scan/app.blade.php' <<'DISPATCH_FILE_END_2'
 </div>
 <x-filament-actions::modals />
 </x-filament-panels::page>
-DISPATCH_FILE_END_2
+DISPATCH_FILE_END_3
 
 # ---------------------------------------------------------------- resources/views/filament/transfers/panel.blade.php
 mkdir -p 'resources/views/filament/transfers'
-cat > 'resources/views/filament/transfers/panel.blade.php' <<'DISPATCH_FILE_END_3'
+cat > 'resources/views/filament/transfers/panel.blade.php' <<'DISPATCH_FILE_END_4'
 {{-- Part 97 (board 132b): one transfer trip, on the right --}}
 @php
     $pill = fn ($t, $bg, $fg) => '<span style="padding:3px 9px;border-radius:999px;background:'.$bg.';color:'.$fg.';font-weight:700;font-size:12.5px;white-space:nowrap">'.e($t).'</span>';
@@ -2300,11 +2507,78 @@ cat > 'resources/views/filament/transfers/panel.blade.php' <<'DISPATCH_FILE_END_
         <small style="color: #5b6b78">Lock and Close ask first.</small>
     </aside>
 </div>
-DISPATCH_FILE_END_3
+DISPATCH_FILE_END_4
+
+# ---------------------------------------------------------------- routes/console.php
+mkdir -p 'routes'
+cat > 'routes/console.php' <<'DISPATCH_FILE_END_5'
+<?php
+
+use App\Support\Photos\BoxPhotos;
+use Illuminate\Foundation\Inspiring;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
+
+Artisan::command('inspire', function () {
+    $this->comment(Inspiring::quote());
+})->purpose('Display an inspiring quote');
+
+Artisan::command('photos:prune', function () {
+    $this->info(BoxPhotos::prune().' old box photos deleted.');
+})->purpose('Delete box photos older than the keep time in Settings → Box photos');
+
+Artisan::command('photos:work {--seconds=50}', function () {
+    \Illuminate\Support\Facades\Cache::put('photos.schedule.seen', time(), 3600);
+    $n = \App\Support\Photos\Storage\PhotoWork::work((int) $this->option('seconds'));
+    $n && $this->info($n.' photos moved or copied.');
+})->purpose('Settings → Photo storage: go on with moves and copies (the scheduler runs it every minute)');
+
+Artisan::command('damage-emails:send', function () {
+    $n = \App\Support\Mail\DamageEmails::sendDue();
+    if ($n) {
+        $this->info($n.' damage email(s) sent');
+    }
+})->purpose('Part 75: send the damage emails whose wait is over (the scheduler runs it every minute)');
+
+Artisan::command('connectors:send {--seconds=50}', function () {
+    if (! \App\Support\Connectors\Recorder::ready()) {
+        return;
+    }
+    \Illuminate\Support\Facades\Cache::put('connectors.schedule.seen', time(), 3600);
+    $r = \App\Support\Connectors\Sender::run((int) $this->option('seconds'));
+    ($r['sent'] || $r['released']) && $this->info("{$r['sent']} statuses sent ({$r['saved']} saved), {$r['released']} out of the hold.");
+})->purpose('Settings → Consolidator connections: send the Outbox to the connectors (the scheduler runs it every minute)');
+
+Schedule::command('photos:prune')->dailyAt('02:30')->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+Schedule::command('floor:remind')->weekdays()->at('07:45')->skip(fn () => \App\Support\Dev\SystemSwitch::isOff()); // Part 66: boxes on the floor only in the system
+Schedule::command('holds:due')->dailyAt('07:40')->skip(fn () => \App\Support\Dev\SystemSwitch::isOff()); // Part 65: holds that end today
+Schedule::command('box-history:prune')->dailyAt('02:10')->skip(fn () => \App\Support\Dev\SystemSwitch::isOff()); // Part 60: Box history kept 1 year
+Schedule::command('photos:work')->everyMinute()->withoutOverlapping(10)->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+Schedule::command('transfers:not-scanned')->everyFiveMinutes()->withoutOverlapping(10)->skip(fn () => \App\Support\Dev\SystemSwitch::isOff()); // Part 138: boxes not scanned, no scan for 30 min
+Schedule::command('ai:work')->everyFifteenMinutes()->withoutOverlapping()->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+Schedule::command('aging:summary')->hourly()->withoutOverlapping()->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+Schedule::command('track:check')->everyFiveMinutes()->withoutOverlapping()->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+Schedule::command('sms:work')->everyFiveMinutes()->withoutOverlapping()->skip(fn () => \App\Support\Dev\SystemSwitch::isOff() || \App\Support\Dev\DbRefresh::testMode());
+Schedule::command('track:summary')->dailyAt('18:00')->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+Schedule::command('photos:shrink')->everyTenMinutes()->withoutOverlapping()->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+// Part 71: proof that the cron runs, even in Test mode (Send check in Consolidator connections)
+Schedule::call(fn () => \Illuminate\Support\Facades\Cache::put('schedule.seen', time(), 3600))->everyMinute()->name('schedule-heartbeat');
+Schedule::command('connectors:send')->everyMinute()->withoutOverlapping(10)->skip(fn () => \App\Support\Dev\SystemSwitch::isOff() || \App\Support\Dev\DbRefresh::testMode());
+// Part 75 (board 112): damage emails to the consolidator whose wait is over (held in Test mode, like the statuses)
+Schedule::command('damage-emails:send')->everyMinute()->withoutOverlapping(10)->skip(fn () => \App\Support\Dev\SystemSwitch::isOff() || \App\Support\Dev\DbRefresh::testMode());
+Schedule::command('hubcounts:check')->dailyAt('09:15')->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+
+// Part 49: the Developer panel's Health sees that the scheduler runs
+Schedule::call(fn () => \Illuminate\Support\Facades\Cache::put('schedule.seen', time(), 7200))->everyMinute()->name('schedule-seen');
+
+// Part 51: keep Reverb running when Live is set up (does nothing otherwise), and keep chats for the days set
+Schedule::command('reverb:keep')->everyMinute()->withoutOverlapping(5)->runInBackground();
+Schedule::command('chat:prune')->dailyAt('03:10')->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
+DISPATCH_FILE_END_5
 
 # ---------------------------------------------------------------- tests/Feature/NotScannedPart137Test.php
 mkdir -p 'tests/Feature'
-cat > 'tests/Feature/NotScannedPart137Test.php' <<'DISPATCH_FILE_END_4'
+cat > 'tests/Feature/NotScannedPart137Test.php' <<'DISPATCH_FILE_END_6'
 <?php
 
 use App\Models\User;
@@ -2342,7 +2616,35 @@ it('Not on the truck writes the box history once and shows as reported', functio
         ->and(NotScanned::reported($this->trip))->toHaveKey($row->invoice_id)
         ->and(NotScanned::rows($this->trip)->firstWhere('id', $row->id)['reported'])->toBeTrue();
 });
-DISPATCH_FILE_END_4
+
+it('Part 138: Home lists the trip, and no scan for 30 minutes tells the office once', function () {
+    $wh = (int) $this->trip->warehouse_id;
+    \Illuminate\Support\Facades\Cache::flush();
+    expect(collect(NotScanned::forWarehouse($wh))->pluck('id'))->toContain($this->trip->id);
+
+    Whtripinvoice::where('whdeliverylog_id', $this->trip->id)->update(['updated_at' => now()->subHour()]);
+    expect(NotScanned::alertIdle())->toBe(1)->and(NotScanned::alertIdle())->toBe(0);
+});
+
+it('Part 138: leaving Warehouse unload with boxes not scanned asks first', function () {
+    $u = User::where('warehouse_id', $this->trip->warehouse_id)->first();
+    if (! $u) {
+        $this->markTestSkipped('No user at the receiving warehouse in the demo.');
+    }
+    \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('scan'));
+    $this->actingAs($u);
+    // mode and choice are locked: open them the way the phone does
+    $p = \Livewire\Livewire::test(\App\Filament\Scan\Pages\ScanApp::class)
+        ->call('open', 'wh_unload')->call('pick', $this->trip->id);
+    if ($p->get('screen') !== 'scan') {
+        $this->markTestSkipped('The demo trip is not open for this user in Warehouse unload.');
+    }
+    $p->call('back');
+    expect($p->get('leaveAsk'))->not->toBeNull()->and($p->get('screen'))->toBe('scan');
+    $p->call('leaveAnyway');
+    expect($p->get('screen'))->toBe('pick');
+});
+DISPATCH_FILE_END_6
 
 echo "▶ Clearing caches"
 php artisan optimize:clear
@@ -2350,7 +2652,7 @@ php artisan filament:optimize-clear >/dev/null 2>&1 || true   # Part 119: new pa
 php artisan queue:restart >/dev/null 2>&1 || true   # the worker picks up the new code
 
 echo "▶ Running the tests"
-if php artisan list --raw 2>/dev/null | grep -q "^test "; then php artisan test --filter="NotScannedPart137Test|TruckLeftPart128Test|ScanAppTest|CloseCheckPart132Test" || echo "Some tests failed — send the red text for help."; else echo "  (tests skipped: the test tools are not installed here)"; fi
+if php artisan list --raw 2>/dev/null | grep -q "^test "; then php artisan test --filter="NotScannedPart137Test|ScanAppTest|TruckLeftPart128Test" || echo "Some tests failed — send the red text for help."; else echo "  (tests skipped: the test tools are not installed here)"; fi
 
 # Part 119: on the server, cache settings, routes, views and Filament again (faster pages). Never on a computer with the test tools.
 echo "▶ Caching for speed"

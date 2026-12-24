@@ -53,6 +53,9 @@ class ScanApp extends Page
     /** Part 137 (board 164): the trip whose boxes not scanned are shown (Warehouse unload). */
     public ?int $nsTrip = null;
 
+    /** Part 138 (board 164b): leaving Warehouse unload with boxes not scanned: ['to' => back|finish, 'n' => 2, 'boxes' => [...]] */
+    public ?array $leaveAsk = null;
+
     /** Result of the last scan, from the scan page that handled it. */
     #[Locked]
     public ?string $status = null;
@@ -392,6 +395,59 @@ class ScanApp extends Page
             ->mapWithKeys(fn ($key) => [$key => $this->choiceList($key)->where('finished', false)->count()])->all());
     }
 
+    // ------------------------------------------------------------------ Part 138 (board 164b): alert before leaving, and on Home
+
+    /** Warehouse unload with receiving started and boxes not scanned: ask first (the unload screen stays as it is). */
+    protected function askBeforeLeaving(string $to): bool
+    {
+        if ($this->mode !== 'wh_unload' || $this->screen !== 'scan' || ! $this->choice) {
+            return false;
+        }
+        try {
+            $t = \App\Models\Whdeliverylog::find($this->choice);
+            if (! $t || ! \App\Support\Transfers\NotScanned::started($t)) {
+                return false;
+            }
+            $open = \App\Support\Transfers\NotScanned::open($t);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
+        if ($open->isEmpty()) {
+            return false;
+        }
+        $this->leaveAsk = ['to' => $to, 'n' => $open->count(),
+            'boxes' => $open->take(4)->map(fn ($r) => $r['box'].($r['section'] ? ' ('.$r['section']['code'].')' : ''))->all()];
+
+        return true;
+    }
+
+    public function keepScanning(): void
+    {
+        $this->leaveAsk = null;
+    }
+
+    public function leaveSeeList(): void
+    {
+        $id = $this->choice;
+        $this->back(true);
+        $this->openNotScanned((int) $id);
+    }
+
+    public function leaveAnyway(): void
+    {
+        $to = $this->leaveAsk['to'] ?? 'back';
+        $to === 'finish' ? $this->finish(true) : $this->back(true);
+    }
+
+    /** Home banner: open the not-scanned page of that trip. */
+    public function openNotScannedHome(int $id): void
+    {
+        $this->open('wh_unload');
+        $this->openNotScanned($id);
+    }
+
     // ------------------------------------------------------------------ Part 137 (board 164): not scanned, outside the unload screen
 
     protected function nsTripModel(?int $id): ?\App\Models\Whdeliverylog
@@ -444,15 +500,23 @@ class ScanApp extends Page
         $this->clearResult();
     }
 
-    public function back(): void
+    public function back(bool $sure = false): void
     {
+        if (! $sure && $this->askBeforeLeaving('back')) {
+            return;
+        }
+        $this->leaveAsk = null;
         $this->screen = 'pick';
         $this->choice = null;
         $this->clearResult();
     }
 
-    public function finish(): void
+    public function finish(bool $sure = false): void
     {
+        if (! $sure && $this->askBeforeLeaving('finish')) {
+            return;
+        }
+        $this->leaveAsk = null;
         $this->screen = 'done';
         $this->clearResult();
     }
@@ -1144,6 +1208,8 @@ class ScanApp extends Page
                 'problems' => (clone $todayPhotos)->whereIn('condition', ['damaged', 'wet', 'open'])->distinct()->count('invoice_id'),
             ],
             'choices' => $choices,
+            // Part 138: trips arriving here with boxes not scanned (Home banner)
+            'nsHome' => $this->screen === 'home' && $this->homeReady && isset($modes['wh_unload']) ? \App\Support\Transfers\NotScanned::forWarehouse($user?->warehouse_id) : [],
             // Part 137: the not-scanned page (Warehouse unload)
             'nsRows' => $this->nsTrip && ($nsT = $this->nsTripModel($this->nsTrip)) ? \App\Support\Transfers\NotScanned::rows($nsT) : null,
             'nsName' => $this->nsTrip ? ($choices->firstWhere('id', $this->nsTrip)['name'] ?? null) : null,
