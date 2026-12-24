@@ -110,11 +110,9 @@ class WhdeliverylogsTable
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-                ToggleColumn::make('is_active')
-                    ->label('Active')
-                    ->onColor('success')
-                    ->offColor('danger')
-                    ->sortable()
+                // Part 139 (board 166): read only; close with Close trip, open again with Open the trip again (panel)
+                \Filament\Tables\Columns\TextColumn::make('is_active')->label('Active')->badge()->sortable()
+                    ->formatStateUsing(fn ($state) => $state ? 'Open' : 'Closed')->color(fn ($state) => $state ? 'success' : 'gray')
                     ->toggleable(isToggledHiddenByDefault: true),
                 ToggleColumn::make('is_lock')
                     ->label('Lock')

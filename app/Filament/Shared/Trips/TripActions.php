@@ -160,4 +160,43 @@ class TripActions
                         .($back ? $back.' '.str('box')->plural($back).' returned to the warehouse. ' : '').($moved ? $moved.' '.str('box')->plural($moved).' moved. ' : '')) ?: null)->success()->send();
             });
     }
+
+    /** Part 139 (board 166): open a closed trip again (office), when boxes on it are not delivered. */
+    public static function reopen(): Action
+    {
+        return Action::make('reopenTrip')
+            ->label('Reopen trip')
+            ->icon(Heroicon::ArrowPath)
+            ->color('gray')
+            ->visible(fn (Deliverylog $record) => \App\Support\Trips\Reopen::can(\Illuminate\Support\Facades\Auth::user(), $record))
+            ->modalHeading(fn (Deliverylog $record) => 'Reopen trip '.$record->trip_number.'?')
+            ->schema(fn (Deliverylog $record) => array_filter([
+                Text::make(\App\Support\Trips\Reopen::closedText($record)),
+                Text::make(($n = \App\Models\Tripinvoice::where('deliverylog_id', $record->id)->count()).' '.str('box')->plural($n).' on the trip · '
+                    .($n - \App\Support\Trips\Reopen::notDelivered($record)).' delivered'),
+                ($busy = \App\Support\Trips\Reopen::truckBusyOn($record))
+                    ? Text::make('⚠ Truck '.$record->truck?->plate_no.' is on trip '.$busy->trip_number.' now. The trip reopens without a truck: pick a truck with Change truck.')
+                    : ($record->truck_id ? Text::make('Truck '.$record->truck?->plate_no.' is free: it goes back on this trip.') : null),
+                \Filament\Forms\Components\TextInput::make('why')->label('Why reopen?')->required()->maxLength(200)
+                    ->placeholder('Closed by mistake, boxes not delivered yet'),
+                Text::make('Saved in Activity with your name. The boxes stay on the trip as they are.'),
+            ]))
+            ->modalSubmitActionLabel('Reopen trip')
+            ->action(function (Deliverylog $record, array $data): void {
+                if (! \App\Support\Trips\Reopen::can(\Illuminate\Support\Facades\Auth::user(), $record)) {
+                    return;
+                }
+                $msg = \App\Support\Trips\Reopen::run($record, (string) $data['why'], \Illuminate\Support\Facades\Auth::user());
+                Notification::make()->title('Trip '.$record->trip_number.' is open again')->body($msg)->success()->send();
+            });
+    }
+
+    /** Part 139 (board 166): Open / Closed, read only (it was a switch that closed a trip with one tap). */
+    public static function openColumn(string $label = 'Is Active'): TextColumn
+    {
+        return TextColumn::make('is_active')->label($label)->badge()->sortable()
+            ->formatStateUsing(fn ($state) => $state ? 'Open' : 'Closed')
+            ->color(fn ($state) => $state ? 'success' : 'gray')
+            ->toggleable(isToggledHiddenByDefault: true);
+    }
 }

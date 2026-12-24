@@ -110,6 +110,7 @@ class DeliverylogsTable
                     ->url(fn ($record): string => TripFuel::getUrl(['trip' => $record->id])),
                 ActionGroup::make([
                     TripActions::release(),
+                    TripActions::reopen(), // Part 139
                     TripActions::crew(),
                     EditAction::make()->label('Edit')->icon(Heroicon::PencilSquare)->hidden(fn ($record) => (bool) $record->is_lock),
                 ]),

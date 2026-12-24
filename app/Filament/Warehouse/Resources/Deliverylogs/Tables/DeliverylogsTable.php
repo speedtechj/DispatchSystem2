@@ -190,10 +190,7 @@ class DeliverylogsTable
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->sortable(),
 
-                ToggleColumn::make('is_active')
-                    ->label('Is Active')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                \App\Filament\Shared\Trips\TripActions::openColumn(), // Part 139: no more switch
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()
@@ -261,6 +258,7 @@ class DeliverylogsTable
                                 ->send();
                         }),
                     TripActions::release(),
+                    TripActions::reopen(), // Part 139
                     TripActions::crew(),
                     TripActions::deleteEmpty(), // Part 114
                     EditAction::make()
