@@ -21,10 +21,24 @@ use Illuminate\Support\Facades\Auth;
  */
 class GalleryActions
 {
-    /** Admin and Warehouse only, while the trip is on the road. */
+    /** Admin and Warehouse, and (Part 142, board 167) partner hubs and company hubs for their own trips, while the trip is on the road. */
     public static function canHelp(): bool
     {
-        return GalleryPhotos::ready() && in_array(Filament::getCurrentPanel()?->getId(), ['admin', 'warehouse'], true);
+        return GalleryPhotos::ready() && in_array(Filament::getCurrentPanel()?->getId(), ['admin', 'warehouse', 'company'], true);
+    }
+
+    /** Part 142: in the company page only the trips of the person's own hub (made by it, or delivered by it). */
+    public static function ownsTrip(?Deliverylog $trip): bool
+    {
+        if (! $trip) {
+            return false;
+        }
+        if (Filament::getCurrentPanel()?->getId() !== 'company') {
+            return true;
+        }
+        $hub = Auth::user()?->logistichub_id;
+
+        return $hub && in_array((int) $hub, [(int) $trip->logistichub_id, (int) $trip->assigned_to], true);
     }
 
     public static function onTheRoad(?Deliverylog $trip): bool
@@ -35,7 +49,7 @@ class GalleryActions
     /** The trip's panel shows the box, or the yellow bar when it is on. */
     public static function show(?Deliverylog $trip): bool
     {
-        return static::canHelp() && static::onTheRoad($trip);
+        return static::canHelp() && static::onTheRoad($trip) && static::ownsTrip($trip);
     }
 
     public static function allow(): Action
@@ -58,6 +72,9 @@ class GalleryActions
             ])
             ->modalSubmitActionLabel('Allow')
             ->action(function (array $data, Deliverylog $record): void {
+                if (! static::show($record)) {
+                    return;
+                }
                 $why = $data['why'] === 'Other' ? (trim((string) ($data['other'] ?? '')) ?: 'Other') : $data['why'];
                 $a = GalleryPhotos::allow($record, Auth::user(), $data['length'], $data['which'] === 'pick' ? ($data['boxes'] ?? []) : null, $why);
                 Notification::make()->title('Gallery photos allowed until '.$a->until->format('g:i A'))->body('The driver sees “From gallery” in Proof of delivery.')->success()->send();
@@ -68,10 +85,13 @@ class GalleryActions
     {
         return Action::make('turnOffGallery')
             ->label('Turn off')->color('gray')
-            ->visible(fn (Deliverylog $record) => static::canHelp() && GalleryPhotos::active($record) !== null)
+            ->visible(fn (Deliverylog $record) => static::canHelp() && static::ownsTrip($record) && GalleryPhotos::active($record) !== null)
             ->requiresConfirmation()->modalHeading('Turn off gallery photos?')
             ->modalDescription('The driver goes back to the camera only.')
             ->action(function (Deliverylog $record): void {
+                if (! static::canHelp() || ! static::ownsTrip($record)) {
+                    return;
+                }
                 GalleryPhotos::turnOff($record, Auth::user());
                 Notification::make()->title('Gallery photos turned off')->success()->send();
             });

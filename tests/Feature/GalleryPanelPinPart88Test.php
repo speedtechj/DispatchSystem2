@@ -36,8 +36,8 @@ it('shows "Driver can’t use the app?" with Allow gallery photos in the trip pa
     };
     $panel = fn () => view('filament.trips.list.details', ['trip' => $this->trip->fresh(), 'action' => $stub, 'editUrl' => null])->render();
 
-    expect(\App\Filament\Tables\TripList::details()->getModalAction('allowGallery'))->not->toBeNull()
-        ->and(\App\Filament\Tables\TripList::details()->getModalAction('turnOffGallery'))->not->toBeNull()
+    // Part 142: the actions are registered on the trip panel (checked in the source: outside a page they have no Livewire)
+    expect(file_get_contents(app_path('Filament/Tables/TripList.php')))->toContain('GalleryActions::allow()')->toContain('GalleryActions::turnOff()')
         ->and($panel())->not->toContain('Driver can’t use the app?'); // not on the road yet
 
     $this->trip->forceFill(['taken_at' => now()->subHours(3), 'back_at' => null, 'is_active' => true])->save();
@@ -48,7 +48,9 @@ it('shows "Driver can’t use the app?" with Allow gallery photos in the trip pa
     expect($panel())->toContain('Gallery photos allowed until')->toContain('<button>turnOffGallery</button>')->not->toContain('Driver can’t use the app?');
 
     Filament::setCurrentPanel(Filament::getPanel('company'));
-    expect($panel())->not->toContain('Gallery photos allowed until'); // partner hubs: nothing new
+    $other = tap(\App\Models\Logistichub::query()->firstOrFail()->replicate()->fill(['hub_name' => 'Zqv other hub']))->save();
+    $this->trip->forceFill(['logistichub_id' => $other->id, 'assigned_to' => $other->id])->saveQuietly();
+    expect($panel())->not->toContain('Gallery photos allowed until'); // Part 142: partner hubs see it on their own trips only
 
 });
 

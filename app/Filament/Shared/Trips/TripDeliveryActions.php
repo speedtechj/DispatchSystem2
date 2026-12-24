@@ -13,13 +13,13 @@ trait TripDeliveryActions
 {
     protected function officeCanHelpDriver(): bool
     {
-        return GalleryActions::canHelp();
+        return GalleryActions::canHelp() && GalleryActions::ownsTrip($this->record ?? null); // Part 142
     }
 
     /** @return Action[] */
     protected function driverHelpActions(): array
     {
-        if (! GalleryActions::canHelp()) {
+        if (! $this->officeCanHelpDriver()) {
             return [];
         }
 

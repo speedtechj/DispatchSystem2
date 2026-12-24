@@ -112,7 +112,7 @@ class GalleryPhotos
     public static function line(GalleryAllow $a): string
     {
         return collect([
-            $a->allowedBy ? 'by '.\App\Support\People\People::name($a->allowedBy) : null,
+            $a->allowedBy ? 'by '.(($h = $a->allowedBy->logistichub) && ! $a->allowedBy->is_admin && $a->allowedBy->panelcategory?->code === 'co' ? $h->hub_name.' · ' : '').\App\Support\People\People::name($a->allowedBy) : null, // Part 142: a partner hub shows its hub
             $a->reason,
             $a->boxes === null ? 'all boxes' : count($a->boxes).' '.str('box')->plural(count($a->boxes)),
         ])->filter()->join(' · ');
