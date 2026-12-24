@@ -39,7 +39,7 @@ class RedeliveryPage extends Page
         if (! static::canAccess()) {
             return null;
         }
-        $c = NextTry::counts(NextTry::open()->get(['id', 'next_try_on', 'needs_office']));
+        $c = NextTry::counts(NextTry::mine()->get(['id', 'next_try_on', 'needs_office']));
         $n = $c['today'] + $c['overdue'] + $c['office'];
 
         return $n ? (string) $n : null;
@@ -58,7 +58,7 @@ class RedeliveryPage extends Page
     /** The office picks the day of the next try (also takes it off "Needs office"). */
     public function setDay(int $id, string $day): void
     {
-        $a = NextTry::open()->find($id);
+        $a = NextTry::mine()->find($id);
         $d = rescue(fn () => Carbon::parse($day)->startOfDay(), null, false);
         if (! $a || ! $d) {
             return;
@@ -72,13 +72,13 @@ class RedeliveryPage extends Page
 
     public function toOffice(int $id): void
     {
-        NextTry::open()->find($id)?->update(['needs_office' => true, 'next_try_on' => null]);
+        NextTry::mine()->find($id)?->update(['needs_office' => true, 'next_try_on' => null]);
     }
 
     /** Closed by the office (returned to the sender, picked up, cancelled): off the list. */
     public function close(int $id): void
     {
-        $a = NextTry::open()->find($id);
+        $a = NextTry::mine()->find($id);
         if ($a) {
             $a->update(['handled_at' => now(), 'handled_by' => Auth::id()]);
             Notification::make()->title("{$a->invoice?->invoice} is off the redelivery list")->send();
@@ -87,7 +87,7 @@ class RedeliveryPage extends Page
 
     protected function getViewData(): array
     {
-        $all = NextTry::open()->with(['invoice:id,invoice,receiver_name,receiver_barangay,receiver_city,receiver_mobile_no', 'user', 'deliverylog:id,trip_number'])
+        $all = NextTry::mine()->with(['invoice:id,invoice,receiver_name,receiver_barangay,receiver_city,receiver_mobile_no', 'user', 'deliverylog:id,trip_number'])
             ->orderBy('next_try_on')->orderBy('id')->get();
         $tries = DeliveryAttempt::whereIn('invoice_id', $all->pluck('invoice_id'))->selectRaw('invoice_id, count(*) n')->groupBy('invoice_id')->pluck('n', 'invoice_id');
         $rows = $all->filter(fn ($a) => NextTry::tab($a) === $this->tab)->values();

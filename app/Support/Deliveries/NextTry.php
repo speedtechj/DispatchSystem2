@@ -76,6 +76,21 @@ class NextTry
             ->whereHas('invoice', fn ($q) => $q->where('is_delivered', false));
     }
 
+    /**
+     * Part 140: the open list of one warehouse: boxes of the user's warehouse (or, when a box has none, a trip of the
+     * user's hub). An account with no warehouse (head office) sees every warehouse.
+     */
+    public static function mine(?\App\Models\User $u = null): Builder
+    {
+        $u ??= \Illuminate\Support\Facades\Auth::user();
+        $wh = $u?->warehouse_id;
+
+        return static::open()->when($wh, fn ($q) => $q->where(fn ($w) => $w
+            ->whereHas('invoice', fn ($i) => $i->where('warehouse_id', $wh))
+            ->orWhere(fn ($x) => $x->whereHas('invoice', fn ($i) => $i->whereNull('warehouse_id'))
+                ->whereHas('deliverylog', fn ($d) => $d->where('logistichub_id', $u->logistichub_id)))));
+    }
+
     /** Due today / Overdue / On hold (a later day) / Needs office. */
     public static function tab(DeliveryAttempt $a): string
     {
