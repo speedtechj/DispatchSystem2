@@ -81,13 +81,13 @@ class SortTrips extends Page
         $this->load();
     }
 
-    /** The trips picked for this kind today, or the first 3 open ones ticked. */
+    /** The trips picked for this kind today (none ticked until the loader picks). */
     protected function load(): void
     {
         $this->picked = Sorter::selection(Auth::user(), $this->kind);
         $open = Sorter::openTrips(Auth::user(), $this->kind)->pluck('id')->map(fn ($i) => (int) $i)->all();
         $this->picked = array_values(array_filter($this->picked, fn ($i) => in_array($i, $open, true)));
-        $this->tick = $this->picked ?: array_slice($open, 0, 3);
+        $this->tick = $this->picked; // Part 143: nothing ticked by itself; the loader picks the trips (was: the first 3)
         $this->screen = $this->picked ? 'scan' : 'pick';
     }
 
@@ -101,7 +101,7 @@ class SortTrips extends Page
         $this->res = null;
         $this->load();
         $this->screen = 'pick';
-        $this->tick = $this->picked ?: $this->tick;
+        $this->tick = $this->picked; // Part 143
     }
 
     public function toggle(int $id): void

@@ -132,7 +132,8 @@ it('shows Direct / Hub / Warehouse on the Sort page; each shows only its own tri
         ->assertSee('Direct')->assertSee('Hub')->assertSee('Warehouse')
         ->call('setKind', 'hub')->assertSet('kind', 'hub')->assertSee('La Union Partner')->assertDontSee('Ilocos North ·')
         ->call('setKind', 'wh')->assertSee('To Tarlac Warehouse')->assertDontSee('La Union Partner')
-        ->call('start')->assertSet('screen', 'scan')
+        ->assertSet('tick', []) // Part 143: nothing ticked by itself
+        ->call('toggle', $this->toTarlac->id)->call('start')->assertSet('screen', 'scan')
         ->call('sortScan', ($this->box)('Tarlac', 'Tarlac City', ['wh_section_id' => $this->secT->id])->invoice)
         ->assertSet('res.kind', 'ok');
 
