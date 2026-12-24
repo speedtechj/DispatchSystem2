@@ -35,7 +35,7 @@
                     $tiles = collect($modes)->map(fn ($m, $key) => $m + ['key' => $key, 'n' => (int) ($waiting[$key] ?? 0)] + \App\Support\ScanModes::look($key));
                     // Part 57: Sort to trips (warehouse with routes) opens its own screen
                     if (\App\Support\Warehouses\Sorter::allowed(auth()->user())) {
-                        $sortN = \App\Support\Warehouses\Sorter::openCount(auth()->user()); // Part 68: direct, hub and warehouse trips
+                        $sortN = cache()->remember('scan-app.sort-n.'.auth()->id(), 60, fn () => \App\Support\Warehouses\Sorter::openCount(auth()->user())); // Part 68: direct, hub and warehouse trips · Part 130: kept a minute
                         $sortTile = ['key' => 'sort', 'label' => 'Sort to trips', 'sub' => 'Direct, hub or warehouse trips · scan any box', 'icon' => 'sort', 'n' => $sortN,
                             'url' => \App\Filament\Scan\Pages\SortTrips::getUrl(), 'group' => 'Daily work', 'color' => '#f2c94c'];
                         $after = $tiles->has('pick') ? 'pick' : 'unload';
@@ -47,7 +47,7 @@
                     // Part 121 (board 151): Customer pickup opens its own screen (the boxes waiting for their customer here)
                     if (\App\Filament\Scan\Pages\CustomerPickup::canAccess()) {
                         $tiles->put('pickup', ['key' => 'pickup', 'label' => 'Customer pickup', 'sub' => 'The customer gets the boxes here', 'icon' => 'pickup',
-                            'n' => \App\Filament\Scan\Pages\CustomerPickup::waitingCount(), 'url' => \App\Filament\Scan\Pages\CustomerPickup::getUrl(), 'group' => 'Daily work', 'color' => '#e879a6']);
+                            'n' => cache()->remember('scan-app.pickup-n.'.auth()->id(), 60, fn () => \App\Filament\Scan\Pages\CustomerPickup::waitingCount()), 'url' => \App\Filament\Scan\Pages\CustomerPickup::getUrl(), 'group' => 'Daily work', 'color' => '#e879a6']);
                     }
                     // Part 129 (boards 160–160c): Box check — scan one box, see why it cannot be loaded or received
                     if (\App\Filament\Scan\Pages\BoxCheck::canAccess()) {
@@ -185,9 +185,44 @@
                         <span><b>{{ $c['total'] ? round($c['done'] / $c['total'] * 100) : 0 }}%</b></span>
                     </span>
                 </button>
+                {{-- Part 137 (board 164): boxes loaded but not scanned here, on a page of their own (the unload screen stays as it is) --}}
+                @if ($this->mode === 'wh_unload' && $c['done'] > 0 && $c['done'] < $c['total'])
+                    <button type="button" wire:click="openNotScanned({{ $c['id'] }})" wire:key="ns-{{ $c['id'] }}" style="margin: -.35rem 0 .2rem; padding: .55rem .8rem; border-radius: .7rem; background: #fef2f2; color: #c0392b; font-weight: 900; text-align: left; border: 0">{{ $c['total'] - $c['done'] }} not scanned ›</button>
+                @endif
             @empty
                 <div class="ds-sa__note">Nothing left to scan for {{ strtolower($def['label']) }}. Everything open is 100% scanned.</div>
             @endforelse
+            @endif
+
+            @if ($nsRows !== null)
+                {{-- Part 137 (board 164): Not scanned · loaded at the other warehouse, not scanned here yet --}}
+                <div wire:key="ns-page-{{ $this->nsTrip }}" style="position: fixed; inset: 0; z-index: 60; background: #f3f5f7; overflow-y: auto; display: flex; flex-direction: column">
+                    <div style="background: #f6be00; padding: calc(env(safe-area-inset-top) + 1rem) 1rem .9rem; display: flex; align-items: center; gap: .7rem">
+                        <button type="button" wire:click="closeNotScanned" aria-label="Back" style="font-size: 1.4rem; font-weight: 900; background: none; border: 0; color: #0e2433">‹</button>
+                        <span><small style="font-weight: 800; opacity: .7">{{ $nsName }}</small><br><b style="font-size: 1.2rem; color: #0e2433">Not scanned · {{ $nsRows->where('reported', false)->count() }}</b></span>
+                    </div>
+                    <div style="padding: 1rem; display: flex; flex-direction: column; gap: .7rem; color: #0e2433">
+                        <small style="color: #5b6b78">Loaded at the other warehouse, not scanned here yet. Find each box and scan it, or report it.</small>
+                        @forelse ($nsRows as $r)
+                            <div wire:key="nsr-{{ $r['id'] }}" style="background: #fff; border-radius: .9rem; padding: .75rem .85rem; box-shadow: 0 0 0 1px #dde3e8; display: flex; flex-direction: column; gap: .55rem">
+                                <span style="display: flex; align-items: center; gap: .65rem">
+                                    <span style="width: 2.1rem; height: 2.1rem; flex: none; border-radius: .55rem; background: {{ $r['section']['color'] ?? '#94a3b8' }}; color: #fff; font-weight: 900; display: grid; place-items: center; font-size: .8rem">{{ $r['section']['code'] ?? '?' }}</span>
+                                    <span style="flex: 1"><b>{{ $r['box'] }}</b><br><small style="color: #5b6b78">{{ $r['loaded'] ? 'Loaded '.$r['loaded'] : 'Loaded' }}</small></span>
+                                    @if ($r['reported'])<small style="color: #c0392b; font-weight: 800">Reported missing</small>@endif
+                                </span>
+                                @unless ($r['reported'])
+                                    <span style="display: flex; gap: .45rem">
+                                        <button type="button" wire:click="foundNotScanned" style="flex: 1; padding: .6rem; border-radius: .6rem; background: #0e2433; color: #fff; font-weight: 800; border: 0">Found · scan it</button>
+                                        <button type="button" wire:click="notOnTruck({{ $r['id'] }})" wire:confirm="Report {{ $r['box'] }} as not on the truck? The warehouse that sent it is told." style="flex: 1; padding: .6rem; border-radius: .6rem; background: #fff; color: #c0392b; font-weight: 800; border: 0; box-shadow: inset 0 0 0 1px #dde3e8">Not on the truck</button>
+                                    </span>
+                                @endunless
+                            </div>
+                        @empty
+                            <div class="ds-sa__note">Every box was scanned.</div>
+                        @endforelse
+                        <button type="button" wire:click="closeNotScanned" style="padding: .8rem; border-radius: .8rem; background: #fff; font-weight: 800; border: 0; box-shadow: inset 0 0 0 1px #dde3e8">‹ Back to the trips</button>
+                    </div>
+                </div>
             @endif
 
             @if ($finishedCount)

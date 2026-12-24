@@ -50,6 +50,9 @@ class ScanApp extends Page
     #[Locked]
     public ?int $choice = null;
 
+    /** Part 137 (board 164): the trip whose boxes not scanned are shown (Warehouse unload). */
+    public ?int $nsTrip = null;
+
     /** Result of the last scan, from the scan page that handled it. */
     #[Locked]
     public ?string $status = null;
@@ -389,9 +392,52 @@ class ScanApp extends Page
             ->mapWithKeys(fn ($key) => [$key => $this->choiceList($key)->where('finished', false)->count()])->all());
     }
 
+    // ------------------------------------------------------------------ Part 137 (board 164): not scanned, outside the unload screen
+
+    protected function nsTripModel(?int $id): ?\App\Models\Whdeliverylog
+    {
+        if ($this->mode !== 'wh_unload' || ! $id || ! $this->station()?->appChoices()->firstWhere('id', $id)) {
+            return null;
+        }
+
+        return \App\Models\Whdeliverylog::find($id);
+    }
+
+    public function openNotScanned(int $id): void
+    {
+        $this->nsTrip = $this->nsTripModel($id)?->id;
+    }
+
+    public function closeNotScanned(): void
+    {
+        $this->nsTrip = null;
+    }
+
+    /** Found it: go to the unload screen of that trip (as it is) to scan it. */
+    public function foundNotScanned(): void
+    {
+        $id = $this->nsTrip;
+        $this->nsTrip = null;
+        if ($id) {
+            $this->pick($id);
+        }
+    }
+
+    public function notOnTruck(int $rowId): void
+    {
+        $t = $this->nsTripModel($this->nsTrip);
+        $row = $t ? \App\Models\Whtripinvoice::where('whdeliverylog_id', $t->id)->find($rowId) : null;
+        if ($row && \App\Support\Transfers\NotScanned::notOnTruck($row, Auth::user())) {
+            Notification::make()->title('Reported missing')->body('The warehouse that sent it sees it now.')->warning()->send();
+        }
+    }
+
     public function home(): void
     {
+        $this->nsTrip = null;
         cache()->forget('scan-app.waiting.'.Auth::id());
+        cache()->forget('scan-app.sort-n.'.Auth::id()); // Part 130
+        cache()->forget('scan-app.pickup-n.'.Auth::id());
         $this->reset('mode', 'choice', 'returned');
         $this->homeReady = false;
         $this->screen = 'home';
@@ -1098,6 +1144,9 @@ class ScanApp extends Page
                 'problems' => (clone $todayPhotos)->whereIn('condition', ['damaged', 'wet', 'open'])->distinct()->count('invoice_id'),
             ],
             'choices' => $choices,
+            // Part 137: the not-scanned page (Warehouse unload)
+            'nsRows' => $this->nsTrip && ($nsT = $this->nsTripModel($this->nsTrip)) ? \App\Support\Transfers\NotScanned::rows($nsT) : null,
+            'nsName' => $this->nsTrip ? ($choices->firstWhere('id', $this->nsTrip)['name'] ?? null) : null,
             'finishedCount' => $finishedCount,
             'waiting' => $this->screen === 'home' && $this->homeReady ? $this->waitingCounts() : [],
             'resume' => $this->screen === 'home' && $this->homeReady ? $this->resume() : null,
