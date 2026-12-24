@@ -1,10 +1,10 @@
 {{-- Part 133 (boards 162c, 162d): the moving 3D splash while the Scan app / Driver app opens (no white screen).
-     Shown only when opening takes more than 0.3 s, gone as soon as the page is ready (at most 4 s), never again on wire:navigate. --}}
+     Part 135: shown first, once when the app opens (before Login), for at least 0.7 s and at most 4 s; not again after logging in, on reload or on wire:navigate. --}}
 @php($logo = \App\Support\Branding::logoUrl())
 <div id="ds-splash" class="ds-splash" aria-hidden="true">
     <style>
         .ds-splash { position: fixed; inset: 0; z-index: 2147483000; background: linear-gradient(180deg, #ffd23f, #f6be00); display: flex; flex-direction: column;
-            opacity: 0; animation: ds-splash-in .25s ease-out .3s forwards; transition: opacity .3s ease; pointer-events: none; font-family: Archivo, system-ui, sans-serif; }
+            opacity: 1; transition: opacity .3s ease; pointer-events: none; font-family: Archivo, system-ui, sans-serif; }
         .ds-splash.is-gone { opacity: 0 !important; animation: none; }
         .ds-splash__head { padding: calc(env(safe-area-inset-top, 0px) + 3.2rem) 1.8rem 0; }
         .ds-splash__logo { width: 3.6rem; height: 3.6rem; border-radius: 1rem; background: #0e2433; display: grid; place-items: center; overflow: hidden; box-shadow: 0 .3rem 0 rgb(0 0 0 / .12); }
@@ -39,10 +39,14 @@
             var el = document.getElementById('ds-splash');
             if (! el) return;
             function gone() { if (! el.parentNode) return; el.classList.add('is-gone'); setTimeout(function () { el.remove(); }, 320); }
-            if (window.__dsSplashSeen) { el.remove(); return; } // wire:navigate inside the app: no splash
+            // Part 135: once per opening of the app (this tab): not again after Login, on reload or on wire:navigate
+            var key = 'ds-splash-{{ $panel }}', seen = false;
+            try { seen = sessionStorage.getItem(key) === '1'; sessionStorage.setItem(key, '1'); } catch (e) {}
+            if (window.__dsSplashSeen || seen) { el.remove(); return; }
             window.__dsSplashSeen = true;
-            if (document.readyState === 'complete') { gone(); return; }
-            window.addEventListener('load', gone, { once: true });
+            var t0 = Date.now();
+            function ready() { setTimeout(gone, Math.max(0, 700 - (Date.now() - t0))); } // no quick flash
+            if (document.readyState === 'complete') { ready(); } else { window.addEventListener('load', ready, { once: true }); }
             setTimeout(gone, 4000);
         })();
     </script>

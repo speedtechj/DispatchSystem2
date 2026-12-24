@@ -29,3 +29,8 @@ it('links an iPhone opening picture only when its file is there', function () {
         unlink($f);
     }
 });
+
+it('Part 135: the splash shows first, once per opening (not again after Login)', function () {
+    $scan = view('pwa.splash', ['panel' => 'scan', 'name' => 'Scan', 'version' => '1'])->render();
+    expect($scan)->toContain("sessionStorage.getItem(key)")->toContain("'ds-splash-scan'")->not->toContain('.3s forwards');
+});
