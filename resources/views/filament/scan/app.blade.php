@@ -251,7 +251,7 @@
                     <button type="button" class="is-plain" wire:click="aiFlagAnswer({{ $aiFlag->id }}, false)">It's fine</button>
                 </div>
             @elseif ($aiPending)
-                <span wire:poll.8s class="hidden"></span>
+                {{-- Part 141: refresh, but never while a scan is on its way --}}<span class="hidden" x-data="{ t: null, init() { this.t = setInterval(() => { if (! window.__dsBusy && document.visibilityState === 'visible') this.$wire.$refresh() }, 8000) }, destroy() { clearInterval(this.t) } }"></span>
             @endif
             <div class="ds-sa__cam" wire:ignore
                  x-data="barcodeScanner(@js(\App\Support\ScanModes::scanner()))">
@@ -396,7 +396,8 @@
                         @endif
                     </div>
                 @endif
-                <div class="ds-pk__sheet2" x-data="{ open: false }" x-bind:class="{ 'is-open': open }" wire:key="pk-sheet" wire:poll.6s.visible>
+                <div class="ds-pk__sheet2" x-data="{ open: false }" x-bind:class="{ 'is-open': open }" wire:key="pk-sheet">
+                    <span class="hidden" x-data="{ t: null, init() { this.t = setInterval(() => { if (! window.__dsBusy && document.visibilityState === 'visible') this.$wire.$refresh() }, 6000) }, destroy() { clearInterval(this.t) } }"></span> {{-- Part 141 --}}
                     <button type="button" class="ds-pk__peek" x-on:click="open = ! open">
                         <span class="ds-sa__grab"></span>
                         <span class="ds-pk__peekrow">

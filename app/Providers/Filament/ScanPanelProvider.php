@@ -27,6 +27,7 @@ class ScanPanelProvider extends PanelProvider
             ->topbar(false)
             ->navigation(false)
             ->pages([ScanApp::class, \App\Filament\Scan\Pages\Chat::class, \App\Filament\Scan\Pages\SortTrips::class, \App\Filament\Scan\Pages\CustomerPickup::class, \App\Filament\Scan\Pages\BoxCheck::class]) // Part 121: Customer pickup
+            ->databaseNotificationsPolling('120s') // Part 141: the bell checks every 2 minutes (slow mobile data); statuses still update on every scan
             ->renderHook(PanelsRenderHook::BODY_START, fn (): string => view('pwa.splash', $this->appData())->render()) // Part 133
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => view('pwa.head', $this->appData())->render())
             ->renderHook(PanelsRenderHook::BODY_END, fn (): string => view('pwa.body', $this->appData())->render());

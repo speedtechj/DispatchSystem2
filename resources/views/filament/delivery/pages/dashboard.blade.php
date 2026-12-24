@@ -1,6 +1,8 @@
 <x-filament-panels::page>
     {{-- Refresh every minute so new boxes and deliveries show without reloading. --}}
-    <div wire:poll.60s class="ds-driver">
+    <div class="ds-driver">
+        {{-- Part 141: same refresh, but never while a tap is on its way (slow mobile data) --}}
+        <span class="hidden" x-data="{ t: null, init() { this.t = setInterval(() => { if (! window.__dsBusy && document.visibilityState === 'visible') this.$wire.$refresh() }, 60000) }, destroy() { clearInterval(this.t) } }"></span>
 
         @if (! $trip)
             {{-- Not on a trip --}}

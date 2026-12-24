@@ -36,6 +36,21 @@
 </div>
 
 <script data-navigate-once>
+// Part 141: count Livewire requests on their way, so the app's refresh waits and a scan or tap always goes first.
+(() => {
+    if (window.__dsBusyHooked) return;
+    window.__dsBusyHooked = true;
+    window.__dsBusy = 0;
+    const hook = () => window.Livewire.hook('commit', ({ succeed, fail }) => {
+        window.__dsBusy++;
+        const done = () => { window.__dsBusy = Math.max(0, window.__dsBusy - 1); };
+        succeed(done);
+        fail(done);
+    });
+    window.Livewire ? hook() : document.addEventListener('livewire:init', hook, { once: true });
+})();
+</script>
+<script data-navigate-once>
 (() => {
     if (window.dsInstallApp) return;
 
