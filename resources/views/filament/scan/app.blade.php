@@ -66,36 +66,32 @@
                     $groups = $groups->sortBy(fn ($g, $name) => array_search($name, $groupOrder, true));
                 @endphp
                 @include('filament.scan.home-tiles-3d') {{-- Part 146 (boards 168, 168c): 3D tiles, Light = soft clay, Dark = glass --}}
-                @foreach ($groups as $name => $group)
-                    <p class="ds-sa__label">{{ $name }}</p>
-                    <div class="ds-sh__grid">
-                        @php
-                            // Part 58b: cards always pair up in 2 columns. Sort to trips is a wide card on top,
-                            // and if a group still has an odd count its last card spans the full row.
-                            $list = $group->sortBy(fn ($t) => $t['key'] === 'sort' ? -1 : ($homeReady && $t['n'] > 0 ? 0 : 1))->values();
-                            $paired = $list->reject(fn ($t) => $t['key'] === 'sort')->count();
-                            $lastKey = $paired % 2 === 1 ? $list->last()['key'] : null;
-                        @endphp
-                        @foreach ($list as $t)
-                            @php $wide = false; // Part 146 (board 168): every tile the same size; Sort to trips first, new tiles at the end, same size @endphp
-                            @if (! empty($t['url']))
-                            <a href="{{ $t['url'] }}" @class(['ds-sh__tile', 'is-wide' => $wide, 'is-done' => ! $t['n']]) style="--c: {{ $t['color'] }}" wire:key="tile-{{ $t['key'] }}">
-                                <span class="ds-sh__chip">@include('filament.scan.icon', ['name' => $t['icon']])</span>
-                                <strong>{{ $t['label'] }}</strong>
-                                <small>{{ $t['sub'] }}</small>
-                                <span @class(['ds-sh__badge', 'is-on' => $t['n']])>{{ $t['n'] ? $t['n'].' to do' : '✓' }}</span>
-                            </a>
-                            @else
-                            <button type="button" @class(['ds-sh__tile', 'is-wide' => $wide, 'is-done' => $homeReady && ! $t['n']]) style="--c: {{ $t['color'] }}" wire:click="open('{{ $t['key'] }}')" wire:key="tile-{{ $t['key'] }}">
-                                <span class="ds-sh__chip">@include('filament.scan.icon', ['name' => $t['icon']])</span>
-                                <strong>{{ $t['label'] }}</strong>
-                                <small>{{ $t['sub'] }}</small>
-                                <span @class(['ds-sh__badge', 'is-wait' => ! $homeReady, 'is-on' => $homeReady && $t['n']])>{{ ! $homeReady ? '···' : ($t['n'] ? $t['n'].' to do' : '✓') }}</span>
-                            </button>
-                            @endif
-                        @endforeach
-                    </div>
-                @endforeach
+                @php
+                    // Part 147 (board 168d): one 2-column grid, no gaps: the groups follow each other (Daily work first),
+                    // each tile names its group; a new tile goes at the end, same size.
+                    $list = $groups->flatMap(fn ($g) => $g->sortBy(fn ($t) => $t['key'] === 'sort' ? -1 : ($homeReady && $t['n'] > 0 ? 0 : 1))->values())->values();
+                @endphp
+                <div class="ds-sh__grid">
+                    @foreach ($list as $t)
+                        @if (! empty($t['url']))
+                        <a href="{{ $t['url'] }}" @class(['ds-sh__tile', 'is-done' => ! $t['n']]) style="--c: {{ $t['color'] }}" wire:key="tile-{{ $t['key'] }}">
+                            <span class="ds-sh__chip">@include('filament.scan.icon', ['name' => $t['icon']])</span>
+                            <em class="ds-sh__group">{{ $t['group'] }}</em>
+                            <strong>{{ $t['label'] }}</strong>
+                            <small>{{ $t['sub'] }}</small>
+                            <span @class(['ds-sh__badge', 'is-on' => $t['n']])>{{ $t['n'] ? $t['n'].' to do' : '✓' }}</span>
+                        </a>
+                        @else
+                        <button type="button" @class(['ds-sh__tile', 'is-done' => $homeReady && ! $t['n']]) style="--c: {{ $t['color'] }}" wire:click="open('{{ $t['key'] }}')" wire:key="tile-{{ $t['key'] }}">
+                            <span class="ds-sh__chip">@include('filament.scan.icon', ['name' => $t['icon']])</span>
+                            <em class="ds-sh__group">{{ $t['group'] }}</em>
+                            <strong>{{ $t['label'] }}</strong>
+                            <small>{{ $t['sub'] }}</small>
+                            <span @class(['ds-sh__badge', 'is-wait' => ! $homeReady, 'is-on' => $homeReady && $t['n']])>{{ ! $homeReady ? '···' : ($t['n'] ? $t['n'].' to do' : '✓') }}</span>
+                        </button>
+                        @endif
+                    @endforeach
+                </div>
             @else
                 <div class="ds-sa__note">Your account can't scan here. Ask the office to set your account to Warehouse or Company.</div>
             @endif

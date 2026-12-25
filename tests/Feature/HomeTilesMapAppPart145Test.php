@@ -12,5 +12,5 @@ it('styles the Scan app Home tiles in 3D for Light and Dark, with no wide tile',
     $css = file_get_contents(resource_path('views/filament/scan/home-tiles-3d.blade.php'));
     $home = file_get_contents(resource_path('views/filament/scan/app.blade.php'));
     expect($css)->toContain('html[data-app-theme="light"] .ds-sh__grid .ds-sh__tile')->toContain('@media (hover: hover)')->toContain('prefers-reduced-motion')
-        ->and($home)->toContain("@include('filament.scan.home-tiles-3d')")->toContain('$wide = false;');
+        ->and($home)->toContain("@include('filament.scan.home-tiles-3d')")->not->toContain('is-wide'); // Part 147: no wide tile
 });
