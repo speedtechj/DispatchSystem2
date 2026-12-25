@@ -259,6 +259,7 @@ class DeliverylogsTable
                         }),
                     TripActions::release(),
                     TripActions::reopen(), // Part 139
+                    TripActions::putBack(), // Part 148
                     TripActions::crew(),
                     TripActions::deleteEmpty(), // Part 114
                     EditAction::make()

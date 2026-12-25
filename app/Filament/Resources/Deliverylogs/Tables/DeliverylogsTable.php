@@ -249,6 +249,7 @@ class DeliverylogsTable
                         }),
                     \App\Filament\Shared\Trips\TripActions::release(),
                     \App\Filament\Shared\Trips\TripActions::reopen(), // Part 139
+                    \App\Filament\Shared\Trips\TripActions::putBack(), // Part 148
                     \App\Filament\Shared\Trips\TripActions::crew(),
                     \App\Filament\Shared\Trips\TripActions::deleteEmpty(), // Part 114
                     EditAction::make()

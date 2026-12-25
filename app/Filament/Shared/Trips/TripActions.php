@@ -131,14 +131,15 @@ class TripActions
                 ($left = TripFlow::ready() ? TripFlow::left($record) : 0) ? Text::make($left.' '.str('box')->plural($left).' still on the trip (not delivered or returned). Normally the truck releases itself when they are done.') : null,
                 // Part 66: boxes never scanned at Load
                 ($nl = TripFlow::notLoaded($record)->count()) ? Text::make('⚠ '.$nl.' '.str('box')->plural($nl).' never scanned at Load: '.TripFlow::notLoaded($record)->limit(6)->pluck('invoice')->join(', ').($nl > 6 ? ' …' : '').'. Were they on the truck?') : null,
-                $nl ? \Filament\Forms\Components\Toggle::make('unload_unscanned')->label('They are still in the warehouse: take them off this trip (back on the floor)')->default(true)
+                $nl ? \Filament\Forms\Components\Toggle::make('unload_unscanned')->label('They are still in the warehouse: take them off this trip (back on the floor)')->default(false) // Part 148b: Release takes nothing off unless picked
                     ->helperText('Off: they stay on this closed trip and show as “Trip over, not loaded” in Inventory › Why on floor.') : null,
                 // Part 132 (board 161): the boxes with no result
                 ($nr = \App\Support\Trips\CloseCheck::noResult($record)->count()) ? \Filament\Forms\Components\Radio::make('leftover')
                     ->label('⚠ '.$nr.' '.str('box')->plural($nr).' loaded with no result (not delivered, not tried). What happened to them?')
-                    ->options(['return' => '↩ Return them all to the warehouse (back to their sections; scan them at Return boxes when they arrive)',
+                    // Part 148: Release never takes loaded boxes off the trip (was: Return them all, the default)
+                    ->options(['stay' => '📦 Leave them on this trip (it closes; they stay loaded, with no result)',
                         'move' => '➜ Move them to another trip (still loaded)', 'keep' => '✋ Keep the trip open (ask the driver first)'])
-                    ->default('return')->required()->live() : null,
+                    ->default('stay')->required()->live() : null,
                 $nr ? Select::make('move_to')->label('Move them to')->options(fn () => \App\Support\Trips\CloseCheck::moveTargets($record))
                     ->visible(fn ($get) => $get('leftover') === 'move')->required(fn ($get) => $get('leftover') === 'move') : null,
                 Select::make('reason')->label('Why now')->options(TripFlow::RELEASE_REASONS)->default('done')->required(),
@@ -152,7 +153,7 @@ class TripActions
                 }
                 $by = \Illuminate\Support\Facades\Auth::user();
                 $moved = $left === 'move' && ($to = Deliverylog::find($data['move_to'] ?? 0)) ? \App\Support\Trips\CloseCheck::moveAll($record, $to, $by) : 0;
-                $back = $left === 'return' ? \App\Support\Trips\CloseCheck::returnAll($record, $by) : 0;
+                $back = 0; // Part 148: loaded boxes are never returned by Release
                 $off = ($data['unload_unscanned'] ?? false) ? TripFlow::unloadUnscanned($record) : 0;
                 TripFlow::release($record, $data['reason'] ?? 'done');
                 Notification::make()->title('Truck released · trip '.$record->trip_number.' closed')
@@ -198,5 +199,25 @@ class TripActions
             ->formatStateUsing(fn ($state) => $state ? 'Open' : 'Closed')
             ->color(fn ($state) => $state ? 'success' : 'gray')
             ->toggleable(isToggledHiddenByDefault: true);
+    }
+
+    /** Part 148: boxes the old Release took off this trip go back on it, loaded (office). */
+    public static function putBack(): Action
+    {
+        return Action::make('putBackReturned')
+            ->label('Put boxes back on the trip')
+            ->icon(Heroicon::ArrowUturnLeft)
+            ->color('warning')
+            ->visible(fn (Deliverylog $record) => \App\Support\Transfers\MarkLoaded::isOffice(\Illuminate\Support\Facades\Auth::user())
+                && \App\Support\Trips\CloseCheck::returnedByRelease($record)->isNotEmpty())
+            ->modalHeading(fn (Deliverylog $record) => 'Put boxes back on trip '.$record->trip_number.'?')
+            ->modalDescription(fn (Deliverylog $record) => ($b = \App\Support\Trips\CloseCheck::returnedByRelease($record))->count().' loaded '.str('box')->plural($b->count())
+                .' were taken off this trip by Release: '.$b->take(8)->pluck('invoice')->join(', ').($b->count() > 8 ? ' …' : '')
+                .'. They go back on the trip as loaded, and leave Return boxes. Boxes delivered or on another open trip since are left as they are.')
+            ->modalSubmitActionLabel('Put them back')
+            ->action(function (Deliverylog $record): void {
+                $n = \App\Support\Trips\CloseCheck::putBack($record, \Illuminate\Support\Facades\Auth::user());
+                Notification::make()->title($n.' '.str('box')->plural($n).' back on trip '.$record->trip_number)->success()->send();
+            });
     }
 }

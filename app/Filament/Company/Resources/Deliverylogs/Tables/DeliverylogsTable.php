@@ -111,6 +111,7 @@ class DeliverylogsTable
                 ActionGroup::make([
                     TripActions::release(),
                     TripActions::reopen(), // Part 139
+                    TripActions::putBack(), // Part 148
                     TripActions::crew(),
                     EditAction::make()->label('Edit')->icon(Heroicon::PencilSquare)->hidden(fn ($record) => (bool) $record->is_lock),
                 ]),

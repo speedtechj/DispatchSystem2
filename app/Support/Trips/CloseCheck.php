@@ -2,6 +2,8 @@
 
 namespace App\Support\Trips;
 
+use Illuminate\Support\Facades\DB;
+
 use App\Models\Deliverylog;
 use App\Models\Tripinvoice;
 use App\Models\User;
@@ -111,6 +113,46 @@ class CloseCheck
         static::note($t, $by, $rows->count().' boxes reported missing');
 
         return $rows->count();
+    }
+
+    /**
+     * Part 148: boxes the old Release took off this trip ("Returned when the trip closed") that can go back on it:
+     * not delivered since, not on another open trip, not already on this trip.
+     * @return \Illuminate\Support\Collection<int, \App\Models\Invoice>
+     */
+    public static function returnedByRelease(Deliverylog $t): \Illuminate\Support\Collection
+    {
+        $ids = \App\Models\Boxes\BoxEvent::query()->where('ref_type', 'trip')->where('ref_id', $t->id)
+            ->where('title', 'Returned when the trip closed')->pluck('invoice_id')->unique()->all();
+        if (! $ids) {
+            return collect();
+        }
+
+        return \App\Models\Invoice::query()->whereIn('id', $ids)
+            ->where(fn ($q) => $q->where('is_delivered', false)->orWhereNull('is_delivered'))
+            ->whereDoesntHave('tripInvoices', fn ($r) => $r->where('deliverylog_id', $t->id)
+                ->orWhereHas('deliverylog', fn ($d) => $d->where('is_active', true)))
+            ->get(['id', 'invoice']);
+    }
+
+    /** Part 148: put them back on the trip, loaded, as they were before the Release. */
+    public static function putBack(Deliverylog $t, User $by): int
+    {
+        $n = 0;
+        foreach (static::returnedByRelease($t) as $inv) {
+            DB::transaction(function () use ($t, $inv, $by, &$n) {
+                Tripinvoice::create(['deliverylog_id' => $t->id, 'logistichub_id' => $t->assigned_to, 'invoice' => $inv->invoice, 'invoice_id' => $inv->id, 'is_loaded' => true]);
+                \App\Models\Invoice::whereKey($inv->id)->update(['is_assigned' => true, 'is_returned' => false]);
+                BoxEvents::log($inv->id, 'office', 'Put back on the trip', ['user' => $by, 'result' => 'ok',
+                    'detail' => 'Trip '.$t->trip_number.': taken off by Release by mistake, back on the trip (loaded)', 'ref_type' => 'trip', 'ref_id' => $t->id]);
+                $n++;
+            });
+        }
+        if ($n) {
+            static::note($t, $by, $n.' boxes put back on the trip (taken off by Release)');
+        }
+
+        return $n;
     }
 
     protected static function note(Deliverylog|Whdeliverylog $t, User $by, string $what): void

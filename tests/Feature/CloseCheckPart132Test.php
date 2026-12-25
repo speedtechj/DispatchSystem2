@@ -61,3 +61,29 @@ it('transfer: back to the sending warehouse, or missing, when it is closed', fun
         ->and((bool) $wt->fresh()->is_active)->toBeFalse()
         ->and($n)->toBeGreaterThan(0);
 });
+
+it('Part 148: Release never offers to take loaded boxes off, and Put back returns the ones taken off before', function () {
+    $src = file_get_contents(app_path('Filament/Shared/Trips/TripActions.php'));
+    expect($src)->toContain("->default('stay')")->not->toContain("'return' => '↩ Return them all")
+        ->and($src)->toContain("take them off this trip (back on the floor)')->default(false)");
+
+    $first = $this->rows->first();
+    $n = CloseCheck::returnAll($this->trip, $this->admin); // what the old Release did
+    expect($n)->toBeGreaterThan(0)->and(Tripinvoice::find($first->id))->toBeNull()
+        ->and(CloseCheck::returnedByRelease($this->trip)->count())->toBe($n);
+
+    expect(CloseCheck::putBack($this->trip, $this->admin))->toBe($n)
+        ->and(Tripinvoice::where('deliverylog_id', $this->trip->id)->where('invoice_id', $first->invoice_id)->value('is_loaded'))->toBeTruthy()
+        ->and((bool) Invoice::find($first->invoice_id)->is_returned)->toBeFalse()
+        ->and(CloseCheck::returnedByRelease($this->trip)->count())->toBe(0);
+});
+
+it('Part 148c: the one-time command puts back every box the old Release took off', function () {
+    $first = $this->rows->first();
+    $n = CloseCheck::returnAll($this->trip, $this->admin);
+    $this->artisan('trips:put-back-released', ['--dry' => true])->assertSuccessful();
+    expect(Tripinvoice::where('deliverylog_id', $this->trip->id)->where('invoice_id', $first->invoice_id)->exists())->toBeFalse();
+    $this->artisan('trips:put-back-released')->assertSuccessful();
+    expect(Tripinvoice::where('deliverylog_id', $this->trip->id)->count())->toBeGreaterThanOrEqual($n)
+        ->and(CloseCheck::returnedByRelease($this->trip)->count())->toBe(0);
+});
