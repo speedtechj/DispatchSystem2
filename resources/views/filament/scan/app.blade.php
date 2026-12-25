@@ -65,6 +65,7 @@
                     $groupOrder = ['Daily work', 'Between warehouses', 'Port and hubs', 'In the warehouse'];
                     $groups = $groups->sortBy(fn ($g, $name) => array_search($name, $groupOrder, true));
                 @endphp
+                @include('filament.scan.home-tiles-3d') {{-- Part 146 (boards 168, 168c): 3D tiles, Light = soft clay, Dark = glass --}}
                 @foreach ($groups as $name => $group)
                     <p class="ds-sa__label">{{ $name }}</p>
                     <div class="ds-sh__grid">
@@ -76,7 +77,7 @@
                             $lastKey = $paired % 2 === 1 ? $list->last()['key'] : null;
                         @endphp
                         @foreach ($list as $t)
-                            @php $wide = $t['key'] === 'sort' || $t['key'] === $lastKey; @endphp
+                            @php $wide = false; // Part 146 (board 168): every tile the same size; Sort to trips first, new tiles at the end, same size @endphp
                             @if (! empty($t['url']))
                             <a href="{{ $t['url'] }}" @class(['ds-sh__tile', 'is-wide' => $wide, 'is-done' => ! $t['n']]) style="--c: {{ $t['color'] }}" wire:key="tile-{{ $t['key'] }}">
                                 <span class="ds-sh__chip">@include('filament.scan.icon', ['name' => $t['icon']])</span>

@@ -3,7 +3,7 @@
     or Apple Maps with the route from where you are to the receiver's pin.
 --}}
 @php($next = $stops->first())
-<div class="ds-nav" wire:key="stops-{{ $stops->pluck('id')->join('-') }}" x-data="{
+<div class="ds-nav" wire:key="stops-{{ $stops->pluck('id')->join('-') }}" x-on:ds-nav-forget.window="app = null" x-data="{
         open: null, back: null, remember: true, far: null, pinning: false,
         app: (() => { try { return localStorage.getItem('ds.navApp') } catch (e) { return null } })(),
         ios: /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
@@ -16,7 +16,7 @@
         },
         tap(id) { const s = this.stops[id]; if (this.app && (this.app !== 'apple' || this.ios)) { this.go(this.app, s) } else { this.open = s } },
         go(app, s) {
-            if (this.remember) { try { localStorage.setItem('ds.navApp', app) } catch (e) {} this.app = app }
+            if (this.remember) { try { localStorage.setItem('ds.navApp', app) } catch (e) {} this.app = app; window.dispatchEvent(new CustomEvent('ds-nav-saved', { detail: app })) }
             this.open = null; this.back = s; this.far = null;
             window.open(this.url(app, s), '_blank') || (window.location.href = this.url(app, s));
         },

@@ -258,6 +258,12 @@
                 <span class="ds-sa__online"><i></i>Online · every delivery is saved</span>
                 <span class="ds-sa__footlinks">
                     <button type="button" class="ds-pwa-install" onclick="window.dsInstallApp && window.dsInstallApp()">Install app</button>
+                    {{-- Part 145: the map app saved on this phone, and Change (Navigate asks again: Waze, Google Maps, Apple Maps) --}}
+                    <button type="button" x-data="{ app: (() => { try { return localStorage.getItem('ds.navApp') } catch (e) { return null } })(), names: { waze: 'Waze', google: 'Google Maps', apple: 'Apple Maps' } }"
+                        x-on:ds-nav-saved.window="app = $event.detail"
+                        x-on:click="if (app) { try { localStorage.removeItem('ds.navApp') } catch (e) {} app = null; window.dispatchEvent(new CustomEvent('ds-nav-forget')) }"
+                        x-text="app ? 'Map app: ' + (names[app] || app) + ' · Change' : 'Map app: ask each time'"
+                        x-bind:style="app ? '' : 'opacity: .6; cursor: default'">Map app</button>
                     <form method="POST" action="{{ filament()->getLogoutUrl() }}">@csrf<button type="submit">Sign out</button></form>
                 </span>
             </footer>

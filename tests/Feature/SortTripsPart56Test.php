@@ -215,15 +215,15 @@ it('keeps Sort to trips and By route out of other panels and warehouses without 
     Livewire::test(PlanTrips::class)->assertDontSee('By route');
 });
 
-it('puts Sort to trips as a wide card on top of Daily work so the rest pair up in 2 columns', function () {
+it('puts Sort to trips first in Daily work, every tile the same size (Part 146, was a wide card)', function () {
     Filament::setCurrentPanel(Filament::getPanel('scan'));
     routeTrip($this, $this->south->id, $this->t1->id);
 
     $html = Livewire::test(ScanApp::class)->call('loadHome')->html();
     $daily = \Illuminate\Support\Str::between($html, 'Daily work', 'ds-sa__label');
-    expect(substr_count($daily, 'is-wide'))->toBeGreaterThanOrEqual(1)
+    expect(substr_count($daily, 'is-wide'))->toBe(0)
         ->and(strpos($daily, 'Sort to trips'))->toBeLessThan(strpos($daily, 'Unload container') ?: PHP_INT_MAX)
-        ->and(preg_match('/ds-sh__tile is-wide[^>]*>\s*<span class="ds-sh__chip">.*?<strong>Sort to trips/s', $daily))->toBe(1);
+        ->and($html)->toContain('ds-tile-in');
 });
 
 it('shows only trips of the user own warehouse routes when two warehouses share one hub (Part 58d)', function () {
