@@ -172,3 +172,16 @@ it('Part 124 (board 153): a box sorted onto the transfer trip is loaded too (who
     expect(Sorter::undo($this->user))->toBe($tar->invoice)
         ->and(Whtripinvoice::where('invoice_id', $tar->id)->exists())->toBeFalse();
 });
+
+it('Part 144: a transfer that left, or that the other warehouse receives, is no longer in Sort to trips', function () {
+    expect(Sorter::openTrips($this->user, 'wh')->pluck('id'))->toContain($this->toTarlac->id);
+
+    $this->toTarlac->forceFill(['left_at' => now()])->saveQuietly();
+    expect(Sorter::openTrips($this->user, 'wh')->pluck('id'))->not->toContain($this->toTarlac->id);
+
+    $this->toTarlac->forceFill(['left_at' => null])->saveQuietly();
+    $box = ($this->box)('Tarlac', 'Tarlac City', ['wh_section_id' => $this->secT->id]);
+    Whtripinvoice::create(['whdeliverylog_id' => $this->toTarlac->id, 'invoice_id' => $box->id, 'user_id' => $this->user->id,
+        'truck_id' => $this->toTarlac->truck_id, 'warehouse_id' => $this->toTarlac->warehouse_id, 'is_loaded' => true, 'is_unloaded' => true]);
+    expect(Sorter::openTrips($this->user, 'wh')->pluck('id'))->not->toContain($this->toTarlac->id);
+});

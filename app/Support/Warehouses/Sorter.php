@@ -69,8 +69,12 @@ class Sorter
                 ->orderBy('departure_date')->orderBy('id')->get();
         }
         if ($kind === 'wh') {
+            // Part 144: only transfers still being loaded here: not after Truck left, not once the other warehouse receives
             return Whdeliverylog::with('truck', 'warehouse:id,name')->where('user_whid', $u->warehouse_id)->where('is_active', true)
-                ->where(fn ($q) => $q->where('is_lock', false)->orWhereNull('is_lock'))->orderBy('departure_date')->orderBy('id')->get();
+                ->where(fn ($q) => $q->where('is_lock', false)->orWhereNull('is_lock'))
+                ->when(Schema::hasColumn('whdeliverylogs', 'left_at'), fn ($q) => $q->whereNull('left_at'))
+                ->whereDoesntHave('whtripinvoices', fn ($q) => $q->where('is_unloaded', true))
+                ->orderBy('departure_date')->orderBy('id')->get();
         }
         // Part 58d: only trips whose route belongs to the user's own warehouse, so two warehouses on one hub never mix
         $routeIds = \App\Models\Warehouses\WarehouseRoute::where('warehouse_id', (int) $u->warehouse_id)->pluck('id');
