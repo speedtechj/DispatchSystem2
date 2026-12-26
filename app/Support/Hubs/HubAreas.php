@@ -59,7 +59,7 @@ class HubAreas
     /** Partner hubs that can own places (active, not the main hub). */
     public static function hubs(bool $activeOnly = true): Collection
     {
-        return Logistichub::query()->where('is_company', true)->when($activeOnly, fn ($q) => $q->where('is_active', true))->orderBy('hub_name')->get();
+        return \App\Support\Speed\Memo::get('logistichubs:partners', (int) $activeOnly, fn () => Logistichub::query()->where('is_company', true)->when($activeOnly, fn ($q) => $q->where('is_active', true))->orderBy('hub_name')->get()); // Part 153
     }
 
     public static function pKey(?string $province): string

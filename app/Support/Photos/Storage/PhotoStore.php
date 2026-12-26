@@ -34,12 +34,12 @@ class PhotoStore
 
     protected static array $memo = [];
 
-    protected static ?int $memoApp = null;
+    protected static ?\WeakReference $memoApp = null; // Part 153: an object id can be reused by the next request
 
     protected static function memo(): array
     {
-        if (static::$memoApp !== spl_object_id(app())) {
-            static::$memoApp = spl_object_id(app());
+        if (static::$memoApp?->get() !== app()) {
+            static::$memoApp = \WeakReference::create(app());
             static::$memo = [];
         }
 
@@ -174,15 +174,72 @@ class PhotoStore
         }
         static::memo();
         $k = $disk.'|'.$path;
-        if (! array_key_exists($k, static::$memo['place'] ?? [])) {
-            if (count(static::$memo['place'] ?? []) > 5000) {
-                static::$memo['place'] = [];
+        if (! array_key_exists($k, static::$memo['place'] ?? []) && ! array_key_exists($k, static::$memo['dirPlace'] ?? [])) {
+            if (static::folderLoaded($disk, $path)) {
+                // Part 153: the whole folder is known, so a photo not in it is on the server
+                static::$memo['dirPlace'][$k] ??= 'server';
+            } else {
+                if (count(static::$memo['place'] ?? []) > 5000) {
+                    static::$memo['place'] = [];
+                }
+                static::$memo['place'][$k] = PhotoFile::where('disk', $disk)->where('path', $path)->value('place') ?? 'server';
             }
-            static::$memo['place'][$k] = PhotoFile::where('disk', $disk)->where('path', $path)->value('place') ?? 'server';
         }
-        $place = static::$memo['place'][$k];
+        $place = static::$memo['place'][$k] ?? static::$memo['dirPlace'][$k];
 
         return $place === 'server' || ! static::readable($place) ? 'server' : $place;
+    }
+
+    /**
+     * Part 153: is the photo there, without asking the bucket over the internet? A photo in a bucket was recorded
+     * there when it moved, so it counts as there; a photo on the server is checked on the disk (fast).
+     */
+    public static function quickExists(string $disk, ?string $path): bool
+    {
+        if (! $path) {
+            return false;
+        }
+
+        if (! static::any()) {
+            return Storage::disk($disk)->exists($path); // nothing moved yet: as before
+        }
+
+        return static::placeOf($disk, $path) !== 'server' || static::server($disk)->exists($path);
+    }
+
+    /**
+     * Part 153: a page that asks for many photos of one folder one by one (Invoice issues asked 852 times)
+     * loads the whole folder with one query after 20 questions. A folder with too many photos stays one by one.
+     */
+    protected static function folderLoaded(string $disk, string $path): bool
+    {
+        $dir = trim(str_replace('\\', '/', dirname($path)), './');
+        $d = $disk.'|'.$dir;
+        $state = static::$memo['dirs'][$d] ?? 0;
+        if ($state === 'all') {
+            return true;
+        }
+        if ($state === 'big' || $dir === '') {
+            return false;
+        }
+        static::$memo['dirs'][$d] = ++$state;
+        if ($state < 20) {
+            return false;
+        }
+        $max = 20000;
+        $rows = PhotoFile::where('disk', $disk)->where('path', 'like', addcslashes($dir, '%_\\').'/%')->limit($max + 1)->get(['path', 'place', 'size']);
+        if ($rows->count() > $max) {
+            static::$memo['dirs'][$d] = 'big';
+
+            return false;
+        }
+        foreach ($rows as $r) {
+            static::$memo['dirPlace'][$disk.'|'.$r->path] = $r->place ?? 'server';
+            static::$memo['size'][$disk.'|'.$r->path] ??= $r->size;
+        }
+        static::$memo['dirs'][$d] = 'all';
+
+        return true;
     }
 
     /**
@@ -244,6 +301,7 @@ class PhotoStore
             }
         }
         static::$memo['place'][$disk.'|'.$path] = $place;
+        unset(static::$memo['dirPlace'][$disk.'|'.$path]);
     }
 
     public static function forget(string $disk, string $path): void
@@ -251,6 +309,7 @@ class PhotoStore
         if (static::any()) {
             PhotoFile::where('disk', $disk)->where('path', $path)->delete();
             static::$memo['place'][$disk.'|'.$path] = 'server';
+            unset(static::$memo['dirPlace'][$disk.'|'.$path]);
         }
     }
 

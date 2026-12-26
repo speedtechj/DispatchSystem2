@@ -31,10 +31,32 @@ class SectionCount
     /** Boxes the system says are in this section now (not on a loaded truck, not delivered). */
     public static function expected(WhSection $s): Builder
     {
-        return Invoice::query()->where('wh_section_id', $s->id)->where('is_verified', true)
-            ->where(fn ($q) => $q->where('is_delivered', false)->orWhereNull('is_delivered'))
-            ->whereNotIn('id', Tripinvoice::where('is_loaded', true)->select('invoice_id'))
-            ->whereNotIn('id', Whtripinvoice::where('is_loaded', true)->where('is_unloaded', false)->select('invoice_id'));
+        return static::onShelf(Invoice::query()->where('wh_section_id', $s->id));
+    }
+
+    /**
+     * Part 130 (speed): the boxes on the shelf — verified, not delivered, not loaded on a trip or a moving transfer.
+     * NOT EXISTS per box (uses the invoice_id index) in place of NOT IN over every loaded row (2 s for the count list).
+     */
+    public static function onShelf(Builder $q): Builder
+    {
+        return $q->where('invoices.is_verified', true)
+            ->where(fn ($w) => $w->where('invoices.is_delivered', false)->orWhereNull('invoices.is_delivered'))
+            ->whereNotExists(fn ($x) => $x->selectRaw('1')->from('tripinvoices')->whereColumn('tripinvoices.invoice_id', 'invoices.id')->where('tripinvoices.is_loaded', true))
+            ->whereNotExists(fn ($x) => $x->selectRaw('1')->from('whtripinvoices')->whereColumn('whtripinvoices.invoice_id', 'invoices.id')
+                ->where('whtripinvoices.is_loaded', true)->where('whtripinvoices.is_unloaded', false));
+    }
+
+    /** Part 130: boxes on the shelf of many sections, in one question. @return array<int, int> section id => boxes */
+    public static function expectedCounts(array $sectionIds): array
+    {
+        if (! $sectionIds) {
+            return [];
+        }
+
+        return static::onShelf(Invoice::query()->whereIn('invoices.wh_section_id', $sectionIds))->toBase()
+            ->selectRaw('invoices.wh_section_id as s, count(*) as n')->groupBy('invoices.wh_section_id')
+            ->pluck('n', 's')->map(fn ($n) => (int) $n)->all();
     }
 
     /** The open count, if one was started. */

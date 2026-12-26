@@ -68,9 +68,10 @@ class TripFlow
     /** The trip that still runs on this truck (another one than $except). */
     public static function runningOn(?int $truckId, ?int $except = null): ?Deliverylog
     {
-        return $truckId ? Deliverylog::where('truck_id', $truckId)->where('is_active', true)
+        // Part 153: one look per truck per page (asked 1,152 times on New trip); forgotten when a trip changes
+        return $truckId ? \App\Support\Speed\Memo::get('deliverylogs:running', $truckId.'|'.(int) $except, fn () => Deliverylog::where('truck_id', $truckId)->where('is_active', true)
             ->when($except, fn ($q) => $q->whereKeyNot($except))
-            ->when(static::queueReady(), fn ($q) => static::notWaiting($q))->oldest('id')->first() : null;
+            ->when(static::queueReady(), fn ($q) => static::notWaiting($q))->oldest('id')->first()) : null;
     }
 
     /** Trips loaded once for a whole list (speed): [app id, id => trip]. Set by known(). */
@@ -101,7 +102,7 @@ class TripFlow
     /** The next trip planned for the same truck, waiting for this one. */
     public static function nextAfter(Deliverylog $trip): ?Deliverylog
     {
-        return static::queueReady() ? Deliverylog::where('waits_for', $trip->id)->where('is_active', true)->oldest('id')->first() : null;
+        return static::queueReady() ? \App\Support\Speed\Memo::get('deliverylogs:next', $trip->id, fn () => Deliverylog::where('waits_for', $trip->id)->where('is_active', true)->oldest('id')->first()) : null;
     }
 
     /** Truck list for a trip: free trucks, and trucks still out (the trip then waits for them). */

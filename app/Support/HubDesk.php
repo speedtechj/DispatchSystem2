@@ -364,7 +364,7 @@ class HubDesk
 
         /** @var Invoice|null $box */
         $box = $row->box;
-        $url = fn (?string $path) => $path && Storage::disk('public')->exists($path) ? Storage::disk('public')->url($path) : null;
+        $url = fn (?string $path) => \App\Support\Photos\Storage\PhotoStore::quickExists('public', $path) ? Storage::disk('public')->url($path) : null; // Part 153
         $events = collect();
 
         if ($box?->verified_at || $box?->is_verified) {

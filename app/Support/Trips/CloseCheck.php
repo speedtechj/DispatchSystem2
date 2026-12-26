@@ -122,8 +122,9 @@ class CloseCheck
      */
     public static function returnedByRelease(Deliverylog $t): \Illuminate\Support\Collection
     {
-        $ids = \App\Models\Boxes\BoxEvent::query()->where('ref_type', 'trip')->where('ref_id', $t->id)
-            ->where('title', 'Returned when the trip closed')->pluck('invoice_id')->unique()->all();
+        // Part 153: the table asks this for every trip, twice: one look per trip per page (index on ref_type + ref_id)
+        $ids = \App\Support\Speed\Memo::get('box_events:returned', $t->id, fn () => \App\Models\Boxes\BoxEvent::query()->where('ref_type', 'trip')->where('ref_id', $t->id)
+            ->where('title', 'Returned when the trip closed')->pluck('invoice_id')->unique()->values()->all());
         if (! $ids) {
             return collect();
         }

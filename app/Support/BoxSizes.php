@@ -168,7 +168,7 @@ class BoxSizes
 
     public static function base(): ?BoxSize
     {
-        return static::ready() ? BoxSize::where('is_base', true)->first() : null;
+        return static::ready() ? \App\Support\Speed\Memo::get('box_sizes:base', 1, fn () => BoxSize::where('is_base', true)->first()) : null; // Part 153: asked 2,352 times on New trip
     }
 
     /** 1.5 → "1½", 0.5 → "½", 2 → "2". */

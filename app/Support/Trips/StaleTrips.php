@@ -263,7 +263,7 @@ class StaleTrips
             ->map(fn (Tripinvoice $r) => ['id' => (int) $r->invoice_id, 'row' => $r->id, 'code' => $r->invoice,
                 'trip' => (string) $r->deliverylog?->trip_number,
                 'closed' => ($c = $r->deliverylog?->closed_at ?? $r->deliverylog?->updated_at) ? \Illuminate\Support\Carbon::parse($c)->format('M j') : null,
-                'loaded' => trim(($r->loaded_at ? \Illuminate\Support\Carbon::parse($r->loaded_at)->format('g:i A') : '').($r->loaded_by ? ' · by '.User::whereKey($r->loaded_by)->value('first_name') : '')) ?: 'Loaded',
+                'loaded' => trim(($r->loaded_at ? \Illuminate\Support\Carbon::parse($r->loaded_at)->format('g:i A') : '').($r->loaded_by ? ' · by '.\App\Support\Speed\Memo::get('users:first', (int) $r->loaded_by, fn () => User::whereKey($r->loaded_by)->value('first_name')) : '')) ?: 'Loaded',
                 'city' => Str::title((string) $r->invdata?->receiver_city)]);
     }
 

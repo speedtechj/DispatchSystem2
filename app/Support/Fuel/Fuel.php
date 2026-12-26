@@ -160,8 +160,10 @@ class Fuel
     /** The truck's usual km per liter (last 5 fills with an odometer), or null. */
     public static function kml(int $truckId, int $last = 5, int $skip = 0): ?float
     {
-        $fills = FuelFill::where('truck_id', $truckId)->whereNotNull('km_since')->where('km_since', '>', 0)
-            ->orderByDesc('filled_at')->skip($skip)->take($last)->get(['km_since', 'liters']);
+        // Part 153: the truck's fills read once per page (the Fuel page asked 4,116 times)
+        $all = \App\Support\Speed\Memo::get('fuel_fills:kml', $truckId, fn () => FuelFill::where('truck_id', $truckId)->whereNotNull('km_since')->where('km_since', '>', 0)
+            ->orderByDesc('filled_at')->orderByDesc('id')->get(['km_since', 'liters']));
+        $fills = $all->slice($skip, $last)->values();
         $l = $fills->sum('liters');
 
         return $fills->isNotEmpty() && $l > 0 ? round($fills->sum('km_since') / $l, 1) : null;

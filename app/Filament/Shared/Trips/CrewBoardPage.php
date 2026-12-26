@@ -137,13 +137,18 @@ class CrewBoardPage extends Page
             'rows' => $trucks->map(function (Truck $t) use ($teams, $people) {
                 $trip = TripFlow::runningOn($t->id);
                 $team = ($teams[$t->id] ?? collect())->filter(fn ($c) => $c->member)->values();
-                $last = $team->isEmpty() ? Deliverylog::where('truck_id', $t->id)->whereIn('id', TripCrew::select('deliverylog_id'))->latest('id')->first() : null;
+                // Part 153: one look per truck per page
+                $lastCrew = $team->isEmpty() ? \App\Support\Speed\Memo::get('deliverylogs+trip_crews+users:lastcrew', $t->id, function () use ($t) {
+                    $last = Deliverylog::where('truck_id', $t->id)->whereIn('id', TripCrew::select('deliverylog_id'))->latest('id')->first();
+
+                    return $last ? TripCrew::with('user')->where('deliverylog_id', $last->id)->get()->map(fn ($c) => $c->user?->first_name)->filter()->join(', ') : null;
+                }) : null;
 
                 return [
                     'truck' => $t, 'team' => $team, 'trip' => $trip, 'stage' => $trip ? TripFlow::stage($trip) : null,
                     'next' => $trip ? TripFlow::nextAfter($trip) : null,
                     'tripCrew' => $trip ? TripFlow::crew($trip) : collect(),
-                    'last' => $last ? TripCrew::with('user')->where('deliverylog_id', $last->id)->get()->map(fn ($c) => $c->user?->first_name)->filter()->join(', ') : null,
+                    'last' => $lastCrew,
                     'addable' => $people->reject(fn ($u) => $team->contains('crew', $u->id))->mapWithKeys(fn ($u) => [$u->id => $u->full_name])->all(),
                 ];
             }),

@@ -39,6 +39,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        \App\Support\Speed\Memo::watch(); // Part 153: page-load memo forgets a table's lookups when it changes
         // Part 54a: a developer may open every page the Setup guide points to (like the super admin), without a role
         \Illuminate\Support\Facades\Gate::before(fn ($user) => \App\Support\Dev\Dev::is($user) ? true : null);
 

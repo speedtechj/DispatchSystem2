@@ -39,10 +39,19 @@ class Sections extends Page
     protected function getViewData(): array
     {
         $wh = Auth::user()?->warehouse_id;
-        $sections = SectionList::of($wh)->map(fn ($s) => [
+        // Part 153: every section counted with two queries (one per section was 3.9 s)
+        $list = SectionList::of($wh);
+        $ids = $list->pluck('id')->all();
+        $ready = SectionCount::ready();
+        $boxes = $ready ? SectionCount::expectedCounts($ids)
+            : Invoice::query()->whereIn('wh_section_id', $ids)->toBase()->selectRaw('wh_section_id as s, count(*) as n')->groupBy('wh_section_id')->pluck('n', 's')->all();
+        $last = $ready && $ids ? WhCount::query()->whereIn('wh_section_id', $ids)->whereNotNull('finished_at')
+            ->whereIn('id', WhCount::query()->toBase()->selectRaw('max(id)')->whereIn('wh_section_id', $ids)->whereNotNull('finished_at')->groupBy('wh_section_id'))
+            ->get()->keyBy('wh_section_id') : collect();
+        $sections = $list->map(fn ($s) => [
             's' => $s,
-            'boxes' => SectionCount::ready() ? SectionCount::expected($s)->count() : $s->invoices()->count(),
-            'counted' => SectionCount::ready() ? WhCount::where('wh_section_id', $s->id)->whereNotNull('finished_at')->latest('finished_at')->first() : null,
+            'boxes' => (int) ($boxes[$s->id] ?? 0),
+            'counted' => $last[$s->id] ?? null,
         ]);
         $hits = [];
         $code = mb_strtoupper(trim($this->find));

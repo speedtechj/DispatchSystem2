@@ -68,7 +68,7 @@ class Barangays
         if (! static::ready()) {
             return null;
         }
-        $fill = $i->relationLoaded('barangayFill') ? $i->barangayFill : $i->barangayFill()->first();
+        $fill = $i->relationLoaded('barangayFill') ? $i->barangayFill : \App\Support\Speed\Memo::get('barangay_fills:of', (int) $i->id, fn () => $i->barangayFill()->first()); // Part 153
 
         return $fill?->isUsed() ? $fill->barangay : null;
     }

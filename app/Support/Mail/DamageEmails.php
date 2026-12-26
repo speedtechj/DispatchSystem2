@@ -451,9 +451,11 @@ class DamageEmails
 
     // ---------------------------------------------------------------- shown in the office and the Scan app
 
+    /** Part 153: one look per issue per page (the Email column asked 165 times); forgotten when damage_emails change. */
     public static function latestFor(int $issueId): ?DamageEmail
     {
-        return static::ready() ? DamageEmail::where('invoiceissue_id', $issueId)->latest('id')->first() : null;
+        return static::ready() ? \App\Support\Speed\Memo::get('damage_emails:latest', $issueId,
+            fn () => DamageEmail::where('invoiceissue_id', $issueId)->latest('id')->first()) : null;
     }
 
     /** [text, color] for the Invoice issues "Email" column. */
@@ -462,7 +464,7 @@ class DamageEmails
         if (! $e) {
             return null;
         }
-        $who = $e->consolidator_id ? (string) Consolidator::whereKey($e->consolidator_id)->value('company_name') : '';
+        $who = $e->consolidator_id ? (string) \App\Support\Speed\Memo::get('consolidators:name', $e->consolidator_id, fn () => Consolidator::whereKey($e->consolidator_id)->value('company_name')) : '';
 
         return match ($e->state) {
             'hold' => ['✉️ Sends '.$e->send_after?->format('g:i A'), 'info'],

@@ -316,11 +316,16 @@ class CityTrips
     {
         $keys = array_flip($cityKeys);
         $units = $this->planner()->units()->filter(fn ($u) => isset($keys[Str::lower($u['province']).'|'.Barangays::cityKey($u['city'])]) && $u['n'] >= 2);
+        // Part 153: every customer's set looked up with three queries in all (was two per customer)
         $out = [];
+        $rowIds = $units->flatMap(fn ($u) => $u['ids'])->unique()->values();
+        $invOf = $this->atHub ? Tripinvoice::whereIn('id', $rowIds)->pluck('invoice_id', 'id') : $rowIds->mapWithKeys(fn ($i) => [$i => $i]);
+        $setOf = $invOf->isEmpty() ? collect() : Invoice::whereIn('id', $invOf->values()->unique())->whereNotNull('set_key')->pluck('set_key', 'id')->filter();
+        $missingBySet = $setOf->isEmpty() ? collect() : Invoice::whereIn('set_key', $setOf->unique()->values())->where('is_verified', false)->where('is_delivered', false)
+            ->toBase()->selectRaw('set_key, count(*) as n')->groupBy('set_key')->pluck('n', 'set_key');
         foreach ($units as $u) {
-            $invIds = $this->atHub ? Tripinvoice::whereIn('id', $u['ids'])->pluck('invoice_id') : $u['ids'];
-            $setKeys = Invoice::whereIn('id', $invIds)->pluck('set_key')->filter()->unique();
-            $missing = $setKeys->isEmpty() ? 0 : Invoice::whereIn('set_key', $setKeys)->where('is_verified', false)->where('is_delivered', false)->count();
+            $setKeys = collect($u['ids'])->map(fn ($id) => $setOf[$invOf[$id] ?? 0] ?? null)->filter()->unique();
+            $missing = (int) $setKeys->sum(fn ($k) => (int) ($missingBySet[$k] ?? 0));
             $out[] = ['name' => $u['name'], 'city' => $u['city'], 'n' => $u['n'], 'missing' => $missing];
         }
 

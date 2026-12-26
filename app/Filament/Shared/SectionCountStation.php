@@ -135,9 +135,34 @@ class SectionCountStation extends Page
 
     public function appChoices(): Collection
     {
-        return Sections::of(Auth::user()?->warehouse_id)->map(fn (WhSection $s) => [
+        $secs = Sections::of(Auth::user()?->warehouse_id);
+        $n = SectionCount::expectedCounts($secs->pluck('id')->all()); // Part 130: one question for all
+
+        return $secs->map(fn (WhSection $s) => [
             'id' => $s->id, 'name' => 'Section '.$s->code.' · '.$s->name, 'active' => true,
-            'sub' => SectionCount::expected($s)->count().' boxes here',
+            'sub' => ($n[$s->id] ?? 0).' boxes here',
         ])->values();
+    }
+
+    /** Part 130 (speed): progress of every section of the list together; only an open count asks more. */
+    public function progressMany(array $ids): array
+    {
+        if (! $ids) {
+            return [];
+        }
+        $n = SectionCount::expectedCounts($ids);
+        $open = \App\Models\Boxes\WhCount::query()->whereIn('wh_section_id', $ids)->whereNull('finished_at')->pluck('wh_section_id')->unique()->all();
+        $out = [];
+        foreach ($ids as $id) {
+            $out[(int) $id] = ['loaded' => 0, 'total' => $n[$id] ?? 0];
+        }
+        foreach ($open as $sid) {
+            if (($s = WhSection::find($sid)) && ($c = SectionCount::current($s))) {
+                $r = SectionCount::result($c);
+                $out[(int) $sid] = ['loaded' => $r['found'], 'total' => max($r['expected'], $r['found'])];
+            }
+        }
+
+        return $out;
     }
 }

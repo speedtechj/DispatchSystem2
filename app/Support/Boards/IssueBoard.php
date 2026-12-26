@@ -131,7 +131,7 @@ class IssueBoard extends Board
 
                 return [
                     'id' => $issue->id,
-                    'url' => $path && Storage::disk('public')->exists($path) ? Storage::disk('public')->url($path) : null,
+                    'url' => \App\Support\Photos\Storage\PhotoStore::quickExists('public', $path) ? Storage::disk('public')->url($path) : null, // Part 153: no bucket call per photo
                     'title' => $issue->invoice,
                     'label' => $issue->boxissue?->issue_type ?? 'Problem',
                     'meta' => trim(($issue->container?->container_no ?? '').' · '.$issue->created_at?->diffForHumans(['parts' => 1]), ' ·'),
