@@ -60,4 +60,5 @@ Schedule::call(fn () => \Illuminate\Support\Facades\Cache::put('schedule.seen', 
 // Part 51: keep Reverb running when Live is set up (does nothing otherwise), and keep chats for the days set
 Schedule::command('reverb:keep')->everyMinute()->withoutOverlapping(5)->runInBackground();
 Schedule::command('chat:prune')->dailyAt('03:10')->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
-Schedule::command('speed:keep-cached')->everyTenMinutes()->withoutOverlapping(10); // Part 152: Laravel cache back on when an update left it off
+Schedule::command('speed:keep-cached')->everyFiveMinutes()->withoutOverlapping(10); // Part 152/156: Laravel cache back on when an update left it off
+Schedule::command('server:watch-notify')->everyFiveMinutes()->withoutOverlapping(5); // Part 155: server watch acted → bell for admins

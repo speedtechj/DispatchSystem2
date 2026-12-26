@@ -53,44 +53,63 @@ class KeepCached
         return false;
     }
 
-    /** Why it would not run now, or null when it may. */
-    public static function skipReason(): ?string
+    /** Why it would not run now, or null when it may. By hand (the Health button) an update does not hold it back. */
+    public static function skipReason(bool $byHand = false): ?string
     {
         return match (true) {
             static::devMachine() => 'dev computer',
             function_exists('posix_geteuid') && posix_geteuid() === 0 => 'root user (files would belong to root)',
             SystemSwitch::isOff() => 'system is off',
             static::isOn() => 'already on',
-            static::updating() => 'update running',
+            ! $byHand && static::updating() => 'update running',
             default => null,
         };
     }
 
     /** @return string what happened: on | skipped: … | failed */
-    public static function run(): string
+    public static function run(bool $byHand = false): string
     {
-        if ($why = static::skipReason()) {
+        if ($why = static::skipReason($byHand)) {
             return 'skipped: '.$why;
         }
-        $art = fn (string $cmd) => Process::path(base_path())->timeout(120)->run([PHP_BINARY, 'artisan', $cmd]);
-        $ok = $art('optimize')->successful();
-        if ($ok) {
-            $art('filament:optimize');
-            // a fresh run reads the cached files: if the routes open, the cache is good
-            $ok = $art('route:list')->successful();
+        // Part 156: 512 MB (the command line has 128 MB) and the error kept, so a failure says why
+        $art = fn (string $cmd) => Process::path(base_path())->timeout(180)->run([PHP_BINARY, '-d', 'memory_limit=512M', 'artisan', $cmd]);
+        $error = null;
+        foreach (['optimize', 'filament:optimize', 'route:list'] as $cmd) { // a fresh route:list reads the cached files
+            $r = $art($cmd);
+            if (! $r->successful()) {
+                $error = $cmd.': '.static::firstError($r->errorOutput()."\n".$r->output());
+                break;
+            }
         }
-        if (! $ok) {
+        if ($error) {
             $art('optimize:clear');
             $art('filament:optimize-clear');
-            Log::warning('Laravel cache could not be turned on: left off as before.');
+            Log::warning('Laravel cache could not be turned on: '.$error);
             AppSetting::put('speed.cache_failed_at', now()->toDateTimeString());
+            AppSetting::put('speed.cache_error', $error);
 
             return 'failed';
         }
+        AppSetting::put('speed.cache_error', null);
         AppSetting::put('speed.cache_on_at', now()->toDateTimeString());
         Log::info('Laravel cache was off: turned on again.');
 
         return 'on';
+    }
+
+    /** The line that says what went wrong (no stack trace). */
+    public static function firstError(string $out): string
+    {
+        $lines = collect(preg_split('/\R/', $out))->map(fn ($l) => trim($l))->filter();
+        $line = $lines->first(fn ($l) => preg_match('/error|exception|exhausted|failed|not found|undefined/i', $l)) ?? $lines->last() ?? 'no message';
+
+        return \Illuminate\Support\Str::limit($line, 240);
+    }
+
+    public static function lastError(): ?string
+    {
+        return AppSetting::get('speed.cache_error') ?: null;
     }
 
     /** For Dev › Health. @return array{k: string, ok: bool, note: string} */
@@ -99,12 +118,12 @@ class KeepCached
         $on = static::isOn();
         $at = AppSetting::get('speed.cache_on_at');
         $failed = AppSetting::get('speed.cache_failed_at');
-        $note = $on ? 'naka-on' : (static::devMachine() ? 'naka-off (dev computer: ok)' : 'naka-off: kusang i-o-on sa loob ng 10 min');
+        $note = $on ? 'naka-on' : (static::devMachine() ? 'naka-off (dev computer: ok)' : 'naka-off: kusang i-o-on sa loob ng 5 min');
         if ($at) {
             $note .= ' · huling kusang in-on '.\Illuminate\Support\Carbon::parse($at)->format('M j, g:i A');
         }
         if ($failed && (! $at || $failed > $at)) {
-            $note .= ' · pumalya '.\Illuminate\Support\Carbon::parse($failed)->format('M j, g:i A');
+            $note .= ' · pumalya '.\Illuminate\Support\Carbon::parse($failed)->format('M j, g:i A').(static::lastError() ? ': '.static::lastError() : '');
         }
 
         return ['k' => 'Laravel cache', 'ok' => $on || static::devMachine(), 'note' => $note];

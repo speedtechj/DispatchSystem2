@@ -21,7 +21,7 @@ it('shows the cache in Dev Health', function () {
     expect($row)->not->toBeNull()->and($row['ok'])->toBeTrue()->and($row['note'])->toContain('naka-');
 });
 
-it('is scheduled every 10 minutes', function () {
+it('is scheduled every 5 minutes', function () {
     $this->artisan('speed:keep-cached')->expectsOutputToContain('Laravel cache: skipped')->assertSuccessful();
-    expect(file_get_contents(base_path('routes/console.php')))->toContain("command('speed:keep-cached')->everyTenMinutes()");
+    expect(file_get_contents(base_path('routes/console.php')))->toContain("command('speed:keep-cached')->everyFiveMinutes()");
 });

@@ -25,6 +25,19 @@ class Health extends Page
 
     protected static ?int $navigationSort = 3;
 
+    /** Part 156: the ⚡ Turn on cache button on the Laravel cache row. */
+    public function turnOnCache(): void
+    {
+        $r = \App\Support\Dev\KeepCached::run(true);
+        $n = \Filament\Notifications\Notification::make();
+        match (true) {
+            $r === 'on' => $n->title('Laravel cache is on')->success(),
+            $r === 'failed' => $n->title('Cache could not be turned on')->body(\App\Support\Dev\KeepCached::lastError())->danger()->persistent(),
+            default => $n->title(ucfirst($r))->info(),
+        };
+        $n->send();
+    }
+
     protected function getViewData(): array
     {
         return ['tiles' => H::tiles(), 'settings' => H::settings(), 'errors' => H::errors()];
