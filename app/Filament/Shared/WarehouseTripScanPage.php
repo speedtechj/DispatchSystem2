@@ -138,6 +138,15 @@ abstract class WarehouseTripScanPage extends Page
         }
         $this->forceLoad = false;
 
+        // Part 149: a box of a truck that has not left (no Truck left, not locked, leaves on a later day) is not received
+        if (static::$unloading && \App\Support\Transfers\TruckLeft::ready() && ! $trip->left_at && ! $trip->is_lock
+            && $trip->departure_date && \Illuminate\Support\Carbon::parse($trip->departure_date)->startOfDay()->gt(today())) {
+            $from = \App\Models\Warehouse::whereKey($trip->user_whid)->value('name') ?? 'the other warehouse';
+            $this->scanResult('danger', "Trip {$trip->trip_number} has not left {$from} yet (no Truck left). Not received: ask {$from} to tap Truck left when the truck goes.", $invoice);
+
+            return;
+        }
+
         if (static::$unloading && ! $row->is_loaded) {
             $this->scanResult('warning', "{$code} was never scanned onto the truck. Check with the loading warehouse.", $invoice);
 
@@ -226,6 +235,20 @@ abstract class WarehouseTripScanPage extends Page
             'loaded' => (clone $query)->where($this->doneColumn(), true)->count(),
             'total' => $query->count(),
         ];
+    }
+
+    /** Part 130 (speed): the progress of every trip of the list in one database question (was 2 per trip). */
+    public function progressMany(array $ids): array
+    {
+        if (! $ids) {
+            return [];
+        }
+        $col = $this->doneColumn();
+
+        return Whtripinvoice::query()->whereIn('whdeliverylog_id', $ids)
+            ->selectRaw("whdeliverylog_id, count(*) as total, sum(case when {$col} = 1 then 1 else 0 end) as done")
+            ->groupBy('whdeliverylog_id')->get()
+            ->mapWithKeys(fn ($r) => [(int) $r->whdeliverylog_id => ['loaded' => (int) $r->done, 'total' => (int) $r->total]])->all();
     }
 
     public function progressLabel(): string

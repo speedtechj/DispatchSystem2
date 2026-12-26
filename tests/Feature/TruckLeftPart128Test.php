@@ -75,3 +75,22 @@ it('Part 128c: a truck that left after its due date is On the way (not late, not
     $this->trip->forceFill(['left_at' => now()->subDays(3)])->saveQuietly();
     expect(Transfers::isLate(Transfers::find($this->trip->id)))->toBeTrue();
 });
+
+it('Part 149: a transfer that leaves on a later day is not listed or received at the other warehouse before Truck left', function () {
+    $this->trip->forceFill(['departure_date' => now()->addDay()->toDateString()])->saveQuietly();
+    $ids = fn () => \App\Models\Whdeliverylog::query()->whereKey($this->trip->id)
+        ->where(fn ($l) => $l->whereNotNull('left_at')->orWhere('is_lock', true)->orWhereNull('departure_date')->orWhereDate('departure_date', '<=', today()))->exists();
+    expect($ids())->toBeFalse();
+    TruckLeft::mark($this->trip, $this->user);
+    expect($ids())->toBeTrue();
+});
+
+it('Part 149: transfers:fix-early-receive puts a trip received while still loading back to Loading', function () {
+    $this->trip->forceFill(['left_at' => now()->subDays(4), 'left_by' => null])->saveQuietly();
+    $first = Whtripinvoice::where('whdeliverylog_id', $this->trip->id)->orderBy('id')->firstOrFail();
+    $first->forceFill(['is_unloaded' => true])->saveQuietly();
+    Whtripinvoice::where('whdeliverylog_id', $this->trip->id)->update(['loaded_at' => now()]); // loaded after "left"
+    $this->artisan('transfers:fix-early-receive')->assertSuccessful();
+    expect($this->trip->fresh()->left_at)->toBeNull()->and((bool) $first->fresh()->is_unloaded)->toBeFalse()
+        ->and(($this->stage)())->toBe('loading');
+});
