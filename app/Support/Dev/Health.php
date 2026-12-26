@@ -60,6 +60,7 @@ class Health
             ['k' => 'APP_DEBUG', 'ok' => ! (config('app.debug') && app()->environment('production')), 'note' => config('app.debug') ? 'naka-on' : 'naka-off'],
             ['k' => 'Database', 'ok' => static::dbOk(), 'note' => config('database.connections.'.config('database.default').'.database')],
             ['k' => 'Mail', 'ok' => filled(config('mail.mailers.'.config('mail.default').'.host')) || config('mail.default') === 'log', 'note' => (string) config('mail.default')],
+            KeepCached::healthRow(), // Part 152
             ['k' => 'Photo storage (R2)', 'ok' => $bucket, 'note' => $bucket ? 'Settings › Photo storage' : 'wala pa: nasa server ang photos'],
         ];
     }
