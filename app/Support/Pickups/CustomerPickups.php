@@ -162,12 +162,29 @@ class CustomerPickups
         if ((int) $box->warehouse_id !== (int) $place['id']) {
             return 'coming';
         }
-        if ($box->is_assigned) {
+        // Part 150: "on a trip" only while the trip is open; a box left on a closed (released) trip is back here
+        if ($box->is_assigned && static::onOpenTrip($box)) {
+            return 'trip';
+        }
+        // Part 151: loaded on a transfer truck to another warehouse (not received there yet): not here any more
+        if (\App\Models\Whtripinvoice::where('invoice_id', $box->id)->where('is_loaded', true)
+            ->where(fn ($q) => $q->where('is_unloaded', false)->orWhereNull('is_unloaded'))
+            ->whereHas('whdeliverylog', fn ($d) => $d->where('is_active', true))->exists()) {
             return 'trip';
         }
 
         return $box->is_verified ? 'here' : 'coming';
     }
+
+    /** Part 151: the box is on an open delivery trip, not delivered (the truck may have it). */
+    public static function onOpenTrip(Invoice $box): ?\App\Models\Deliverylog
+    {
+        return Tripinvoice::with('deliverylog:id,trip_number')->where('invoice_id', $box->id)->where(fn ($q) => $q->where('is_delivered', false)->orWhereNull('is_delivered'))
+            ->whereHas('deliverylog', fn ($d) => $d->where('is_active', true))->latest('id')->first()?->deliverylog;
+    }
+
+    /** Part 151: boxes Mark for pickup refuses: on an open delivery trip. @var array<string, string> box => trip number */
+    public static array $refused = [];
 
     public const STATE_TEXT = ['here' => 'here', 'coming' => 'not here yet', 'trip' => 'on a trip', 'delivered' => 'delivered'];
 
@@ -236,8 +253,14 @@ class CustomerPickups
         }
         $name = static::placeName($place['type'], $place['id']);
         $n = 0;
+        static::$refused = [];
         foreach ($boxes as $b) {
             if ($b->is_delivered || static::waitingOf($b)) {
+                continue;
+            }
+            // Part 151: not while it is on an open delivery trip: take it off the trip first
+            if ($trip = static::onOpenTrip($b)) {
+                static::$refused[(string) $b->invoice] = (string) $trip->trip_number;
                 continue;
             }
             $p = CustomerPickup::create(['invoice_id' => $b->id, 'invoice' => Str::limit((string) $b->invoice, 40, ''), 'place_type' => $place['type'], 'place_id' => $place['id'],

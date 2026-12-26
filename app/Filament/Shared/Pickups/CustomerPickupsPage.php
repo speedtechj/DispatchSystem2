@@ -120,7 +120,14 @@ abstract class CustomerPickupsPage extends Page
                 }
                 $boxes = Invoice::whereIn('id', (array) ($data['boxes'] ?? []))->get();
                 $n = CustomerPickups::mark($boxes, $place, Auth::user(), $data['note'] ?? null);
-                Notification::make()->title($n.' '.Str::plural('box', $n).' marked for pickup at '.CustomerPickups::placeName($place['type'], $place['id']))->success()->send();
+                if (CustomerPickups::$refused) { // Part 151
+                    Notification::make()->title('Not marked: '.count(CustomerPickups::$refused).' '.Str::plural('box', count(CustomerPickups::$refused)).' on a trip')
+                        ->body(collect(CustomerPickups::$refused)->map(fn ($trip, $box) => $box.' is on trip '.$trip)->implode(' · ').'. Take it off the trip first (Delivery trips › the trip › Remove), then mark it.')
+                        ->danger()->persistent()->send();
+                }
+                if ($n) {
+                    Notification::make()->title($n.' '.Str::plural('box', $n).' marked for pickup at '.CustomerPickups::placeName($place['type'], $place['id']))->success()->send();
+                }
                 $this->tab = 'waiting';
             });
     }
