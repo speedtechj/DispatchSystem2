@@ -26,7 +26,31 @@ class StandardMap
         $v = AppSetting::get(static::KEY, []);
         $v = is_string($v) ? (json_decode($v, true) ?: []) : (array) $v;
 
-        return collect($v)->map(fn ($n) => trim((string) $n))->filter()->all();
+        // Part 159: nothing named "Per_Box"
+        return collect($v)->map(fn ($n) => trim((string) $n))->filter()->reject(fn ($n, $k) => str_ends_with((string) $k, '@per_box'))->all();
+    }
+
+    /**
+     * Part 159: the standard to apply. An island row you set (Visayas) brings the same row for islands added later
+     * (Mindanao of a per box hub), with our name. Only rows of a code you already set for an island.
+     *
+     * @return array<string, string>
+     */
+    public static function forUse(): array
+    {
+        $v = static::all();
+        $codes = collect(array_keys($v))->filter(fn ($k) => str_contains($k, '@'))->map(fn ($k) => explode('@', $k)[0])
+            ->filter(fn ($c) => (Codes::ALL[$c][2] ?? null) === 'island')->unique();
+        if ($codes->isEmpty()) {
+            return $v;
+        }
+        foreach (static::ourNames() as $key => $name) {
+            if (! isset($v[$key]) && str_contains($key, '@') && $codes->contains(explode('@', $key)[0])) {
+                $v[$key] = $name;
+            }
+        }
+
+        return $v;
     }
 
     /** Part 101b: rows never shown to consolidators ("Don't send" at every consolidator). @return list<string> */
@@ -35,7 +59,33 @@ class StandardMap
         $v = AppSetting::get(static::KEY.'.hidden', []);
         $v = is_string($v) ? (json_decode($v, true) ?: []) : (array) $v;
 
-        return array_values(array_unique(array_map('strval', $v)));
+        return static::withIslandSiblings(array_values(array_unique(array_map('strval', $v))));
+    }
+
+    /**
+     * Part 159: a sea status hidden for one island is hidden for every island (a new Mindanao row of a hidden
+     * "Handed to shipping line" is hidden too, and never added to their CMS).
+     *
+     * @param  list<string>  $keys
+     * @return list<string>
+     */
+    public static function withIslandSiblings(array $keys): array
+    {
+        $codes = collect($keys)->map(fn ($k) => explode('@', $k)[0])
+            ->filter(fn ($c) => (Codes::ALL[$c][2] ?? null) === 'island')->unique();
+        foreach ($codes as $code) {
+            foreach (Codes::places('island') as $place) {
+                $keys[] = Codes::key($code, $place);
+            }
+        }
+
+        return array_values(array_unique($keys));
+    }
+
+    /** Part 159: island rows of this consolidator set to "Don't send" make the other islands' rows "Don't send" too. @return list<string> */
+    public static function skippedFor(ConnectorLink $link): array
+    {
+        return static::withIslandSiblings($link->mappings()->where('skip', true)->pluck('key')->map(fn ($k) => (string) $k)->all());
     }
 
     /** @param array<string, string|null> $names  @param list<string>|null $hidden */
@@ -116,7 +166,7 @@ class StandardMap
     /** Is this row of a consolidator the standard one? */
     public static function follows(?string $theirName, string $key, ?array $std = null): bool
     {
-        $std ??= static::all();
+        $std ??= static::forUse(); // Part 159
 
         return isset($std[$key]) && $theirName !== null && static::norm($theirName) === static::norm($std[$key]);
     }
@@ -134,12 +184,12 @@ class StandardMap
      */
     public static function plan(ConnectorLink $link, ?array $std = null): array
     {
-        $std ??= static::all();
+        $std ??= static::forUse(); // Part 159
         $theirs = static::theirs($link);
         $now = $link->mappings()->get()->keyBy('key');
         $out = ['match' => [], 'set' => [], 'add' => [], 'different' => []];
-        // Part 101b: hidden rows become "Don't send"
-        $hidden = static::hidden();
+        // Part 101b: hidden rows become "Don't send" (Part 159: and the other islands of a row they do not send)
+        $hidden = array_values(array_unique(array_merge(static::hidden(), static::skippedFor($link))));
         foreach ($hidden as $key) {
             $m = $now->get($key);
             if ($m && $m->skip) {
@@ -187,14 +237,14 @@ class StandardMap
      */
     public static function apply(ConnectorLink $link, array $replace = [], bool $addMissing = false, ?User $by = null, ?array $std = null): array
     {
-        $std ??= static::all();
+        $std ??= static::forUse(); // Part 159
         $plan = static::plan($link, $std);
         $added = 0;
         $error = null;
         $got = []; // Part 101c: the ids from their answer (like "＋ Add our standard statuses"), by lower-case name
         // Part 101d: also the names of the ⚠ rows you chose "Use standard" for, when their CMS does not have them yet
         $theirsNow = static::theirs($link);
-        $hiddenNow = static::hidden();
+        $hiddenNow = array_values(array_unique(array_merge(static::hidden(), static::skippedFor($link)))); // Part 159
         $toAdd = collect($plan['add'])->merge(array_values(array_intersect($replace, array_column($plan['different'], 'key'))))
             ->reject(fn ($k) => in_array($k, $hiddenNow, true) || ! isset($std[$k]) || $theirsNow->has(static::norm($std[$k])))
             ->unique()->values()->all();
@@ -236,7 +286,7 @@ class StandardMap
         $keys = array_merge($plan['set'], $plan['add'], array_values(array_intersect($replace, array_column($plan['different'], 'key'))));
         $mapped = 0;
         $missing = 0;
-        $hidden = static::hidden();
+        $hidden = $hiddenNow; // Part 159: with the islands of rows this consolidator does not send
         DB::transaction(function () use ($link, $keys, $std, $theirs, $hidden, &$mapped, &$missing) {
             foreach ($keys as $key) {
                 if (in_array($key, $hidden, true)) { // Part 101b: never shown to this consolidator

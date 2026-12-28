@@ -105,6 +105,9 @@ class Codes
         if ($kind === null) {
             return [];
         }
+        if ($kind === 'island') { // Part 159: forgotten as soon as a hub changes (Memo watches the writes)
+            return \App\Support\Speed\Memo::get('logistichubs:islands', 1, fn () => static::islandPlaces());
+        }
         if ($app !== spl_object_id(app())) { // a new app (worker restart, test) reads them again
             [$memo, $app] = [[], spl_object_id(app())];
         }
@@ -116,11 +119,34 @@ class Codes
                 Logistichub::query()->where('is_company', false)->orderBy('hub_name')->pluck('hub_name')->filter()->all(),
             ))),
             'partner' => Logistichub::query()->where('is_company', true)->orderBy('hub_name')->pluck('hub_name')->filter()->values()->all(),
-            'island' => Schema::hasColumn('logistichubs', 'island')
-                ? Logistichub::query()->whereNotNull('island')->distinct()->orderBy('island')->pluck('island')->map(fn ($i) => Str::title((string) $i))->filter()->values()->all()
-                : [],
             default => [],
         };
+    }
+
+    /**
+     * Part 159: the islands boxes go to by sea. A "per box" hub sends boxes to Visayas and Mindanao (never "Per_Box");
+     * a sea or pickup hub with no island set uses its suggested island.
+     *
+     * @return list<string>
+     */
+    public static function islandPlaces(): array
+    {
+        if (! Schema::hasColumn('logistichubs', 'island')) {
+            return [];
+        }
+        $out = [];
+        foreach (Logistichub::query()->get() as $hub) {
+            $i = (string) $hub->island;
+            if ($i === \App\Support\Shipping\Islands::PER_BOX) {
+                array_push($out, 'visayas', 'mindanao');
+            } elseif ($i !== '') {
+                $out[] = $i;
+            } elseif (\App\Support\Shipping\Islands::ready() && (\App\Support\Shipping\Islands::bySea($hub) || \App\Support\Shipping\Islands::pickup($hub))) {
+                $out[] = \App\Support\Shipping\Islands::islandOf($hub);
+            }
+        }
+
+        return collect($out)->map(fn ($i) => Str::title(strtolower(trim($i))))->filter()->unique()->sort()->values()->all();
     }
 
     /**

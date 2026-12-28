@@ -285,6 +285,10 @@ class Hooks
         }
         // Part 108: each stop of the container with its own island (a Cebu box says Visayas, not the main hub's Mindanao)
         foreach (\App\Support\Shipping\Shipments::stops($s) as $stop) {
+            // Part 157: loaded before the trip became a sea shipment: its waiting "In transit" never goes
+            if ($stopTrip = Deliverylog::query()->find($stop->deliverylog_id)) {
+                Recorder::seaTripWaiting($stopTrip);
+            }
             $ids = Tripinvoice::query()->where('deliverylog_id', $stop->deliverylog_id)->pluck('invoice_id');
             foreach (Invoice::query()->whereKey($ids)->get() as $i) {
                 $place = static::seaIsland($stop->logistichub_id ?: $s->logistichub_id, $i);

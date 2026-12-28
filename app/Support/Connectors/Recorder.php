@@ -228,6 +228,35 @@ class Recorder
         return 'ds.correction';
     }
 
+    /**
+     * Part 158: "Returned to warehouse" went when Release took the box off a trip; the trip was opened again or the
+     * box put back (or it is on another trip now). Undo it when it is still their newest status: not sent yet = cancelled,
+     * sent = the box goes back to its status before (the connector removes its own row).
+     */
+    public static function wrongReturn(int $invoiceId): ?ConnectorEvent
+    {
+        if (! static::ready() || ! static::links()) {
+            return null;
+        }
+        $live = ['hold', 'trip', 'ready', 'busy', 'retry', 'sent', 'saved']; // going, or in their CMS
+        $wrong = ConnectorEvent::query()->where('invoice_id', $invoiceId)->where('code', 'ds.return_to_warehouse')
+            ->whereNull('corrects')->whereNull('undone_by')->whereIn('state', $live)->latest('id')->first();
+        if (! $wrong) {
+            return null;
+        }
+        $later = ConnectorEvent::query()->where('connector_link_id', $wrong->connector_link_id)->where('invoice_id', $invoiceId)
+            ->where('id', '>', $wrong->id)->whereNull('corrects')->whereIn('state', $live)->exists();
+
+        return $later ? null : $wrong; // a later status went (or goes): their newest is not the return
+    }
+
+    public static function undoWrongReturn(int $invoiceId, ?User $by, string $why): ?ConnectorEvent
+    {
+        $wrong = static::wrongReturn($invoiceId);
+
+        return $wrong ? static::undo($wrong, $by, Str::limit($why, 200, '')) : null;
+    }
+
     /** Undo the newest status of these codes for a box (Undo delivery, unscan). */
     public static function undoLatest(int $invoiceId, array $codes, ?User $by = null, ?string $reason = null): ?ConnectorEvent
     {
@@ -240,6 +269,27 @@ class Recorder
         return $wrong ? static::undo($wrong, $by, $reason) : null;
     }
 
+    /**
+     * Part 157: the trip became a sea shipment after its boxes were loaded. Nobody takes a sea trip, so its
+     * "In transit / Loaded for partner hub" would wait forever (and go late, after "Arrived at port").
+     * The sea statuses tell the trip: the ones still waiting are cancelled. Nothing is sent or removed in their CMS.
+     */
+    public static function seaTripWaiting(Deliverylog $trip): int
+    {
+        if (! static::ready()) {
+            return 0;
+        }
+        $ids = Tripinvoice::query()->where(fn ($q) => $q->where('deliverylog_id', $trip->id)->orWhere('deliveryloghub_id', $trip->id))->pluck('id');
+        $n = 0;
+        foreach ($ids->chunk(500) as $chunk) {
+            $n += ConnectorEvent::query()->whereIn('source', $chunk->map(fn ($id) => 'load:'.$id)->all())->where('state', 'trip')
+                ->whereIn('code', ['ds.partner_out', 'ds.transfer_out'])
+                ->update(['state' => 'cancelled', 'message' => 'Sea trip: the sea statuses tell the trip', 'updated_at' => now()]);
+        }
+
+        return $n;
+    }
+
     /** The trip left (driver took it): its "Load on truck" statuses go now, dated when it left. */
     public static function tripLeft(Deliverylog $trip): int
     {
@@ -248,9 +298,16 @@ class Recorder
         }
         $ids = Tripinvoice::query()->where(fn ($q) => $q->where('deliverylog_id', $trip->id)->orWhere('deliveryloghub_id', $trip->id))->pluck('id');
         $n = 0;
+        // Part 100b: a sea trip sends no "In transit": the ones waiting for the trip are cancelled
+        $sea = Hooks::isSeaTrip($trip);
         foreach ($ids->chunk(500) as $chunk) {
             $sources = $chunk->map(fn ($id) => 'load:'.$id)->all();
             foreach (ConnectorEvent::query()->whereIn('source', $sources)->where('state', 'trip')->get() as $ev) {
+                if ($sea && in_array($ev->code, ['ds.partner_out', 'ds.transfer_out'], true)) {
+                    $ev->update(['state' => 'cancelled', 'message' => 'Sea trip: the sea statuses tell the trip (Part 100b)']);
+
+                    continue;
+                }
                 $at = $trip->taken_at ?? now();
                 $ev->update(['state' => 'ready', 'send_after' => now(), 'happened_at' => $at,
                     'payload' => ['at' => $at->toIso8601String()] + $ev->payload]);

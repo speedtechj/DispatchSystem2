@@ -62,7 +62,7 @@
                         <div class="flex flex-col gap-0.5 rounded-xl bg-[#f6f8fa] px-4 py-2.5 ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10">
                             <span class="flex items-center justify-between gap-3"><b class="text-[14px]">{{ $o['t'] }}</b><small class="text-[12px] text-slate-500">{{ $o['at'] }}</small></span>
                             <small class="text-[12.5px] text-slate-600">{{ $o['who'] ?: '—' }}</small>
-                            <span class="flex flex-wrap items-center gap-2"><span class="{{ $pill }} {{ $stCls($o['state']) }}">{{ $stT($o['state']) }}</span><small class="text-[11.5px] text-slate-500">{{ $o['msg'] ?: ($o['row'] ? 'row '.$o['row'] : '') }}</small></span>
+                            <span class="flex flex-wrap items-center gap-2"><span class="{{ $pill }} {{ $stCls($o['state']) }}">{{ $o['state'] === 'cancelled' && str_starts_with((string) $o['msg'], 'Sea trip') ? 'Not sent · sea trip' : $stT($o['state']) }}</span><small class="text-[11.5px] text-slate-500">{{ $o['msg'] ?: ($o['row'] ? 'row '.$o['row'] : '') }}</small></span>
                             {{-- Part 109 (board 142): Change status… on a row we saved --}}
                             @if (! empty($o['fix']))
                                 @if ($fixing === $o['id'])

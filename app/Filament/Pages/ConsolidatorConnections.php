@@ -272,7 +272,7 @@ class ConsolidatorConnections extends Page
 
     public function previewStd(): void
     {
-        $std = StandardMap::all();
+        $std = StandardMap::forUse(); // Part 159: with Mindanao rows of the islands you set
         $this->stdPlan = StandardMap::links()->map(function ($l) use ($std) {
             $p = StandardMap::plan($l, $std);
 
@@ -285,7 +285,7 @@ class ConsolidatorConnections extends Page
 
     public function applyStd(): void
     {
-        $std = StandardMap::all();
+        $std = StandardMap::forUse(); // Part 159
         if (! $std && ! StandardMap::hidden()) {
             Notification::make()->title('The standard is empty')->warning()->send();
 

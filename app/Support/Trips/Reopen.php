@@ -66,6 +66,11 @@ class Reopen
             }
             $t->update($set);
         });
+        // Part 158: boxes still on the trip had "Returned to warehouse" sent when it closed: undo it in their CMS
+        foreach (\App\Models\Tripinvoice::query()->where(fn ($q) => $q->where('deliverylog_id', $t->id)->orWhere('deliveryloghub_id', $t->id))
+            ->where(fn ($q) => $q->where('is_delivered', false)->orWhereNull('is_delivered'))->pluck('invoice_id')->unique() as $invId) {
+            CloseCheck::undoReturn((int) $invId, $by, 'Trip '.$t->trip_number.' opened again: the box is on the trip');
+        }
         Activity::write(['kind' => 'trip', 'action' => 'reopened', 'subject_type' => 'deliverylog', 'subject_id' => $t->id,
             'hub_id' => $t->logistichub_id, 'trip_id' => $t->id, 'label' => 'Trip '.$t->trip_number.' opened again', 'note' => mb_substr($why, 0, 250)], $by?->id);
 

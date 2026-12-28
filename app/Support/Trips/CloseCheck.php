@@ -148,12 +148,23 @@ class CloseCheck
                     'detail' => 'Trip '.$t->trip_number.': taken off by Release by mistake, back on the trip (loaded)', 'ref_type' => 'trip', 'ref_id' => $t->id]);
                 $n++;
             });
+            static::undoReturn((int) $inv->id, $by, 'Trip '.$t->trip_number.': box put back on the trip (Release took it off by mistake)');
         }
         if ($n) {
             static::note($t, $by, $n.' boxes put back on the trip (taken off by Release)');
         }
 
         return $n;
+    }
+
+    /** Part 158: the "Returned to warehouse" sent when Release took the box off is undone in their CMS. */
+    public static function undoReturn(int $invoiceId, ?User $by, string $why): void
+    {
+        try {
+            \App\Support\Connectors\Recorder::undoWrongReturn($invoiceId, $by, $why);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     protected static function note(Deliverylog|Whdeliverylog $t, User $by, string $what): void
