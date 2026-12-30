@@ -37,6 +37,8 @@ class Sender
                 continue; // pull: their connector asks us
             }
             try {
+                // Part 161: an old box already Delivered in their CMS (same number as a new box): watch or stop
+                rescue(fn () => DeliveredGuard::check($link, 10), null, true);
                 if (static::due($link)) {
                     do {
                         $r = static::sendBatch($link);

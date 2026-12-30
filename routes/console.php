@@ -62,3 +62,4 @@ Schedule::command('reverb:keep')->everyMinute()->withoutOverlapping(5)->runInBac
 Schedule::command('chat:prune')->dailyAt('03:10')->skip(fn () => \App\Support\Dev\SystemSwitch::isOff());
 Schedule::command('speed:keep-cached')->everyFiveMinutes()->withoutOverlapping(10); // Part 152/156: Laravel cache back on when an update left it off
 Schedule::command('server:watch-notify')->everyFiveMinutes()->withoutOverlapping(5); // Part 155: server watch acted → bell for admins
+Schedule::call(fn () => \App\Support\Boxes\OldBoxes::weekly())->weeklyOn(1, '6:10')->name('boxes:old-weekly')->withoutOverlapping(); // Part 161: old open boxes, when switched on

@@ -119,6 +119,16 @@ class InvoiceImporter extends Importer
         if ($failedRowsCount = $import->getFailedRowsCount()) {
             $body .= ' ' . number_format($failedRowsCount) . ' ' . str('row')->plural($failedRowsCount) . ' failed to import.';
         }
+        // Part 161: a number already on another open box (an old one to close, or a new one: both kept)
+        try {
+            $same = \App\Support\Boxes\OldBoxes::sameNumberSince($import->created_at ?? now()->subHour());
+            if ($same['old']->isNotEmpty() || $same['new']->isNotEmpty()) {
+                $body .= ' Same number: ' . $same['old']->count() . ' old open ' . str('box')->plural($same['old']->count()) . ' to close, '
+                    . $same['new']->count() . ' also on a new box. Open Old open boxes: ' . \App\Filament\Pages\OldOpenBoxes::getUrl(['since' => ($import->created_at ?? now()->subHour())->toDateTimeString()], panel: 'admin');
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         return $body;
     }

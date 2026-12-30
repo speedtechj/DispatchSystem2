@@ -145,6 +145,13 @@ abstract class LoadTripPage extends Page
         $sameOnTrip = $sameRows->count();
 
         $this->bypass = null;
+        // Part 161: not on this trip and two open boxes carry the number: never guess which one goes on the truck
+        if (! $tripinvoice && (bool) \App\Models\AppSetting::get('scan.same_number_strict', true)
+            && \App\Support\Boxes\SameNumber::active($code)->count() > 1) {
+            $this->scanResult('danger', $code.': 2 boxes have this number and neither is on this trip. Put the right box on the trip first (Plan trips), then scan again.');
+
+            return;
+        }
         $box = $tripinvoice?->invdata ?? \App\Support\Boxes\SameNumber::best($code, Auth::user()?->warehouse_id);
         // Truck full: the box does not fit in the truck's space (only for trucks with a space set).
         if ($box && ! static::$atHub && ! $tripinvoice?->{$this->loadedColumn()} && ($full = \App\Support\Trips\TripSpace::overFull($trip, $box))
