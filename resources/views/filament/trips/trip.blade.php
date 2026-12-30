@@ -63,6 +63,54 @@
             </details>
         @endif
 
+        {{-- Part 162 (board 171): Boxes on this trip, read only --}}
+        @php($tb = $tripBoxes)
+        @php($c = $tb['counts'])
+        @php($pillSt = ['loaded' => ['Loaded', '#dcfce7', '#15803d'], 'not' => ['Not loaded', '#eef1f4', '#5b6b78'], 'delivered' => ['Delivered', '#dbeafe', '#1d4ed8'], 'returned' => ['Returned', '#fef3c7', '#b45309']])
+        <div style="display: flex; flex-direction: column; gap: .8rem; padding: 1rem 1.1rem; border-radius: 1rem; background: #fff; box-shadow: 0 0 0 1px #dde3e8; color: #0e2433">
+            <span style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap">
+                <span><b style="font-size: 1.1rem">Boxes on this trip</b><br><small style="color: #5b6b78">Read only{{ $tb['history'] ? ' · click a box for its history' : '' }}</small></span>
+                <span style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: baseline">
+                    <span><b style="font-size: 1.3rem">{{ $c['all'] }}</b> <small style="color: #5b6b78">boxes</small></span>
+                    <span><b style="font-size: 1.3rem; color: #15803d">{{ $c['loaded'] }}</b> <small style="color: #5b6b78">loaded</small></span>
+                    <span><b style="font-size: 1.3rem">{{ $c['not'] }}</b> <small style="color: #5b6b78">not loaded</small></span>
+                    <span><b style="font-size: 1.3rem; color: #1d4ed8">{{ $c['delivered'] }}</b> <small style="color: #5b6b78">delivered</small></span>
+                </span>
+            </span>
+            @php($done = $c['all'] ? round(($c['loaded'] + $c['delivered']) / $c['all'] * 100) : 0)
+            <span style="height: 8px; border-radius: 9px; background: #eef1f4; overflow: hidden"><span style="display: block; height: 100%; width: {{ $done }}%; background: #15803d; border-radius: 9px"></span></span>
+            <span style="display: flex; justify-content: space-between; gap: .8rem; flex-wrap: wrap; align-items: center">
+                <span style="display: flex; gap: .4rem; flex-wrap: wrap">
+                    @foreach (['all' => 'All', 'not' => 'Not loaded', 'loaded' => 'Loaded', 'delivered' => 'Delivered', 'returned' => 'Returned'] as $k => $label)
+                        <button type="button" wire:click="setBoxTab('{{ $k }}')" style="padding: .4rem .75rem; border-radius: .6rem; font-weight: 800; font-size: .82rem; {{ $boxTab === $k ? 'background: #0e2433; color: #fff' : 'background: #eef1f4; color: #0e2433' }}">{{ $label }} <span style="opacity: .7">{{ $c[$k] }}</span></button>
+                    @endforeach
+                </span>
+                <input type="search" wire:model.live.debounce.400ms="boxQ" placeholder="Find a box number" style="padding: .45rem .7rem; border-radius: .6rem; border: 1px solid #dde3e8; width: 15rem; background: #fff; color: #0e2433">
+            </span>
+            <div style="overflow-x: auto">
+                <table style="width: 100%; border-collapse: collapse; font-size: .88rem">
+                    <thead><tr style="text-align: left; color: #5b6b78; font-size: .75rem"><th style="padding: .3rem .4rem">Box</th><th style="padding: .3rem .4rem">Consolidator</th><th style="padding: .3rem .4rem">City</th><th style="padding: .3rem .4rem">Province</th><th style="padding: .3rem .4rem">Section</th><th style="padding: .3rem .4rem">On the truck</th></tr></thead>
+                    <tbody>
+                        @forelse ($tb['rows'] as $r)
+                            @php([$t, $bg, $fg] = $pillSt[$r['state']])
+                            <tr style="border-top: 1px solid #eef1f4">
+                                <td style="padding: .45rem .4rem; font-weight: 800">@if ($tb['history'])<a href="{{ $tb['history']::getUrl(['box' => $r['box']]) }}" style="color: #0e2433; text-decoration: underline">{{ $r['box'] }}</a>@else{{ $r['box'] }}@endif</td>
+                                <td style="padding: .45rem .4rem">{{ $r['who'] }}</td>
+                                <td style="padding: .45rem .4rem">{{ $r['city'] }}</td>
+                                <td style="padding: .45rem .4rem; color: #5b6b78">{{ $r['province'] }}</td>
+                                <td style="padding: .45rem .4rem">{{ $r['section'] ?? '—' }}</td>
+                                <td style="padding: .45rem .4rem"><span style="padding: .15rem .6rem; border-radius: 99px; font-weight: 800; font-size: .75rem; background: {{ $bg }}; color: {{ $fg }}">{{ $t }}</span></td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="6" style="padding: .8rem .4rem; color: #5b6b78">No boxes here.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            <span style="display: flex; justify-content: space-between; align-items: center"><small style="color: #5b6b78">Showing {{ $tb['shown'] }} of {{ $tb['matching'] }}</small>
+                @if ($tb['matching'] > $tb['shown'])<button type="button" wire:click="moreBoxes" style="padding: .4rem .8rem; border-radius: .6rem; background: #eef1f4; font-weight: 800; font-size: .82rem">Show 25 more</button>@endif</span>
+        </div>
+
         {{-- Part 112 (board 144): the partner's own truck takes the boxes here --}}
         @if ($pickupHub)
             @php($in = 'padding: .55rem .7rem; border-radius: .6rem; border: 1px solid #dde3e8; width: 100%; background: #fff; color: #0e2433')

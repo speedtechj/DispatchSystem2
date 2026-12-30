@@ -41,6 +41,71 @@ class TripPage extends Page
     #[Url(as: 'trip')]
     public ?int $tripId = null;
 
+    /** Part 162 (board 171): Boxes on this trip, read only. */
+    public string $boxTab = 'all';
+
+    public string $boxQ = '';
+
+    public int $boxLimit = 25;
+
+    public function setBoxTab(string $tab): void
+    {
+        $this->boxTab = in_array($tab, ['all', 'not', 'loaded', 'delivered', 'returned'], true) ? $tab : 'all';
+        $this->boxLimit = 25;
+    }
+
+    public function moreBoxes(): void
+    {
+        $this->boxLimit = min($this->boxLimit + 25, 2000);
+    }
+
+    /** @return array{counts: array<string, int>, rows: \Illuminate\Support\Collection, shown: int, matching: int} */
+    protected function tripBoxList(Deliverylog $trip): array
+    {
+        $id = (int) $trip->id;
+        $loadedCond = fn ($q) => $q->where(fn ($w) => $w->where('deliverylog_id', $id)->where('is_loaded', true))
+            ->orWhere(fn ($w) => $w->where('deliveryloghub_id', $id)->where('is_loaded_hub', true));
+        $notDelivered = fn ($q) => $q->where(fn ($w) => $w->where('is_delivered', false)->orWhereNull('is_delivered'));
+        $returned = fn ($q) => $q->whereHas('invdata', fn ($i) => $i->where('is_returned', true));
+        $base = fn () => TripFlow::boxes($trip);
+        $bucket = fn (string $tab) => match ($tab) {
+            'delivered' => $base()->where('is_delivered', true),
+            'returned' => $base()->tap($notDelivered)->tap($returned),
+            'loaded' => $base()->tap($notDelivered)->whereDoesntHave('invdata', fn ($i) => $i->where('is_returned', true))->where($loadedCond),
+            'not' => $base()->tap($notDelivered)->whereDoesntHave('invdata', fn ($i) => $i->where('is_returned', true))->whereNot($loadedCond),
+            default => $base(),
+        };
+        $counts = collect(['all', 'not', 'loaded', 'delivered', 'returned'])->mapWithKeys(fn ($t) => [$t => (clone $bucket($t))->count()])->all();
+        $q = $bucket($this->boxTab)->when(trim($this->boxQ) !== '', fn ($w) => $w->where('invoice', 'like', trim($this->boxQ).'%'));
+        $matching = (clone $q)->count();
+        $rows = $q->with(['invdata:id,invoice,location_code,receiver_city,receiver_province,wh_section_id,is_returned', 'invdata.whSection:id,code',
+            'invdata.consolidator:id,code,company_name'])->orderBy('invoice')->limit($this->boxLimit)
+            ->get(['id', 'invoice', 'invoice_id', 'deliverylog_id', 'deliveryloghub_id', 'is_loaded', 'is_loaded_hub', 'is_delivered'])
+            ->map(function (Tripinvoice $r) use ($id) {
+                $i = $r->invdata;
+                $loaded = (int) $r->deliveryloghub_id === $id ? (bool) $r->is_loaded_hub : (bool) $r->is_loaded;
+
+                return ['box' => $r->invoice, 'who' => $i?->consolidator?->company_name ?? $i?->location_code, 'city' => $i?->receiver_city,
+                    'province' => $i?->receiver_province, 'section' => $i?->whSection?->code,
+                    'state' => $r->is_delivered ? 'delivered' : ($i?->is_returned ? 'returned' : ($loaded ? 'loaded' : 'not'))];
+            });
+
+        return ['counts' => $counts, 'rows' => $rows, 'shown' => $rows->count(), 'matching' => $matching, 'history' => $this->boxHistoryClass()];
+    }
+
+    /** The Box history page of this panel, when this user may open it. */
+    protected function boxHistoryClass(): ?string
+    {
+        $c = match (Filament::getCurrentPanel()?->getId()) {
+            'admin' => \App\Filament\Pages\BoxHistory::class,
+            'warehouse' => \App\Filament\Warehouse\Pages\BoxHistory::class,
+            'company' => \App\Filament\Company\Pages\BoxHistory::class,
+            default => null,
+        };
+
+        return $c && class_exists($c) && rescue(fn () => $c::canAccess(), false, false) ? $c : null;
+    }
+
     public static function canAccess(): bool
     {
         return TripFlow::ready() && Tracker::hubFor(Auth::user(), Filament::getCurrentPanel()?->getId()) !== false;
@@ -209,6 +274,7 @@ class TripPage extends Page
         $at = array_search($stage === 'waiting' ? 'planned' : $stage, $flow, true);
 
         return [
+            'tripBoxes' => $this->tripBoxList($trip), // Part 162
             'trip' => $trip,
             'stage' => $stage,
             'steps' => collect($flow)->map(fn ($k, $i) => ['n' => $i + 1, 'label' => TripFlow::STAGES[$k][0], 'who' => TripFlow::STAGES[$k][1], 'state' => $stage === 'closed' || $i < $at ? 'done' : ($i === $at ? 'now' : 'todo')])->all(),
