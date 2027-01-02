@@ -98,7 +98,11 @@
                         @endif
                     </span>
                 @endif
-                <button type="button" class="ds-ws__del" wire:click="removeRow({{ $i }})" wire:confirm="Remove section {{ $r['code'] }}?" aria-label="Remove">✕</button>
+                {{-- Part 166: asks on the page itself (a browser that blocks pop-ups made ✕ do nothing) --}}
+                <span x-data="{ sure: false }" style="display: inline-flex; align-items: center; gap: .3rem">
+                    <button type="button" class="ds-ws__del" x-show="! sure" x-on:click="sure = true; setTimeout(() => sure = false, 5000)" aria-label="Remove">✕</button>
+                    <button type="button" x-show="sure" x-cloak wire:click="removeRow({{ $i }})" style="padding: .3rem .6rem; border-radius: .5rem; background: #d64236; color: #fff; font-weight: 800; font-size: .8rem; white-space: nowrap">Remove {{ $r['code'] }}?</button>
+                </span>
             </div>
         @empty
             <div class="ds-ws__empty">
