@@ -114,6 +114,13 @@
             <button type="button" class="ds-sa__pill" wire:click="home"><span aria-hidden="true">‹</span> Back</button>
             <header class="ds-sa__title ds-sa__title--help"><span><small>{{ $def['label'] }}{{ $this->mode === 'hub_load' && auth()->user()?->logistichub_id ? ' · '.\App\Support\Hubs\HubAreas::name((int) auth()->user()->logistichub_id) : '' }}</small><strong>Choose the {{ in_array($this->mode, ['load', 'hub_load'], true) ? 'truck' : $def['kind'] }}</strong></span><button type="button" class="ds-sa__help" x-on:click="$dispatch('open-help', { slug: '{{ \App\Support\Help\Help::forScanMode($this->mode) }}' })" aria-label="Help">?</button></header>
 
+            {{-- Part 164: find a trip or truck by its number --}}
+            <input type="search" wire:model.live.debounce.300ms="chooseQ" placeholder="🔍 Find a trip or truck number" inputmode="search" autocomplete="off"
+                style="width: 100%; padding: .7rem .9rem; border-radius: .8rem; border: 1px solid #dde3e8; background: #fff; color: #0e2433; font-size: 16px; margin: .2rem 0 .4rem">
+            @if (trim($chooseQ) !== '' && $choices->isEmpty())
+                <div class="ds-sa__note">No trip or truck matches “{{ $chooseQ }}”.</div>
+            @endif
+
             @if ($this->mode === 'pick')
                 {{-- Part 163 (board 172): anyone can pick any trip of the hub; all picked go last, waiting for Load truck --}}
                 @php($todo = $choices->reject(fn ($c) => $c['total'] > 0 && $c['done'] >= $c['total'])->values())
@@ -754,6 +761,29 @@
                     <button type="button" class="ds-sa__secondary" wire:click="dismiss">Keep it aside, scan next</button>
                 </div>
             @endif
+            {{-- Part 164 (board 173): Count section · boxes left to find --}}
+            @if ($countLeft)
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .8rem .9rem; border-radius: .9rem; background: #fff; box-shadow: 0 0 0 1px #dde3e8; color: #0e2433; margin-top: .5rem">
+                    <b>{{ $countLeft['n'] }} {{ \Illuminate\Support\Str::plural('box', $countLeft['n']) }} left to find</b>
+                    <button type="button" wire:click="toggleCountLeft" style="padding: .45rem .8rem; border-radius: .6rem; background: #0e2433; color: #fff; font-weight: 800">{{ $countLeftOpen ? 'Left ˅' : 'Left ˄' }}</button>
+                </div>
+                @if ($countLeftOpen)
+                    <div style="display: flex; flex-direction: column; gap: .45rem; padding: .8rem; border-radius: .9rem; background: #f3f6f9; box-shadow: 0 0 0 1px #dde3e8; color: #0e2433">
+                        <small style="color: #5b6b78">In the system for this section, not scanned yet. It gets shorter with every scan.</small>
+                        <input type="search" wire:model.live.debounce.300ms="countLeftQ" placeholder="🔍 Find a box number" inputmode="numeric" autocomplete="off" style="padding: .55rem .7rem; border-radius: .6rem; border: 1px solid #dde3e8; background: #fff; color: #0e2433; font-size: 16px">
+                        @forelse ($countLeft['rows'] as $b)
+                            <span style="display: flex; justify-content: space-between; align-items: center; padding: .55rem .7rem; border-radius: .6rem; background: #fff; box-shadow: 0 0 0 1px #dde3e8" wire:key="cl-{{ $b->id }}">
+                                <span><b>{{ $b->invoice }}</b><br><small style="color: #5b6b78">{{ $b->consolidator?->company_name ?? $b->location_code }}{{ $b->receiver_city ? ' · '.$b->receiver_city : '' }}</small></span>
+                                <small style="color: #5b6b78">not yet</small>
+                            </span>
+                        @empty
+                            <small style="color: #15803d; font-weight: 800">✓ Nothing left: every box of this section is counted.</small>
+                        @endforelse
+                        @if ($countLeft['n'] > $countLeft['rows']->count() && trim($countLeftQ) === '')<small style="color: #5b6b78">… {{ $countLeft['n'] - $countLeft['rows']->count() }} more · find a box number</small>@endif
+                    </div>
+                @endif
+            @endif
+
         </section>
     @endif
 

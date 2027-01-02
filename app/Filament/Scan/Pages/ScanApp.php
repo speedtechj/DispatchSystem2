@@ -117,6 +117,20 @@ class ScanApp extends Page
     /** Show the finished and closed ones on the pick list too (greyed out). */
     public bool $showFinished = false;
 
+    /** Part 164: find a trip or truck by its number on the choose screen. */
+    public string $chooseQ = '';
+
+    /** Part 164 (board 173): Count section · the boxes left to find. */
+    public bool $countLeftOpen = false;
+
+    public string $countLeftQ = '';
+
+    public function toggleCountLeft(): void
+    {
+        $this->countLeftOpen = ! $this->countLeftOpen;
+        $this->countLeftQ = '';
+    }
+
     /** The chosen trip or container as shown in the bar (kept, so it is not looked up on every tap). */
     public ?array $targetInfo = null;
 
@@ -1159,7 +1173,11 @@ class ScanApp extends Page
         if ($this->screen === 'pick' && $mode) {
             $all = $this->choiceList($this->mode);
             $finishedCount = $all->where('finished', true)->count();
-            $choices = $this->showFinished ? $all : $all->where('finished', false)->values();
+            $choices = $this->showFinished || $this->mode === 'pick' ? $all : $all->where('finished', false)->values();
+            // Part 164: find a trip or truck by its number
+            if (($q = trim($this->chooseQ)) !== '') {
+                $choices = $choices->filter(fn ($c) => str_contains(strtolower((string) ($c['name'] ?? '').' '.($c['sub'] ?? '').' '.($c['plate'] ?? '')), strtolower($q)))->values();
+            }
         }
 
         $progress = ['loaded' => 0, 'total' => 0];
@@ -1225,6 +1243,8 @@ class ScanApp extends Page
             'trucks' => $trucks,
             'openSets' => $openSets,
             'countResult' => $countResult,
+            'countLeft' => $this->screen === 'scan' && $this->mode === 'count' && ($st = $this->station()) && method_exists($st, 'leftBoxes')
+                ? rescue(fn () => $st->leftBoxes($this->countLeftOpen, $this->countLeftQ), null, false) : null, // Part 164
             'receiveResult' => $receiveResult,
             'topUp' => $topUp,
             'extrasReady' => $this->extrasReady || $this->screen !== 'scan',

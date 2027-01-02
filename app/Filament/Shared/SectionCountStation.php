@@ -76,6 +76,27 @@ class SectionCountStation extends Page
         return ['loaded' => $r['found'], 'total' => max($r['expected'], $r['found'])];
     }
 
+    /**
+     * Part 164 (board 173): the boxes the system says are on this section and not scanned yet in the open count.
+     *
+     * @return array{n: int, rows: Collection}|null
+     */
+    public function leftBoxes(bool $rows = false, string $q = ''): ?array
+    {
+        $s = $this->section();
+        if (! $s) {
+            return null;
+        }
+        $c = SectionCount::current($s);
+        $scanned = $c ? WhCountScan::where('wh_count_id', $c->id)->pluck('invoice_id')->all() : [];
+        $left = SectionCount::expected($s)->whereNotIn('invoices.id', $scanned ?: [0]);
+        $n = (clone $left)->count();
+
+        return ['n' => $n, 'rows' => $rows ? $left->when(trim($q) !== '', fn ($w) => $w->where('invoices.invoice', 'like', trim($q).'%'))
+            ->with('consolidator:id,code,company_name')->orderBy('invoices.invoice')->limit(100)
+            ->get(['invoices.id', 'invoices.invoice', 'invoices.location_code', 'invoices.receiver_city']) : collect()];
+    }
+
     /** Done screen: what is missing, and close the count. */
     public function countResult(): ?array
     {
