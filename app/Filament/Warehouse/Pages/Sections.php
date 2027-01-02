@@ -59,12 +59,12 @@ class Sections extends Page
         $code = preg_replace('/[^A-Za-z0-9]+/', '', $d['s']->code);
         $name = 'section-'.$code.'-'.$tab.'-'.now()->format('Ymd-Hi');
         $more = static::exportDetails($d['rows']->pluck('id')->all());
-        $rows = [['Box', 'Consolidator', 'Container', 'Batch', 'Sender', 'Receiver', 'Address', 'Barangay', 'City', 'Province', 'Section', 'State', 'Trip', 'Trip type']];
+        $rows = [['Box', 'Consolidator', 'Container', 'Batch', 'Sender', 'Receiver', 'Address', 'Barangay', 'City', 'Province', 'Section', 'State', 'Trip', 'Trip type', 'Loaded']];
         foreach ($d['rows'] as $b) {
             $m = $more[$b->id] ?? [];
             $rows[] = [(string) $b->invoice, (string) ($b->consolidator?->company_name ?? $b->location_code), $m['container'] ?? '', $m['batch'] ?? '',
                 $m['sender'] ?? '', $m['receiver'] ?? '', $m['address'] ?? '', $m['barangay'] ?? '', (string) $b->receiver_city, (string) $b->receiver_province,
-                (string) $d['s']->code, $tab === 'all' ? '' : ucfirst($tab), $m['trip'] ?? '', $m['tripType'] ?? ''];
+                (string) $d['s']->code, $tab === 'all' ? '' : ucfirst($tab), $m['trip'] ?? '', $m['tripType'] ?? '', $m['loaded'] ?? ''];
         }
 
         if ($as === 'csv') {
@@ -101,16 +101,18 @@ class Sections extends Page
                     'sender' => (string) $b->sender_name, 'receiver' => (string) $b->receiver_name, 'address' => (string) $b->receiver_address, 'barangay' => (string) $b->receiver_barangay];
             }
             foreach (\Illuminate\Support\Facades\DB::table('tripinvoices')->join('deliverylogs', 'deliverylogs.id', '=', 'tripinvoices.deliverylog_id')
-                ->whereIn('tripinvoices.invoice_id', $chunk)->where('deliverylogs.is_active', true)->orderBy('tripinvoices.id')->get(['tripinvoices.invoice_id', 'deliverylogs.trip_number']) as $t) {
+                ->whereIn('tripinvoices.invoice_id', $chunk)->where('deliverylogs.is_active', true)->orderBy('tripinvoices.id')->get(['tripinvoices.invoice_id', 'tripinvoices.is_loaded', 'deliverylogs.trip_number']) as $t) {
                 $out[$t->invoice_id]['trip'] = (string) $t->trip_number;
                 $out[$t->invoice_id]['tripType'] = 'Delivery trip';
+                $out[$t->invoice_id]['loaded'] = $t->is_loaded ? 'Loaded' : 'Not loaded yet';
             }
             if (\Illuminate\Support\Facades\Schema::hasTable('whtripinvoices')) {
                 foreach (\Illuminate\Support\Facades\DB::table('whtripinvoices')->join('whdeliverylogs', 'whdeliverylogs.id', '=', 'whtripinvoices.whdeliverylog_id')
-                    ->whereIn('whtripinvoices.invoice_id', $chunk)->where('whdeliverylogs.is_active', true)->orderBy('whtripinvoices.id')->get(['whtripinvoices.invoice_id', 'whdeliverylogs.trip_number']) as $t) {
+                    ->whereIn('whtripinvoices.invoice_id', $chunk)->where('whdeliverylogs.is_active', true)->orderBy('whtripinvoices.id')->get(['whtripinvoices.invoice_id', 'whtripinvoices.is_loaded', 'whtripinvoices.is_unloaded', 'whdeliverylogs.trip_number']) as $t) {
                     if (empty($out[$t->invoice_id]['trip'])) {
                         $out[$t->invoice_id]['trip'] = (string) $t->trip_number;
                         $out[$t->invoice_id]['tripType'] = 'Warehouse trip';
+                        $out[$t->invoice_id]['loaded'] = $t->is_unloaded ? 'Unloaded' : ($t->is_loaded ? 'Loaded' : 'Not loaded yet');
                     }
                 }
             }
