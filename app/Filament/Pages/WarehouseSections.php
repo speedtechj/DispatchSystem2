@@ -132,11 +132,11 @@ class WarehouseSections extends Page
         }
         $base = substr(preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $hub->hub_name)) ?: 'H', 0, 3);
         $code = $base;
-        for ($n = 1; $this->codeOwner($code) || collect($this->rows)->contains(fn ($r) => static::cleanCode($r['code'] ?? '') === $code); $n++) {
+        for ($n = 1; $this->codeOwner($code) || collect($this->liveRows())->contains(fn ($r) => static::cleanCode($r['code'] ?? '') === $code); $n++) {
             $code = substr($base, 0, self::CODE_MAX - strlen((string) $n)).$n;
         }
         $this->rows[] = ['id' => null, 'code' => $code, 'name' => (string) $hub->hub_name, 'color' => self::COLORS[count($this->rows) % count(self::COLORS)], 'kind' => 'area', 'to' => 'hub:'.$hub->id, 'provinces' => [], 'cities' => [], 'use_spots' => false, 'spots' => []];
-        $this->openPick(count($this->rows) - 1);
+        $this->openPick((int) array_key_last($this->rows));
     }
 
     public static function cleanCode(?string $code): string
@@ -147,7 +147,7 @@ class WarehouseSections extends Page
     /** The name of the section that already has this code (other than row $except), or null. */
     protected function codeOwner(string $code, ?int $except = null): ?string
     {
-        foreach ($this->rows as $i => $r) {
+        foreach ($this->liveRows() as $i => $r) {
             if ($i !== $except && static::cleanCode($r['code'] ?? '') === $code) {
                 return trim($r['name']) ?: 'Section '.$code;
             }
@@ -200,7 +200,7 @@ class WarehouseSections extends Page
         }
         $k = $this->listKey();
         $same = fn ($v) => $k === 'cities' ? Sections::cityKey($v) === Sections::cityKey($value) : Sections::clean($v) === Sections::clean($value);
-        foreach ($this->rows as $i => $r) {
+        foreach ($this->liveRows() as $i => $r) {
             $this->rows[$i][$k] = array_values(array_filter((array) ($r[$k] ?? []), fn ($v) => ! $same($v)));
         }
         $list = [...$this->rows[$this->pickRow][$k], $value];
@@ -253,8 +253,20 @@ class WarehouseSections extends Page
 
     public function removeRow(int $i): void
     {
-        unset($this->rows[$i]);
-        $this->rows = array_values($this->rows);
+        // Part 166c: the row is only marked removed and hidden; nothing on screen moves, so every row stays with its own section.
+        // Save leaves it out (and deletes it).
+        if (isset($this->rows[$i])) {
+            $this->rows[$i]['gone'] = true;
+        }
+        if ($this->pickRow === $i) {
+            $this->pickRow = null;
+        }
+    }
+
+    /** Part 166c: the rows still on screen (a removed row waits for Save). Keys are kept. */
+    protected function liveRows(): array
+    {
+        return array_filter($this->rows, fn ($r) => empty($r['gone']));
     }
 
     /** A first set of sections: one per partner hub, plus Returns (R) and Check address (X). */
@@ -272,6 +284,7 @@ class WarehouseSections extends Page
 
     public function save(): void
     {
+        $this->pickRow = null;
         $this->validate([
             'warehouseId' => 'required|integer|exists:warehouses,id',
             'rows' => 'array',
@@ -289,7 +302,7 @@ class WarehouseSections extends Page
         // a province (or a city) can only be in one section
         foreach (['provinces' => 'A province', 'cities' => 'A city'] as $k => $what) {
             $seen = [];
-            foreach ($this->rows as $r) {
+            foreach ($this->liveRows() as $r) {
                 foreach ((array) ($r[$k] ?? []) as $p) {
                     $key = $k === 'cities' ? Sections::cityKey($p) : Sections::clean($p);
                     if (isset($seen[$key]) && $seen[$key] !== $r['code']) {
@@ -304,7 +317,7 @@ class WarehouseSections extends Page
 
         DB::transaction(function () {
             $keep = [];
-            foreach (array_values($this->rows) as $i => $r) {
+            foreach (array_values($this->liveRows()) as $i => $r) {
                 [$type, $id] = array_pad(explode(':', (string) $r['to']), 2, null);
                 $s = ($r['id'] ? WhSection::where('warehouse_id', $this->warehouseId)->find($r['id']) : null) ?? new WhSection(['warehouse_id' => $this->warehouseId]);
                 $s->fill([
@@ -339,7 +352,7 @@ class WarehouseSections extends Page
 
     protected function firstWithCode(string $code): ?int
     {
-        foreach ($this->rows as $i => $r) {
+        foreach ($this->liveRows() as $i => $r) {
             if (static::cleanCode($r['code'] ?? '') === $code) {
                 return $i;
             }
@@ -385,7 +398,7 @@ class WarehouseSections extends Page
             $keyOf = fn ($v) => $k === 'cities' ? Sections::cityKey($v) : Sections::clean($v);
             $mine = collect($this->rows[$this->pickRow][$k])->map($keyOf)->flip();
             $owner = [];
-            foreach ($this->rows as $i => $r) {
+            foreach ($this->liveRows() as $i => $r) {
                 foreach ((array) ($r[$k] ?? []) as $v) {
                     $owner[$keyOf($v)] = $r['code'];
                 }
@@ -401,7 +414,7 @@ class WarehouseSections extends Page
 
         // Part 59: a code used twice, shown under the field as it is typed
         $dupes = [];
-        foreach ($this->rows as $i => $r) {
+        foreach ($this->liveRows() as $i => $r) {
             $c = static::cleanCode($r['code'] ?? '');
             if ($c !== '' && ($owner = $this->codeOwner($c, $i)) && $this->firstWithCode($c) !== $i) {
                 $dupes[$i] = "{$c} is already used by \"{$owner}\". Pick another code.";
@@ -410,7 +423,7 @@ class WarehouseSections extends Page
         $try = null;
         if (trim($this->tryCity.$this->tryProvince) !== '') {
             $hit = Sections::match($this->rows, $this->by, trim($this->tryCity) ?: null, trim($this->tryProvince) ?: null);
-            $check = collect($this->rows)->firstWhere('kind', 'check');
+            $check = collect($this->liveRows())->firstWhere('kind', 'check');
             $try = $hit ? ['code' => $hit['code'], 'name' => $hit['name'], 'color' => $hit['color'], 'why' => $this->by !== 'province' && collect((array) $hit['cities'])->contains(fn ($c) => Sections::cityKey($c) === Sections::cityKey($this->tryCity, $this->tryProvince)) ? 'by its city' : 'by its province']
                 : ['code' => $check['code'] ?? '—', 'name' => $check['name'] ?? 'No section', 'color' => $check['color'] ?? '#888888', 'why' => 'no section has it'];
         }

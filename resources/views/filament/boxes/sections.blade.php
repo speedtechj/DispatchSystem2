@@ -42,9 +42,27 @@
         @endif
     </section>
 
+    {{-- Part 166d: confirm box for removing a section --}}
+    <div x-data="{ open: false, i: null, code: '', name: '' }" x-cloak
+         x-on:ds-ask-remove.window="i = $event.detail.i; code = ($wire.rows[i] || {}).code || '?'; name = ($wire.rows[i] || {}).name || ''; open = true"
+         x-on:keydown.escape.window="open = false">
+        <div x-show="open" x-transition.opacity style="position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(15, 23, 42, .45); padding: 1rem" x-on:click.self="open = false">
+            <div role="dialog" aria-modal="true" aria-labelledby="ds-rm-title" style="width: 100%; max-width: 24rem; background: #fff; color: #1f2937; border-radius: .9rem; padding: 1.25rem; box-shadow: 0 20px 50px rgba(0,0,0,.25)">
+                <h3 id="ds-rm-title" style="font-size: 1.1rem; font-weight: 800; margin: 0 0 .4rem">Remove section <span x-text="code"></span>?</h3>
+                <p style="margin: 0 0 .3rem; font-weight: 600" x-text="name"></p>
+                <p style="margin: 0 0 1rem; font-size: .9rem; color: #4b5563">It is removed when you press Save. Boxes in it move to the section that has their province, or to Check address.</p>
+                <div style="display: flex; justify-content: flex-end; gap: .5rem">
+                    <button type="button" x-on:click="open = false" style="padding: .5rem 1rem; border-radius: .6rem; border: 1px solid #d1d5db; font-weight: 700">Cancel</button>
+                    <button type="button" x-on:click="$wire.removeRow(i); open = false" style="padding: .5rem 1rem; border-radius: .6rem; background: #d64236; color: #fff; font-weight: 800">Remove</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <section class="ds-board__panel ds-ws__list">
         <div @class(['ds-ws__row', 'is-head', 'has-spots' => $spotsOn])><span>Code</span><span>Name</span><span>Kind</span><span>Goes to</span><span>{{ ['city' => 'Receiver cities and municipalities', 'both' => 'Receiver provinces and cities'][$by] ?? 'Receiver provinces' }}</span>@if ($spotsOn)<span class="ds-ws__new">Spots (optional)</span>@endif<span></span></div>
         @forelse ($rows as $i => $r)
+            @continue(! empty($r['gone']))
             <div @class(['ds-ws__row', 'has-spots' => $spotsOn]) wire:key="sec-{{ $r['id'] ?? 'n'.$i }}">
                 <span @class(['ds-ws__code', 'is-dupe' => isset($dupes[$i])]) style="--c: {{ $r['color'] }}">
                     <b @class(['ds-ws__badge', \App\Support\Boxes\Sections::codeSize($r['code'])])>{{ $r['code'] ?: '?' }}</b>
@@ -98,11 +116,8 @@
                         @endif
                     </span>
                 @endif
-                {{-- Part 166: asks on the page itself (a browser that blocks pop-ups made ✕ do nothing) --}}
-                <span x-data="{ sure: false }" style="display: inline-flex; align-items: center; gap: .3rem">
-                    <button type="button" class="ds-ws__del" x-show="! sure" x-on:click="sure = true; setTimeout(() => sure = false, 5000)" aria-label="Remove">✕</button>
-                    <button type="button" x-show="sure" x-cloak wire:click="removeRow({{ $i }})" style="padding: .3rem .6rem; border-radius: .5rem; background: #d64236; color: #fff; font-weight: 800; font-size: .8rem; white-space: nowrap">Remove {{ $r['code'] }}?</button>
-                </span>
+                {{-- Part 166d: ✕ always opens a confirm box on the page (no browser pop-up) --}}
+                <button type="button" class="ds-ws__del" x-data x-on:click="$dispatch('ds-ask-remove', { i: {{ $i }} })" aria-label="Remove">✕</button>
             </div>
         @empty
             <div class="ds-ws__empty">
