@@ -26,13 +26,37 @@
     <section class="ds-board__panel ds-ws__list">
         <div class="ds-ws__row is-view is-head"><span>Section</span><span>Goes to</span><span>Receiver provinces</span><span>Boxes now</span><span>Last count</span></div>
         @forelse ($sections as $r)
-            <div class="ds-ws__row is-view" wire:key="sv-{{ $r['s']->id }}">
+            <div class="ds-ws__row is-view" wire:key="sv-{{ $r['s']->id }}" wire:click="openSection({{ $r['s']->id }})" style="cursor: pointer{{ $openSec === $r['s']->id ? '; background: #fff6d6' : '' }}">
                 <span class="ds-ws__badge {{ \App\Support\Boxes\Sections::codeSize($r['s']->code) }}" style="--c: {{ $r['s']->color }}">{{ $r['s']->code }}</span>
                 <span><b>{{ $r['s']->name }}</b><small class="ds-ws__muted">{{ $r['s']->goesTo() }}</small></span>
                 <span class="ds-ws__muted">{{ implode(', ', array_merge((array) $r['s']->provinces, (array) $r['s']->cities)) ?: '—' }}</span>
                 <b class="num">{{ $r['boxes'] }}</b>
-                <span class="ds-ws__muted">{{ $r['counted'] ? $r['counted']->finished_at->format('M j').' · '.$r['counted']->found.' found, '.$r['counted']->missing.' missing' : 'not counted yet' }}</span>
+                <span class="ds-ws__muted">@if ($r['open'])<b style="color: #15803d">Counting now</b> · @endif{{ $r['counted'] ? $r['counted']->finished_at->format('M j').' · '.$r['counted']->found.' found, '.$r['counted']->missing.' missing' : 'not counted yet' }}</span>
             </div>
+            @if ($secDetail && $secDetail['s']->id === $r['s']->id)
+                {{-- Part 164d (board 173): the boxes of this section · left to find while a count is open --}}
+                @php($d = $secDetail)
+                <div style="display: flex; flex-direction: column; gap: .6rem; padding: 1rem 1.1rem; margin: .2rem 0 .6rem; border-radius: .9rem; background: #fff; box-shadow: 0 0 0 1px #dde3e8; color: #0e2433" wire:key="sd-{{ $d['s']->id }}">
+                    <span style="display: flex; gap: 1.2rem; align-items: baseline; flex-wrap: wrap">
+                        <span><b style="font-size: 1.3rem">{{ $d['inSystem'] }}</b> <small style="color: #5b6b78">in the system</small></span>
+                        <span><b style="font-size: 1.3rem; color: #15803d">{{ $d['counted'] }}</b> <small style="color: #5b6b78">counted</small></span>
+                        <span><b style="font-size: 1.3rem; color: #d64236">{{ $d['left'] }}</b> <small style="color: #5b6b78">left</small></span>
+                        <small style="color: #5b6b78">{{ $d['count'] ? 'Count open'.($d['who'] ? ' · '.$d['who'] : '').' · started '.$d['count']->created_at?->format('g:i A') : 'No count open: all boxes are left to count' }}</small>
+                    </span>
+                    <span style="display: flex; gap: .4rem">
+                        @foreach (['left' => 'Left '.$d['left'], 'counted' => 'Counted '.$d['counted'], 'all' => 'All '.$d['inSystem']] as $k => $label)
+                            <button type="button" wire:click.stop="setSecTab('{{ $k }}')" style="padding: .35rem .7rem; border-radius: .55rem; font-weight: 800; font-size: .8rem; {{ $secTab === $k ? 'background: #0e2433; color: #fff' : 'background: #eef1f4; color: #0e2433' }}">{{ $label }}</button>
+                        @endforeach
+                    </span>
+                    @forelse ($d['rows'] as $b)
+                        <span style="display: flex; justify-content: space-between; border-top: 1px solid #eef1f4; padding: .4rem 0; font-size: .88rem"><b>{{ $b->invoice }}</b><span style="color: #5b6b78">{{ $b->consolidator?->company_name ?? $b->location_code }}{{ $b->receiver_city ? ' · '.$b->receiver_city : '' }}</span></span>
+                    @empty
+                        <small style="color: #15803d; font-weight: 800">✓ None.</small>
+                    @endforelse
+                    @if ($d['rows']->count() >= 200)<small style="color: #5b6b78">First 200 shown · find a box with the search above.</small>@endif
+                    <small style="color: #5b6b78">When the count is closed, what is still left becomes Missing.</small>
+                </div>
+            @endif
         @empty
             <p class="ds-ws__muted ds-ws__pad">No sections yet. Admin sets them in Settings → Warehouse sections.</p>
         @endforelse

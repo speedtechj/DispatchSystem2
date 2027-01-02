@@ -31,6 +31,45 @@ class Sections extends Page
 
     public string $find = '';
 
+    /** Part 164d (board 173): the section opened below the list, and its tab (left / counted / all). */
+    public ?int $openSec = null;
+
+    public string $secTab = 'left';
+
+    public function openSection(?int $id): void
+    {
+        $this->openSec = $this->openSec === $id ? null : $id;
+        $this->secTab = 'left';
+    }
+
+    public function setSecTab(string $t): void
+    {
+        $this->secTab = in_array($t, ['left', 'counted', 'all'], true) ? $t : 'left';
+    }
+
+    /** @return array<string, mixed>|null */
+    protected function sectionDetail(\Illuminate\Support\Collection $list): ?array
+    {
+        $s = $this->openSec ? $list->firstWhere('id', $this->openSec) : null;
+        if (! $s || ! SectionCount::ready()) {
+            return null;
+        }
+        $c = SectionCount::current($s);
+        $scanned = $c ? \App\Models\Boxes\WhCountScan::where('wh_count_id', $c->id)->pluck('invoice_id')->all() : [];
+        $cols = ['invoices.id', 'invoices.invoice', 'invoices.location_code', 'invoices.receiver_city'];
+        $all = SectionCount::expected($s);
+        $left = (clone $all)->whereNotIn('invoices.id', $scanned ?: [0]);
+        $q = match ($this->secTab) {
+            'counted' => Invoice::query()->whereIn('id', $scanned ?: [0]),
+            'all' => clone $all,
+            default => clone $left,
+        };
+
+        return ['s' => $s, 'count' => $c, 'who' => $c?->user_id ? \App\Models\User::whereKey($c->user_id)->value('first_name') : null,
+            'inSystem' => (clone $all)->count(), 'counted' => count($scanned), 'left' => (clone $left)->count(),
+            'rows' => $q->with('consolidator:id,code,company_name')->orderBy('invoice')->limit(200)->get($this->secTab === 'counted' ? ['id', 'invoice', 'location_code', 'receiver_city'] : $cols)];
+    }
+
     public static function canAccess(): bool
     {
         return SectionList::ready() && (bool) Auth::user()?->warehouse_id;
@@ -48,10 +87,12 @@ class Sections extends Page
         $last = $ready && $ids ? WhCount::query()->whereIn('wh_section_id', $ids)->whereNotNull('finished_at')
             ->whereIn('id', WhCount::query()->toBase()->selectRaw('max(id)')->whereIn('wh_section_id', $ids)->whereNotNull('finished_at')->groupBy('wh_section_id'))
             ->get()->keyBy('wh_section_id') : collect();
+        $open = $ready && $ids ? WhCount::query()->whereIn('wh_section_id', $ids)->whereNull('finished_at')->get()->keyBy('wh_section_id') : collect();
         $sections = $list->map(fn ($s) => [
             's' => $s,
             'boxes' => (int) ($boxes[$s->id] ?? 0),
             'counted' => $last[$s->id] ?? null,
+            'open' => $open[$s->id] ?? null, // Part 164d: a count going on now
         ]);
         $hits = [];
         $code = mb_strtoupper(trim($this->find));
@@ -73,7 +114,10 @@ class Sections extends Page
             }
         }
 
+        $secDetail = $this->sectionDetail($list);
+
         return [
+            'secDetail' => $secDetail, // Part 164d
             'sections' => $sections,
             'labelScan' => SectionList::labelScan($wh),
             'labelsUrl' => $wh && $sections->isNotEmpty() ? route('sections.labels', ['warehouse' => $wh]) : null,

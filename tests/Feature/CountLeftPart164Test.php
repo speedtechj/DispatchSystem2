@@ -52,3 +52,13 @@ it('finds a section or trip by its number on the choose screen', function () {
     Livewire::test(ScanApp::class)->call('open', 'count')->assertSee('Find a trip or truck number')
         ->set('chooseQ', 'zzz-none')->assertSee('No trip or truck matches');
 });
+
+it('shows the office the boxes left of a section while it is counted (Part 164d)', function () {
+    $this->actingAs($this->user);
+    Filament::setCurrentPanel(Filament::getPanel('scan'));
+    Livewire::test(ScanApp::class)->call('open', 'count')->call('pick', $this->C->id)->call('scan', 'CNT-1');
+    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Livewire::test(WarehouseSectionsView::class)->assertSee('Counting now')
+        ->call('openSection', $this->C->id)->assertSee('in the system')->assertSee('CNT-2')
+        ->call('setSecTab', 'counted')->assertSee('CNT-1');
+});

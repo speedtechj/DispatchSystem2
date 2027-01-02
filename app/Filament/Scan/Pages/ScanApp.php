@@ -1244,7 +1244,7 @@ class ScanApp extends Page
             'openSets' => $openSets,
             'countResult' => $countResult,
             'countLeft' => $this->screen === 'scan' && $this->mode === 'count' && ($st = $this->station()) && method_exists($st, 'leftBoxes')
-                ? rescue(fn () => $st->leftBoxes($this->countLeftOpen, $this->countLeftQ), null, false) : null, // Part 164
+                ? rescue(fn () => $st->leftBoxes($this->countLeftOpen, $this->countLeftQ), null, true) : null, // Part 164: errors go to the log
             'receiveResult' => $receiveResult,
             'topUp' => $topUp,
             'extrasReady' => $this->extrasReady || $this->screen !== 'scan',
