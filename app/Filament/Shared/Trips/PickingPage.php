@@ -119,7 +119,7 @@ class PickingPage extends Page
         $rows = $trips->map(function (Deliverylog $t) use ($pickers, $names, $busy, &$eligible, &$suggested) {
             $p = Picking::progress($t);
             $ps = collect($pickers[$t->id] ?? [])->map(fn ($r) => ['id' => (int) $r->user_id, 'name' => $names[$r->user_id] ?? '?'])->values();
-            $status = $p['total'] > 0 && $p['picked'] >= $p['total'] ? 'ready' : ($ps->isEmpty() ? 'none' : ($p['picked'] ? 'picking' : 'wait'));
+            $status = $p['total'] > 0 && $p['picked'] >= $p['total'] ? 'ready' : ($p['picked'] ? 'picking' : 'none'); // Part 163
             $sug = $ps->isEmpty() && $status !== 'ready' ? Picking::suggest($t, $busy->where('deliverylog_id', '!=', $t->id)->pluck('user_id')->map(fn ($i) => (int) $i)->merge($suggested)) : null;
             $suggested = $suggested->merge($sug['ids'] ?? []);
             $eligible[$t->logistichub_id] ??= Picking::eligible((int) $t->logistichub_id)->map(fn ($u) => ['id' => $u->id, 'name' => trim($u->first_name.' '.$u->last_name)]);
@@ -132,6 +132,7 @@ class PickingPage extends Page
                     ->map(fn ($u) => $u + ['busy' => $busy->where('user_id', $u['id'])->where('deliverylog_id', '!=', $t->id)->isNotEmpty()])->values()->all(),
                 'sug' => $sug && $sug['ids'] ? $sug : null,
                 'p' => $p, 'pct' => $p['total'] ? round($p['picked'] / $p['total'] * 100) : 0, 'status' => $status, 'missing' => $missing,
+                'who' => Picking::whoPicked($t), // Part 163: watch only
             ];
         });
 

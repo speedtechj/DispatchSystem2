@@ -143,6 +143,32 @@ class Picking
         return true;
     }
 
+    /**
+     * Part 163 (board 172): anyone can pick. Tap Pick on any trip: you join it (no Take, no office).
+     * Many pickers on one trip; a box picked by one shows who to the others (no double pick).
+     */
+    public static function join(Deliverylog $trip, User $u): bool
+    {
+        if (static::isPicker($trip, $u)) {
+            return true;
+        }
+        if (! static::eligible((int) $trip->logistichub_id)->contains('id', $u->id)) {
+            return false;
+        }
+        static::assign($trip, [$u->id], $u, 'joined');
+
+        return true;
+    }
+
+    /** Who picked how many on this trip, most first. @return list<array{id: int, name: string, n: int}> */
+    public static function whoPicked(Deliverylog $trip): array
+    {
+        $counts = static::rows($trip)->whereNotNull('tripinvoices.picked_by')->selectRaw('tripinvoices.picked_by as u, count(*) as n')->groupBy('tripinvoices.picked_by')->pluck('n', 'u');
+        $names = User::whereIn('id', $counts->keys())->pluck('first_name', 'id');
+
+        return $counts->sortDesc()->map(fn ($n, $uid) => ['id' => (int) $uid, 'name' => (string) ($names[$uid] ?? '?'), 'n' => (int) $n])->values()->all();
+    }
+
     /** Signed in today (on shift). */
     protected static function onShift(Collection $ids): array
     {

@@ -115,29 +115,25 @@
             <header class="ds-sa__title ds-sa__title--help"><span><small>{{ $def['label'] }}{{ $this->mode === 'hub_load' && auth()->user()?->logistichub_id ? ' · '.\App\Support\Hubs\HubAreas::name((int) auth()->user()->logistichub_id) : '' }}</small><strong>Choose the {{ in_array($this->mode, ['load', 'hub_load'], true) ? 'truck' : $def['kind'] }}</strong></span><button type="button" class="ds-sa__help" x-on:click="$dispatch('open-help', { slug: '{{ \App\Support\Help\Help::forScanMode($this->mode) }}' })" aria-label="Help">?</button></header>
 
             @if ($this->mode === 'pick')
-                @php($mineList = $choices->where('mine', true)->values())
-                @php($openList = $choices->where('mine', false)->values())
-                <p class="ds-sa__label">My trips</p>
-                @forelse ($mineList as $i => $c)
-                    <button type="button" class="ds-pk__mine" wire:click="pick({{ $c['id'] }})" x-on:click="window.dsWarmCamera && window.dsWarmCamera()" wire:key="pm-{{ $c['id'] }}">
-                        <span class="ds-pk__row"><b>{{ $c['name'] }}</b><em>Open ›</em></span>
+                {{-- Part 163 (board 172): anyone can pick any trip of the hub; all picked go last, waiting for Load truck --}}
+                @php($todo = $choices->reject(fn ($c) => $c['total'] > 0 && $c['done'] >= $c['total'])->values())
+                @php($allPicked = $choices->filter(fn ($c) => $c['total'] > 0 && $c['done'] >= $c['total'])->values())
+                <p class="ds-sa__label">Trips to pick · anyone can pick</p>
+                @forelse ($todo as $c)
+                    <button type="button" class="ds-pk__mine" wire:click="takeTrip({{ $c['id'] }})" x-on:click="window.dsWarmCamera && window.dsWarmCamera()" wire:loading.attr="disabled" wire:key="pm-{{ $c['id'] }}">
+                        <span class="ds-pk__row"><b>{{ $c['name'] }}</b><em>Pick ›</em></span>
                         @if ($c['sub'])<small>{{ $c['sub'] }}</small>@endif
                         <span class="ds-pk__bar"><i style="width: {{ $c['total'] ? round($c['done'] / $c['total'] * 100) : 0 }}%"></i></span>
-                        <small class="is-num">{{ $c['done'] }} of {{ $c['total'] }} picked</small>
+                        <small class="is-num">{{ $c['done'] }} of {{ $c['total'] }} picked · {{ $c['who'] ?? '' }}</small>
                     </button>
                 @empty
-                    <div class="ds-sa__note">No trip given to you yet. Take one below, or ask the office.</div>
+                    <div class="ds-sa__note">No trips to pick right now.</div>
                 @endforelse
-                <p class="ds-sa__label">No picker yet · your hub</p>
-                @forelse ($openList as $c)
-                    <div class="ds-pk__open" wire:key="po-{{ $c['id'] }}">
-                        <span><b>{{ $c['name'] }}</b><small>{{ $c['total'] }} {{ \Illuminate\Support\Str::plural('box', $c['total']) }}{{ $c['sub'] ? ' · '.$c['sub'] : '' }}</small></span>
-                        <button type="button" wire:click="takeTrip({{ $c['id'] }})" x-on:click="window.dsWarmCamera && window.dsWarmCamera()" wire:loading.attr="disabled">Take this trip</button>
+                @foreach ($allPicked as $c)
+                    <div class="ds-pk__open" style="opacity: .6" wire:key="pa-{{ $c['id'] }}">
+                        <span><b>{{ $c['name'] }}</b><small>✓ All picked · waiting for Load truck{{ $c['sub'] ? ' · '.$c['sub'] : '' }}</small></span>
                     </div>
-                @empty
-                    <div class="ds-sa__note">Every trip has a picker.</div>
-                @endforelse
-                <small class="ds-pk__foot">Trips of other people and trips already picked are not shown here.</small>
+                @endforeach
             @elseif (in_array($this->mode, ['load', 'hub_load'], true) && $choices->every(fn ($c) => isset($c['plate'])))
                 {{-- Part 69: Load truck · the truck in front of you, grouped, leaving first --}}
                 @php($withBoxes = $choices->filter(fn ($c) => $c['total'] > 0))

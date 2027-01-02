@@ -238,13 +238,13 @@ class ScanApp extends Page
         }
     }
 
-    /** Pick boxes: take a trip that has no picker yet. */
+    /** Pick boxes (Part 163): tap Pick on any trip of your hub: you join it and pick with the others. */
     public function takeTrip(int $id): void
     {
         $trip = $this->mode === 'pick' ? $this->station()?->appChoices()->firstWhere('id', $id) : null;
         $model = $trip ? Deliverylog::find($id) : null;
-        if (! $model || ! \App\Support\Trips\Picking::take($model, Auth::user())) {
-            Notification::make()->title('Someone else took that trip.')->warning()->send();
+        if (! $model || ! \App\Support\Trips\Picking::join($model, Auth::user())) {
+            Notification::make()->title('You cannot pick this trip.')->body('Only pickers of this warehouse or hub can pick it.')->warning()->send();
 
             return;
         }

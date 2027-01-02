@@ -44,7 +44,7 @@ class PickStation extends Page
         $trip = $this->trip();
         $u = Auth::user();
         if (! $trip || ! $u instanceof User || ! Picking::isPicker($trip, $u)) {
-            $this->pick = ['title' => 'This trip is not yours', 'why' => 'Take the trip first, or ask the office to add you.', 'tone' => 'bad', 'undo' => null, 'code' => $code];
+            $this->pick = ['title' => 'Tap Pick on the trip first', 'why' => 'Go back and tap Pick on this trip: anyone can pick it.', 'tone' => 'bad', 'undo' => null, 'code' => $code];
             $this->scanResult('danger', $this->pick['title'], notify: false);
 
             return;
@@ -72,7 +72,7 @@ class PickStation extends Page
         return ['loaded' => $p['picked'], 'total' => $p['total']];
     }
 
-    /** My trips and trips with no picker yet, of my warehouse or hub. */
+    /** Part 163 (board 172): every trip to pick of my warehouse or hub; anyone can pick any of them. */
     public function appChoices(): Collection
     {
         $u = Auth::user();
@@ -86,13 +86,14 @@ class PickStation extends Page
         return $trips->map(function (Deliverylog $t) use ($pickers, $u) {
             $ps = collect($pickers[$t->id] ?? []);
             $mine = $ps->contains('user_id', $u->id);
-            if (! $mine && $ps->isNotEmpty()) {
-                return null;
-            }
+            $who = collect(Picking::whoPicked($t))->pluck('name', 'id');
+            $names = $who->keys()->merge($ps->pluck('user_id')->map(fn ($i) => (int) $i))->unique()
+                ->map(fn ($id) => (int) $id === $u->id ? 'You' : ($who[$id] ?? User::whereKey($id)->value('first_name')))->filter()->values();
 
             return ['id' => $t->id, 'name' => $t->trip_number, 'active' => true, 'mine' => $mine,
-                'sub' => collect([$t->destination?->hub_name ? 'To '.$t->destination->hub_name : null, $t->truck?->plate_no, $mine && $ps->count() > 1 ? 'with '.User::whereIn('id', $ps->pluck('user_id')->reject(fn ($i) => (int) $i === $u->id))->pluck('first_name')->join(', ') : null])->filter()->join(' · ')];
-        })->filter()->values();
+                'who' => $names->isEmpty() ? 'nobody yet' : $names->join(', ').' picking',
+                'sub' => collect([$t->destination?->hub_name ? 'To '.$t->destination->hub_name : null, $t->truck?->plate_no])->filter()->join(' · ')];
+        })->values();
     }
 
     /** Who picked what on this trip (the chips on the phone). */

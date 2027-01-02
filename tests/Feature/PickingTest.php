@@ -77,16 +77,16 @@ it('picks on many phones: combo n of m, already picked, not for this trip, undo,
         ->toContain('picked', 'undone', 'not_found', 'wrong', 'assigned');
 });
 
-it('lets a picker take a trip with no picker in the Scan app, and scan there', function () {
+it('lets anyone pick any trip in the Scan app, and scan there (Part 163)', function () {
     $this->actingAs($this->ben);
     Filament::setCurrentPanel(Filament::getPanel('scan'));
-    Picking::assign($this->other, [$this->carla->id], $this->wh); // PK2 is Carla's: not shown to Ben
+    Picking::assign($this->other, [$this->carla->id], $this->wh); // Carla picks PK2: Ben still sees it (anyone can pick)
 
     $lw = Livewire::test(ScanApp::class)->call('open', 'pick')->assertSet('screen', 'pick')
-        ->assertSee('Take this trip')->assertSee('PK1')->assertDontSee('PK2');
+        ->assertSee('Pick ›')->assertSee('PK1')->assertSee('PK2')->assertSee('Carla picking')->assertDontSee('Take this trip');
     $lw->call('takeTrip', $this->trip->id)->assertSet('screen', 'scan')->assertSee('Section C')->assertSee('Next: Section C')->assertSee('List ˄')->assertSee('4 left in all');
     expect(Picking::isPicker($this->trip, $this->ben))->toBeTrue()
-        ->and(Picking::take($this->trip, $this->carla))->toBeFalse(); // already taken
+        ->and(Picking::join($this->trip, $this->carla))->toBeTrue(); // a second picker joins the same trip
 
     $lw->call('scan', 'PK03')->assertSet('pickResult.title', 'Picked ✓')->assertSee('↶ Undo')->assertSee('Last: PK03 ✓')->assertSet('pickSeq', 1);
     $lw->call('scan', 'PK99')->assertSee('Stays until the next scan or OK')->assertSee('OK')->assertSet('pickSeq', 2);
@@ -97,16 +97,15 @@ it('lets a picker take a trip with no picker in the Scan app, and scan there', f
     Livewire::test(ScanApp::class)->call('open', 'pick')->assertSet('screen', 'scan')->assertSet('choice', $this->trip->id);
 });
 
-it('shows the office Picking page with Use suggestion, pickers and status', function () {
+it('shows the office Picking page, watch only: who is picking and status (Part 163)', function () {
     $this->actingAs($this->wh);
     Filament::setCurrentPanel(Filament::getPanel('warehouse'));
-    Livewire::test(WarehousePicking::class)->assertSee('PK1')->assertSee('Give it a picker')->assertSee('✦ Suggested')
-        ->call('useSuggestion', $this->trip->id)->assertSee('Waiting for pickers');
-    expect(Picking::pickers($this->trip))->toHaveCount(1);
+    Livewire::test(WarehousePicking::class)->assertSee('PK1')->assertSee('nobody yet')
+        ->assertDontSee('+ Add picker')->assertDontSee('✦ Suggested')->assertDontSee('Give it a picker');
 
-    $p = Picking::pickers($this->trip)->first();
-    Picking::scan($this->trip, $p, 'PK01');
-    Livewire::test(WarehousePicking::class)->assertSee('Picking')->assertSee('PK01 picked')
+    Picking::join($this->trip, $this->ben);
+    Picking::scan($this->trip, $this->ben, 'PK01');
+    Livewire::test(WarehousePicking::class)->assertSee('Picking')->assertSee('Ben 1')->assertSee('PK01 picked')
         ->call('undo', $this->rows['PK01']->id);
     expect($this->rows['PK01']->fresh()->picked_at)->toBeNull();
 });
