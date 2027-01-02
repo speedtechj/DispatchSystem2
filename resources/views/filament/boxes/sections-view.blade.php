@@ -43,13 +43,15 @@
                         <span><b style="font-size: 1.3rem; color: #d64236">{{ $d['left'] }}</b> <small style="color: #5b6b78">left</small></span>
                         <small style="color: #5b6b78">{{ $d['count'] ? 'Count open'.($d['who'] ? ' · '.$d['who'] : '').' · started '.$d['count']->created_at?->format('g:i A') : 'No count open: all boxes are left to count' }}</small>
                     </span>
-                    <span style="display: flex; gap: .4rem">
+                    <span style="display: flex; gap: .4rem; align-items: center; flex-wrap: wrap">
                         @foreach (['left' => 'Left '.$d['left'], 'counted' => 'Counted '.$d['counted'], 'all' => 'All '.$d['inSystem']] as $k => $label)
                             <button type="button" wire:click.stop="setSecTab('{{ $k }}')" style="padding: .35rem .7rem; border-radius: .55rem; font-weight: 800; font-size: .8rem; {{ $secTab === $k ? 'background: #0e2433; color: #fff' : 'background: #eef1f4; color: #0e2433' }}">{{ $label }}</button>
                         @endforeach
+                        {{-- Part 165: this tab as a file for Excel --}}
+                        <button type="button" wire:click.stop="exportSection" style="margin-left: auto; padding: .35rem .8rem; border-radius: .55rem; font-weight: 800; font-size: .8rem; background: #fff; color: #0e2433; box-shadow: inset 0 0 0 1px #c9d3db">⬇ Export {{ ['left' => 'left', 'counted' => 'counted', 'all' => 'all'][$secTab] ?? 'left' }} (Excel)</button>
                     </span>
                     @forelse ($d['rows'] as $b)
-                        <span style="display: flex; justify-content: space-between; border-top: 1px solid #eef1f4; padding: .4rem 0; font-size: .88rem"><b>{{ $b->invoice }}</b><span style="color: #5b6b78">{{ $b->consolidator?->company_name ?? $b->location_code }}{{ $b->receiver_city ? ' · '.$b->receiver_city : '' }}</span></span>
+                        <span style="display: flex; justify-content: space-between; border-top: 1px solid #eef1f4; padding: .4rem 0; font-size: .88rem"><b>{{ $b->invoice }}</b><span style="color: #5b6b78">{{ $b->consolidator?->company_name ?? $b->location_code }}{{ $b->receiver_city ? ' · '.$b->receiver_city : '' }}{{ $b->receiver_province ? ' · '.$b->receiver_province : '' }}</span></span>
                     @empty
                         <small style="color: #15803d; font-weight: 800">✓ None.</small>
                     @endforelse
