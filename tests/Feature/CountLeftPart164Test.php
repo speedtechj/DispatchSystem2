@@ -62,3 +62,21 @@ it('shows the office the boxes left of a section while it is counted (Part 164d)
         ->call('openSection', $this->C->id)->assertSee('in the system')->assertSee('CNT-2')
         ->call('setSecTab', 'counted')->assertSee('CNT-1');
 });
+
+it('exports the boxes left of a section for Excel (Part 165)', function () {
+    $this->actingAs($this->user);
+    Filament::setCurrentPanel(Filament::getPanel('warehouse'));
+    Livewire::test(WarehouseSectionsView::class)->call('openSection', $this->C->id)
+        ->call('exportSection')->assertFileDownloaded();
+});
+
+it('puts container, batch, sender, receiver, address, barangay and trip in the export (Part 175)', function () {
+    $this->b->forceFill(['sender_name' => 'Test Sender', 'receiver_name' => 'Test Receiver', 'receiver_address' => '12 Test St.', 'receiver_barangay' => 'Brgy. Test', 'batchno' => 'B-99'])->saveQuietly();
+    $m = \App\Filament\Warehouse\Pages\Sections::exportDetails([$this->b->id, $this->c->id]);
+    expect($m[$this->b->id]['sender'])->toBe('Test Sender')
+        ->and($m[$this->b->id]['receiver'])->toBe('Test Receiver')
+        ->and($m[$this->b->id]['address'])->toBe('12 Test St.')
+        ->and($m[$this->b->id]['barangay'])->toBe('Brgy. Test')
+        ->and($m[$this->b->id]['batch'])->toBe('B-99')
+        ->and($m)->toHaveKey($this->c->id);
+});

@@ -47,8 +47,70 @@ class Sections extends Page
         $this->secTab = in_array($t, ['left', 'counted', 'all'], true) ? $t : 'left';
     }
 
+    /** Part 165: the open section's boxes of this tab (left / counted / all) as a file for Excel. */
+    public function exportSection(): ?\Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $d = $this->openSec ? $this->sectionDetail(SectionList::of(Auth::user()?->warehouse_id), 5000) : null;
+        if (! $d) {
+            return null;
+        }
+        $tab = ['left' => 'left', 'counted' => 'counted', 'all' => 'all'][$this->secTab] ?? 'left';
+        $name = 'section-'.preg_replace('/[^A-Za-z0-9]+/', '', $d['s']->code).'-'.$tab.'-'.now()->format('Ymd-Hi').'.csv';
+
+        $more = static::exportDetails($d['rows']->pluck('id')->all());
+
+        return response()->streamDownload(function () use ($d, $tab, $more) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // Excel reads the letters right
+            fputcsv($out, ['Box', 'Consolidator', 'Container', 'Batch', 'Sender', 'Receiver', 'Address', 'Barangay', 'City', 'Province', 'Section', 'State', 'Trip', 'Trip type']);
+            foreach ($d['rows'] as $b) {
+                $m = $more[$b->id] ?? [];
+                fputcsv($out, [$b->invoice, $b->consolidator?->company_name ?? $b->location_code, $m['container'] ?? '', $m['batch'] ?? '',
+                    $m['sender'] ?? '', $m['receiver'] ?? '', $m['address'] ?? '', $m['barangay'] ?? '', $b->receiver_city, $b->receiver_province,
+                    $d['s']->code, $tab === 'all' ? '' : ucfirst($tab), $m['trip'] ?? '', $m['tripType'] ?? '']);
+            }
+            fclose($out);
+        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Part 175: more columns for the export, read in a few queries for all boxes at once:
+     * container, batch, sender, receiver, address, barangay, and the open trip the box is on.
+     *
+     * @param  array<int, int>  $ids
+     * @return array<int, array<string, string>>
+     */
+    public static function exportDetails(array $ids): array
+    {
+        $out = [];
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            $boxes = \Illuminate\Support\Facades\DB::table('invoices')->leftJoin('containers', 'containers.id', '=', 'invoices.container_id')->whereIn('invoices.id', $chunk)
+                ->get(['invoices.id', 'invoices.sender_name', 'invoices.receiver_name', 'invoices.receiver_address', 'invoices.receiver_barangay', 'invoices.batchno', 'containers.container_no', 'containers.batch_no']);
+            foreach ($boxes as $b) {
+                $out[$b->id] = ['container' => (string) $b->container_no, 'batch' => (string) ($b->batchno ?: $b->batch_no),
+                    'sender' => (string) $b->sender_name, 'receiver' => (string) $b->receiver_name, 'address' => (string) $b->receiver_address, 'barangay' => (string) $b->receiver_barangay];
+            }
+            foreach (\Illuminate\Support\Facades\DB::table('tripinvoices')->join('deliverylogs', 'deliverylogs.id', '=', 'tripinvoices.deliverylog_id')
+                ->whereIn('tripinvoices.invoice_id', $chunk)->where('deliverylogs.is_active', true)->orderBy('tripinvoices.id')->get(['tripinvoices.invoice_id', 'deliverylogs.trip_number']) as $t) {
+                $out[$t->invoice_id]['trip'] = (string) $t->trip_number;
+                $out[$t->invoice_id]['tripType'] = 'Delivery trip';
+            }
+            if (\Illuminate\Support\Facades\Schema::hasTable('whtripinvoices')) {
+                foreach (\Illuminate\Support\Facades\DB::table('whtripinvoices')->join('whdeliverylogs', 'whdeliverylogs.id', '=', 'whtripinvoices.whdeliverylog_id')
+                    ->whereIn('whtripinvoices.invoice_id', $chunk)->where('whdeliverylogs.is_active', true)->orderBy('whtripinvoices.id')->get(['whtripinvoices.invoice_id', 'whdeliverylogs.trip_number']) as $t) {
+                    if (empty($out[$t->invoice_id]['trip'])) {
+                        $out[$t->invoice_id]['trip'] = (string) $t->trip_number;
+                        $out[$t->invoice_id]['tripType'] = 'Warehouse trip';
+                    }
+                }
+            }
+        }
+
+        return $out;
+    }
+
     /** @return array<string, mixed>|null */
-    protected function sectionDetail(\Illuminate\Support\Collection $list): ?array
+    protected function sectionDetail(\Illuminate\Support\Collection $list, int $limit = 200): ?array
     {
         $s = $this->openSec ? $list->firstWhere('id', $this->openSec) : null;
         if (! $s || ! SectionCount::ready()) {
@@ -56,7 +118,7 @@ class Sections extends Page
         }
         $c = SectionCount::current($s);
         $scanned = $c ? \App\Models\Boxes\WhCountScan::where('wh_count_id', $c->id)->pluck('invoice_id')->all() : [];
-        $cols = ['invoices.id', 'invoices.invoice', 'invoices.location_code', 'invoices.receiver_city'];
+        $cols = ['invoices.id', 'invoices.invoice', 'invoices.location_code', 'invoices.receiver_city', 'invoices.receiver_province'];
         $all = SectionCount::expected($s);
         $left = (clone $all)->whereNotIn('invoices.id', $scanned ?: [0]);
         $q = match ($this->secTab) {
@@ -67,7 +129,7 @@ class Sections extends Page
 
         return ['s' => $s, 'count' => $c, 'who' => $c?->user_id ? \App\Models\User::whereKey($c->user_id)->value('first_name') : null,
             'inSystem' => (clone $all)->count(), 'counted' => count($scanned), 'left' => (clone $left)->count(),
-            'rows' => $q->with('consolidator:id,code,company_name')->orderBy('invoice')->limit(200)->get($this->secTab === 'counted' ? ['id', 'invoice', 'location_code', 'receiver_city'] : $cols)];
+            'rows' => $q->with('consolidator:id,code,company_name')->orderBy('invoice')->limit($limit)->get($this->secTab === 'counted' ? ['id', 'invoice', 'location_code', 'receiver_city', 'receiver_province'] : $cols)];
     }
 
     public static function canAccess(): bool
