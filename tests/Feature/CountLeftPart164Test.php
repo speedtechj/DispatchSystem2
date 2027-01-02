@@ -67,7 +67,8 @@ it('exports the boxes left of a section for Excel (Part 165)', function () {
     $this->actingAs($this->user);
     Filament::setCurrentPanel(Filament::getPanel('warehouse'));
     Livewire::test(WarehouseSectionsView::class)->call('openSection', $this->C->id)
-        ->call('exportSection')->assertFileDownloaded();
+        ->call('exportSection', 'csv')->assertFileDownloaded()
+        ->call('exportSection', 'xlsx')->assertFileDownloaded();
 });
 
 it('puts container, batch, sender, receiver, address, barangay and trip in the export (Part 175)', function () {

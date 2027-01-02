@@ -48,7 +48,11 @@
                             <button type="button" wire:click.stop="setSecTab('{{ $k }}')" style="padding: .35rem .7rem; border-radius: .55rem; font-weight: 800; font-size: .8rem; {{ $secTab === $k ? 'background: #0e2433; color: #fff' : 'background: #eef1f4; color: #0e2433' }}">{{ $label }}</button>
                         @endforeach
                         {{-- Part 165: this tab as a file for Excel --}}
-                        <button type="button" wire:click.stop="exportSection" style="margin-left: auto; padding: .35rem .8rem; border-radius: .55rem; font-weight: 800; font-size: .8rem; background: #fff; color: #0e2433; box-shadow: inset 0 0 0 1px #c9d3db">⬇ Export {{ ['left' => 'left', 'counted' => 'counted', 'all' => 'all'][$secTab] ?? 'left' }} (Excel)</button>
+                        <span style="margin-left: auto; display: inline-flex; align-items: center; gap: .35rem">
+                            <small style="color: #5b6b78; font-weight: 700">⬇ Export {{ ['left' => 'left', 'counted' => 'counted', 'all' => 'all'][$secTab] ?? 'left' }}:</small>
+                            <button type="button" wire:click.stop="exportSection('xlsx')" wire:loading.attr="disabled" style="padding: .35rem .8rem; border-radius: .55rem; font-weight: 800; font-size: .8rem; background: #1f6f43; color: #fff">Excel</button>
+                            <button type="button" wire:click.stop="exportSection('csv')" wire:loading.attr="disabled" style="padding: .35rem .8rem; border-radius: .55rem; font-weight: 800; font-size: .8rem; background: #fff; color: #0e2433; box-shadow: inset 0 0 0 1px #c9d3db">CSV</button>
+                        </span>
                     </span>
                     @forelse ($d['rows'] as $b)
                         <span style="display: flex; justify-content: space-between; border-top: 1px solid #eef1f4; padding: .4rem 0; font-size: .88rem"><b>{{ $b->invoice }}</b><span style="color: #5b6b78">{{ $b->consolidator?->company_name ?? $b->location_code }}{{ $b->receiver_city ? ' · '.$b->receiver_city : '' }}{{ $b->receiver_province ? ' · '.$b->receiver_province : '' }}</span></span>

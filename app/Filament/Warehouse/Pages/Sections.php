@@ -48,29 +48,39 @@ class Sections extends Page
     }
 
     /** Part 165: the open section's boxes of this tab (left / counted / all) as a file for Excel. */
-    public function exportSection(): ?\Symfony\Component\HttpFoundation\StreamedResponse
+    /** Part 165/175/176: this tab as a file: 'xlsx' (Excel) or 'csv'. */
+    public function exportSection(string $as = 'xlsx'): \Symfony\Component\HttpFoundation\Response|null
     {
         $d = $this->openSec ? $this->sectionDetail(SectionList::of(Auth::user()?->warehouse_id), 5000) : null;
         if (! $d) {
             return null;
         }
         $tab = ['left' => 'left', 'counted' => 'counted', 'all' => 'all'][$this->secTab] ?? 'left';
-        $name = 'section-'.preg_replace('/[^A-Za-z0-9]+/', '', $d['s']->code).'-'.$tab.'-'.now()->format('Ymd-Hi').'.csv';
-
+        $code = preg_replace('/[^A-Za-z0-9]+/', '', $d['s']->code);
+        $name = 'section-'.$code.'-'.$tab.'-'.now()->format('Ymd-Hi');
         $more = static::exportDetails($d['rows']->pluck('id')->all());
+        $rows = [['Box', 'Consolidator', 'Container', 'Batch', 'Sender', 'Receiver', 'Address', 'Barangay', 'City', 'Province', 'Section', 'State', 'Trip', 'Trip type']];
+        foreach ($d['rows'] as $b) {
+            $m = $more[$b->id] ?? [];
+            $rows[] = [(string) $b->invoice, (string) ($b->consolidator?->company_name ?? $b->location_code), $m['container'] ?? '', $m['batch'] ?? '',
+                $m['sender'] ?? '', $m['receiver'] ?? '', $m['address'] ?? '', $m['barangay'] ?? '', (string) $b->receiver_city, (string) $b->receiver_province,
+                (string) $d['s']->code, $tab === 'all' ? '' : ucfirst($tab), $m['trip'] ?? '', $m['tripType'] ?? ''];
+        }
 
-        return response()->streamDownload(function () use ($d, $tab, $more) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF"); // Excel reads the letters right
-            fputcsv($out, ['Box', 'Consolidator', 'Container', 'Batch', 'Sender', 'Receiver', 'Address', 'Barangay', 'City', 'Province', 'Section', 'State', 'Trip', 'Trip type']);
-            foreach ($d['rows'] as $b) {
-                $m = $more[$b->id] ?? [];
-                fputcsv($out, [$b->invoice, $b->consolidator?->company_name ?? $b->location_code, $m['container'] ?? '', $m['batch'] ?? '',
-                    $m['sender'] ?? '', $m['receiver'] ?? '', $m['address'] ?? '', $m['barangay'] ?? '', $b->receiver_city, $b->receiver_province,
-                    $d['s']->code, $tab === 'all' ? '' : ucfirst($tab), $m['trip'] ?? '', $m['tripType'] ?? '']);
-            }
-            fclose($out);
-        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        if ($as === 'csv') {
+            return response()->streamDownload(function () use ($rows) {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF"); // Excel reads the letters right
+                foreach ($rows as $r) {
+                    fputcsv($out, $r);
+                }
+                fclose($out);
+            }, $name.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+
+        $path = \App\Support\Boxes\CountExport::write(['Section '.$code.' '.$tab => $rows]);
+
+        return response()->download($path, $name.'.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->deleteFileAfterSend();
     }
 
     /**
